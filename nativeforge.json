@@ -1,0 +1,68 @@
+{
+    "name": "Kortavo",
+    "language": "cpp",
+    "standard": "c++20",
+    "buildSystem": "cmake",
+    "runtime": "sdl3",
+    "packages": [
+        "sdl3",
+        "sdl3-image",
+        "sdl3-ttf",
+        "nlohmann-json",
+        "opengles",
+        "android-bridge",
+        "whisper"
+    ],
+    "compilerFlags": [],
+    "linkerFlags": [],
+    "cmakeOptions": {},
+    "mesonOptions": {},
+    "cmakeGenerator": "ninja",
+    "cmakePreset": "",
+    "cmakeReleasePreset": "",
+    "cmakeTarget": "main",
+    "runTarget": "",
+    "buildTarget": "",
+    "buildArguments": [],
+    "buildJobs": null,
+    "artifactPath": null,
+    "sourceDir": "src",
+    "runArguments": [],
+    "precompiledHeader": null,
+    "compilerCache": true,
+    "performanceOverlay": false,
+    "readOnly": false,
+    "tabWidth": null,
+    "appearance": {
+        "icon": "auto",
+        "color": "auto"
+    },
+    "widget": {
+        "image": null
+    },
+    "export": {
+        "appName": "Kortavo",
+        "packageId": "io.github.deuzivanviana.kortavo",
+        "versionName": "1.0",
+        "versionCode": 1,
+        "orientation": "unspecified",
+        "abis": [],
+        "iconPath": null,
+        "iconFill": true,
+        "immersive": true,
+        "keepScreenOn": false,
+        "bundleAssets": true,
+        "releaseBuild": true,
+        "format": "apk",
+        "signingKeyId": null,
+        "permissions": [
+            "android.permission.RECORD_AUDIO",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.VIBRATE",
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE"
+        ],
+        "targetSdk": 36
+    }
+}
