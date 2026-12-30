@@ -39,6 +39,8 @@ private:
     void jumpButton(Painter& p, const Rect& rect, Icon icon, int direction);
     void drawTransport(Painter& p, Rect rect);
     void drawPanel(Painter& p, Rect rect);
+    bool canGoBack() const;
+    void goBack();
     void leave();
     void togglePlay();
     void toggleKeyframe();
@@ -54,6 +56,7 @@ private:
     TimelineView timeline_;
     ToolBar tools_;
     std::unique_ptr<Panel> panel_;
+    std::vector<std::unique_ptr<Panel>> covered_;  // by the one that is open, the last one right under it
     std::unique_ptr<ExportSheet> export_;
     std::unique_ptr<SettingsView> settings_;
     // Closed, but a finger that is still down may point at them.

@@ -242,6 +242,28 @@ TEST(names_of_the_catalog_are_unique) {
     CHECK(findEffect("no such effect") == nullptr);
 }
 
+TEST(every_group_of_filters_has_some_and_none_is_there_twice) {
+    std::vector<int> counts(filterGroups().size());
+    std::set<std::string_view> labels;
+    for (const FilterEntry& filter : filters()) {
+        counts.at(static_cast<size_t>(filter.group))++;
+        CHECK(labels.insert(filter.label).second);
+    }
+    CHECK(std::all_of(counts.begin(), counts.end(), [](int count) { return count >= 5; }));
+}
+
+// A color that is less than nothing or a power of zero is black or worse on some phones.
+TEST(filters_have_numbers_that_can_be_drawn) {
+    for (const FilterEntry& filter : filters()) {
+        const Grade& grade = filter.grade;
+        for (const Rgb& power : {grade.gamma, grade.gain}) CHECK(power.r > 0.4f && power.g > 0.4f && power.b > 0.4f);
+        // White stays about as bright as it was, so that nothing burns out.
+        for (const Rgb& made : {grade.red, grade.green, grade.blue}) CHECK(std::abs(made.r + made.g + made.b - 1) < 0.021f);
+        for (const float part : {grade.curve, grade.density, grade.skin, grade.grain, grade.halo.r, grade.halo.g, grade.halo.b}) CHECK(part >= 0 && part <= 1);
+        CHECK(grade.contrast > 0.5f && grade.saturation >= 0);
+    }
+}
+
 TEST(ready_backdrops_use_what_there_is) {
     for (const BackdropPreset& preset : backdropPresets()) {
         const PatternEntry* pattern = findPattern(preset.pattern);
