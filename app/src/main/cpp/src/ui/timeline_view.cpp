@@ -150,10 +150,10 @@ void TimelineView::drawMarkers(Painter& p, const Rect& rect) {
 void TimelineView::drawPlayhead(Painter& p, const Rect& rect) {
     const float x = rect.center().x;
     const bool marked = edit::markerNear(session_.project(), session_.playhead(), spanOf(kSnapReach * unit_)).has_value();
-    p.canvas.fill({x - p.u(0.8f), rect.y + p.u(10), p.u(1.6f), rect.h - p.u(10)}, color::bright, p.u(0.8f));
-    const Rect head{x - p.u(9), rect.y + p.u(2), p.u(18), p.u(18)};
+    p.canvas.fill({x - p.u(0.8f), rect.y + p.u(8), p.u(1.6f), rect.h - p.u(8)}, color::bright, p.u(0.8f));
+    const Rect head{x - p.u(5.5f), rect.y + p.u(3), p.u(11), p.u(11)};
     p.canvas.fill(head, marked ? color::marker : color::bright, head.h / 2);
-    p.icon(head, marked ? Icon::Check : Icon::Add, marked ? color::onPicture : color::background, 13);
+    p.icon(head, marked ? Icon::Check : Icon::Add, marked ? color::onPicture : color::background, 8);
     p.onTap({x - p.u(22), rect.y, p.u(44), p.u(kRuler)}, [this] {
         session_.tools().tick();
         const Micros reach = spanOf(kSnapReach * unit_);

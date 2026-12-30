@@ -92,8 +92,7 @@ public:
         app.onPointer(PointerAction::Up, at, now_);
         look();
     }
-    // The + in the middle of the bar at the bottom.
-    void beginProject() { tap(Point{196, 805}); }
+    void beginProject() { tap("New project"); }
     void swipe(Point from, Point to) {
         app.onPointer(PointerAction::Down, from, now_);
         for (int i = 1; i <= 8; i++) {
@@ -149,7 +148,7 @@ TEST(a_movie_is_made_from_the_first_tap_to_the_file) {
     user.tap("Back to the editor");
     user.app.onKey(Key::Back);
     user.look();
-    CHECK(user.sees("Your projects"));
+    CHECK(user.sees("Continue"));
     CHECK(user.app.isRunning());
 }
 
@@ -179,7 +178,7 @@ TEST(text_goes_to_the_timeline) {
 TEST(the_look_is_chosen_in_the_settings) {
     User user;
     CHECK(theme::now.background == kDark.background);
-    user.tap("Settings");
+    user.tap(Point{360, 28});  // the settings, beside "Open"
     user.tap("Light");
     CHECK(theme::now.background == kLight.background);
     CHECK_EQ(std::string("light"), user.device.preferences.get().theme);
@@ -234,8 +233,7 @@ TEST(a_project_is_safe_when_the_program_goes_out_of_sight) {
     user.device.phone.choice = {{"content://1", "video.mp4"}};
     user.tap("Add media");
     CHECK(user.waitsFor("0:00.0 / 0:10"));
-    user.app.onPause();
-    fakes::finish(user.app.background());
+    user.app.onPause();  // nothing is left for later: there may be none
     const auto projects = user.device.store.list();
     CHECK_EQ(size_t{1}, projects.size());
     CHECK_EQ(10 * kSecond, projects.front().duration);
@@ -526,17 +524,17 @@ TEST(a_project_is_taken_along_and_opened_again) {
 
     user.app.onKey(Key::Back);
     user.look();
-    for (int i = 0; i < 3 && !user.sees("Open a file"); i++) {
+    for (int i = 0; i < 3 && !user.sees("Open"); i++) {
         user.app.onKey(Key::Back);
         user.look();
     }
     user.device.phone.choice = {{files::read(package).value_or(""), "Project 1.kortavo"}};  // a copy brings the contents
-    user.tap("Open a file");
+    user.tap("Open");
     CHECK(user.waitsFor("The project is here, with all its files"));
     CHECK_EQ(size_t{2}, user.device.store.list().size());
 
     user.device.phone.choice = {{"no project", "notes.txt"}};
-    user.tap("Open a file");
+    user.tap("Open");
     CHECK(user.waitsFor("This is not a Kortavo project"));
     CHECK_EQ(size_t{2}, user.device.store.list().size());
 }

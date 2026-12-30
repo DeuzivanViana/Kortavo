@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -21,6 +22,8 @@ public:
     // Ends the jobs that have finished and starts the next. Called with every frame.
     void update();
     void cancel();
+    // Waits for all there is to do, but not longer than this. False when something is left.
+    bool settle(std::chrono::milliseconds longest);
 
 private:
     struct Waiting {

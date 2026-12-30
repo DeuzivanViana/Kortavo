@@ -58,7 +58,7 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   silences it. The preview uses small copies of large videos and adapts to the speed of the phone; the export
   always reads the originals.
 - **Take a project to another device**: one `.kortavo` file holds the timeline, the settings of the project and every video, photo
-  and sound in it. *Open a file* on the first page of the other device goes on from there.
+  and sound in it. *Open* on the first page of the other device goes on from there.
 - Every change can be undone, and projects save themselves.
 
 ## Use it

@@ -18,14 +18,15 @@ public:
     bool onKey(Key key) override;
 
 private:
-    enum class Tab { Projects, Settings };
+    enum class Page { Projects, Settings };
 
-    void drawTabs(Painter& p, Rect rect);
+    void drawBar(Painter& p, Rect rect);
     void drawProjects(Painter& p, const Rect& rest);
-    void drawPlus(Painter& p, const Rect& place);
-    void drawStarts(Painter& p, Rect row);
+    void drawStarts(Painter& p, Rect rect);
+    void drawPicture(Painter& p, const Rect& rect, const storage::ProjectSummary& project);
     void drawNothing(Painter& p, const Rect& rest) const;
     void reload();
+    void makeMissingCovers();
     void create();  // in the format of the settings
     void create(int ratioWidth, int ratioHeight);
     void pack(const storage::ProjectSummary& project);
@@ -39,8 +40,8 @@ private:
     std::vector<storage::ProjectSummary> projects_;
     std::map<std::string, std::shared_ptr<const Pixels>> covers_;
     bool coversWereBusy_ = true;
-    Scroll scroll_;
-    Tab tab_ = Tab::Projects;
+    Scroll scroll_, formats_;
+    Page page_ = Page::Projects;
     SettingsView settings_;
 };
 

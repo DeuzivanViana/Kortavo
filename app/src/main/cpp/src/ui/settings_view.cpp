@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "base/version.h"
 #include "ui/export_choices.h"
 #include "ui/formats.h"
 
@@ -126,6 +127,7 @@ void SettingsView::drawPhone(Painter& p, const Rect& rect) {
     fact("Graphics chip", host_.tools().graphics.name());
     fact("H.264 encoder", host_.tools().writers.encoderName(media::VideoCodec::H264));
     fact("H.265 encoder", host_.tools().writers.encoderName(media::VideoCodec::Hevc));
+    fact("Kortavo", kVersion);
     rows.row(kEnd);
 }
 

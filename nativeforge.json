@@ -43,7 +43,7 @@
     "export": {
         "appName": "Kortavo",
         "packageId": "io.github.deuzivanviana.kortavo",
-        "versionName": "1.0",
+        "versionName": "0.0.1",
         "versionCode": 1,
         "orientation": "unspecified",
         "abis": [],

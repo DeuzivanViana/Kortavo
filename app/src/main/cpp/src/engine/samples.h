@@ -36,6 +36,9 @@ public:
     using Film = std::vector<std::shared_ptr<const Pixels>>;
     std::shared_ptr<const Film> film(SampleKind kind, std::string_view id);
 
+    // Lets go of all of them. What is looked at is made again.
+    void forgetAll();
+
 private:
     struct Key {
         SampleKind kind;

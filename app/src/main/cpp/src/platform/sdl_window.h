@@ -40,6 +40,8 @@ public:
 
 private:
     void waitForEvents(const ui::App& app);
+    // Android stops the program right after it has told that it leaves the screen: that cannot wait for its turn.
+    static bool SDLCALL onLeaving(void* app, SDL_Event* event);
     void handle(const SDL_Event& event, ui::App& app);
     void handlePointer(const SDL_Event& event, ui::App& app);
     void fitToWindow(ui::App& app);
@@ -56,7 +58,7 @@ private:
     uint64_t keyboardLookedAt_ = 0;
     ui::FrameLimit limit_;
     PinchTracker pinch_;
-    bool open_ = true, fitted_ = false;
+    bool open_ = true, fitted_ = false, hasDrawn_ = false;
 };
 
 }  // namespace kortavo::platform

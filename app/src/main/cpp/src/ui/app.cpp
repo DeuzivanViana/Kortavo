@@ -45,7 +45,10 @@ void App::onText(std::string_view text) {
     else if (!dialog_) screen_->onText(text);
 }
 
-void App::onPause() { screen_->onPause(); }
+void App::onPause() {
+    screen_->onPause();
+    samples_.forgetAll();  // out of sight, a program with little in memory is the last to be ended
+}
 void App::onGraphicsLost() { screen_->onGraphicsLost(); }
 
 bool App::wantsKeyboard() const {

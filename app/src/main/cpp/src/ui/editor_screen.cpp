@@ -10,6 +10,7 @@
 namespace kortavo::ui {
 namespace {
 
+constexpr std::chrono::milliseconds kCoverWait{1500};  // Android gives a program that leaves the screen a few seconds
 constexpr float kTransport = 40, kTimeline = 208, kPanelBar = 38;
 
 // What a keyframe of the picture holds.
@@ -49,8 +50,11 @@ void EditorScreen::update() {
 void EditorScreen::onPause() {
     session_.pause();
     session_.save();
-    // Android may end a program that is out of sight, and the list of projects comes next.
+    if (host_.worker().busy() || export_) return;  // that goes on, and needs the decoders
+    // Android may end a program that is out of sight without another word, so all is done before that.
     studio::makeCover(host_.tools(), host_.background(), session_.id(), session_.project());
+    host_.background().settle(kCoverWait);
+    session_.stage().rest();  // other apps may need the decoders
 }
 
 void EditorScreen::onGraphicsLost() {

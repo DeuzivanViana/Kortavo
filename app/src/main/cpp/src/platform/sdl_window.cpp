@@ -4,6 +4,8 @@
 #include <optional>
 #include <stdexcept>
 
+#include "platform/splash.h"
+
 namespace kortavo::platform {
 namespace {
 
@@ -80,7 +82,13 @@ void SdlWindow::wake() {
     SDL_PushEvent(&event);
 }
 
+bool SdlWindow::onLeaving(void* app, SDL_Event* event) {
+    if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND) static_cast<ui::App*>(app)->onPause();
+    return true;
+}
+
 void SdlWindow::run(ui::App& app, SdlPhone& phone, Mailbox& mailbox) {
+    SDL_AddEventWatch(onLeaving, &app);
     while (open_ && app.isRunning()) {
         waitForEvents(app);
         if (app.limitsFrames()) {
@@ -88,6 +96,7 @@ void SdlWindow::run(ui::App& app, SdlPhone& phone, Mailbox& mailbox) {
         }
         step(app, phone, mailbox);
     }
+    SDL_RemoveEventWatch(onLeaving, &app);
     app.onPause();
 }
 
@@ -111,6 +120,8 @@ void SdlWindow::step(ui::App& app, SdlPhone& phone, Mailbox& mailbox) {
     app.draw(*canvas_, SDL_GetTicks());
     canvas_->endFrame();
     SDL_GL_SwapWindow(window_.get());
+    if (!hasDrawn_) endSplash();
+    hasDrawn_ = true;
 }
 
 void SdlWindow::handle(const SDL_Event& event, ui::App& app) {
@@ -125,7 +136,7 @@ void SdlWindow::handle(const SDL_Event& event, ui::App& app) {
             app.onGraphicsLost();
             fitToWindow(app);
             break;
-        case SDL_EVENT_WILL_ENTER_BACKGROUND: app.onPause(); break;
+        case SDL_EVENT_LOW_MEMORY: app.onLowMemory(); break;
         case SDL_EVENT_KEY_DOWN:
             if (const auto key = keyOf(event.key)) app.onKey(*key);
             break;

@@ -195,6 +195,12 @@ std::shared_ptr<const Samples::Film> Samples::film(SampleKind kind, std::string_
     return slot->second.film;
 }
 
+void Samples::forgetAll() {
+    const std::lock_guard lock(mutex_);
+    done_.clear();
+    wishes_.clear();
+}
+
 Samples::Key Samples::nextWish() {
     const auto next = std::max_element(wishes_.begin(), wishes_.end(), [this](const Key& a, const Key& b) { return done_[a].used < done_[b].used; });
     Key key = std::move(*next);

@@ -1,5 +1,6 @@
 #include "studio/worker.h"
 
+#include <thread>
 #include <utility>
 
 namespace kortavo::studio {
@@ -23,6 +24,15 @@ void Worker::update() {
         waiting_.pop_front();
         current_ = std::make_unique<Job>(std::move(next.title), std::move(next.work), std::move(next.done), wake_);
     }
+}
+
+bool Worker::settle(std::chrono::milliseconds longest) {
+    const auto end = std::chrono::steady_clock::now() + longest;
+    for (update(); busy(); update()) {
+        if (std::chrono::steady_clock::now() >= end) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    return true;
 }
 
 void Worker::cancel() {

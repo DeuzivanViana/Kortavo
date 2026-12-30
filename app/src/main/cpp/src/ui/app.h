@@ -26,6 +26,7 @@ public:
     void onText(std::string_view text);
     void onPause();
     void onGraphicsLost();
+    void onLowMemory() { samples_.forgetAll(); }
 
     void update(uint64_t now);
     void draw(Canvas& canvas, uint64_t now);

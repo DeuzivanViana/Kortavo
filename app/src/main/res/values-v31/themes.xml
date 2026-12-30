@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The launcher and the program both begin with the same picture, without a movement between them.
+         As values/themes.xml, and with the splash screen that Android 12 and newer make themselves. -->
+    <style name="Theme.Kortavo.Launcher" parent="Theme.NativeForgeRuntime">
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_kortavo</item>
+    </style>
+    <style name="Theme.Kortavo.Program" parent="Theme.NativeForge.Program">
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_kortavo</item>
+    </style>
+</resources>
