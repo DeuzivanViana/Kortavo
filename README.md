@@ -6,15 +6,21 @@ effects, shapes you form point by point, and captions the phone writes itself. N
 It is developed and built with [NativeForge](https://github.com/DeuzivanViana/NativeForge), a C and C++ IDE that compiles on the phone.
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" width="24%" alt="Home: formats to begin with, and the projects">
-  <img src="docs/screenshots/editor.jpg" width="24%" alt="Editor: preview and a timeline with video, shape, text, captions and music">
+  <img src="docs/screenshots/home.jpg" width="24%" alt="Home: a new project in any format, the last one large, and the others below">
+  <img src="docs/screenshots/editor.jpg" width="24%" alt="Editor: preview and a timeline with a section each for video, overlays, text, captions and music">
+  <img src="docs/screenshots/scene.jpg" width="24%" alt="A 3D scene: a cube with a photo on its faces, a ball and a ring, seen through a camera">
   <img src="docs/screenshots/effects.jpg" width="24%" alt="The effects, in groups and with a search">
-  <img src="docs/screenshots/effect.jpg" width="24%" alt="One effect: its settings, color and stretch of the clip">
 </p>
 <p align="center">
-  <img src="docs/screenshots/points.jpg" width="24%" alt="Editing the points of a star, with a magnifier">
+  <img src="docs/screenshots/effect.jpg" width="24%" alt="One effect: its settings, color and stretch of the clip">
+  <img src="docs/screenshots/keyframes.jpg" width="24%" alt="Keyframes: the size of a star over time, with the curve and its speed">
+  <img src="docs/screenshots/points.jpg" width="24%" alt="Editing the points of a star, with a magnifier and a pad">
+  <img src="docs/screenshots/animation.jpg" width="24%" alt="Movements of a text, letter by letter">
+</p>
+<p align="center">
+  <img src="docs/screenshots/captions.jpg" width="24%" alt="Captions: how many words at a time, and the lines below">
   <img src="docs/screenshots/transition.jpg" width="24%" alt="Choosing a transition">
-  <img src="docs/screenshots/captions.jpg" width="24%" alt="Captions, line by line">
+  <img src="docs/screenshots/lock.jpg" width="24%" alt="A locked text: no finger moves it until it is unlocked">
   <img src="docs/screenshots/light.jpg" width="24%" alt="The editor in its light theme">
 </p>
 
