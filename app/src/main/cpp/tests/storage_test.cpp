@@ -145,19 +145,19 @@ TEST(preferences_stay_and_damaged_ones_do_not_matter) {
     std::filesystem::create_directories(temp.path);
     const std::string path = (temp.path / "preferences.json").string();
     PreferencesFile(path).change([](Preferences& p) {
-        p.look = Preferences::Look::Light;
+        p.theme = "light";
         p.thirds = true;
         p.speechLanguage = "pt";
     });
     const Preferences read = PreferencesFile(path).get();
-    CHECK(read.look == Preferences::Look::Light && read.thirds);
+    CHECK(read.theme == "light" && read.thirds);
     CHECK_EQ(std::string("pt"), read.speechLanguage);
     CHECK(files::write(path, "{\"look\": 77").ok());
     CHECK(PreferencesFile(path).get() == Preferences{});
     CHECK(files::write(path, R"({"look": 77, "ratioWidth": -4, "framesPerSecond": 0})").ok());
     const Preferences repaired = PreferencesFile(path).get();
     CHECK(repaired.ratioWidth > 0 && repaired.framesPerSecond > 0);
-    CHECK(repaired.look == Preferences::Look::System);
+    CHECK(repaired.theme.empty());
 }
 
 TEST(the_one_effect_of_older_projects_begins_the_stack) {
@@ -193,4 +193,14 @@ TEST(fields_of_the_wrong_kind_never_stop_the_program) {
     CHECK(project.nextId > 1 && project.nextId < 0xFFFFFFFFu);
     CHECK(project.assets.size() == 2 && project.assets[0].duration >= 0 && project.assets[0].width > 0);
     CHECK(project.assets[0].motion && project.assets[0].motion->step > 0);
+}
+
+TEST(the_look_chosen_before_there_were_themes_stays) {
+    TempFolder temp;
+    std::filesystem::create_directories(temp.path);
+    const std::string path = (temp.path / "preferences.json").string();
+    CHECK(files::write(path, R"({"look": 2})").ok());
+    CHECK_EQ(std::string("light"), PreferencesFile(path).get().theme);
+    CHECK(files::write(path, R"({"look": 0, "theme": "violet"})").ok());
+    CHECK_EQ(std::string("violet"), PreferencesFile(path).get().theme);
 }

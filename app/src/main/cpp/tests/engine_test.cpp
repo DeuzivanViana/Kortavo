@@ -291,3 +291,15 @@ TEST(thumbnails_come_back_from_the_disk) {
     CHECK(waitFor([&] { return previews.waveform(asset); }));
     CHECK(engine::PreviewCache(folder).waveform(asset) != nullptr);
 }
+
+TEST(an_export_tells_the_screen_where_it_is) {
+    fakes::Device device;
+    samples::ThreeClips movie;
+    engine::ExportWatch watch;
+    Progress progress;
+    const media::MovieFormat format = engine::formatFor(movie.project, {.shortSide = 480, .framesPerSecond = 10});
+    CHECK(engine::exportMovie(movie.project, format, device.folder.path() + "/movie.mp4", {device.library, device.writers, device.graphics, &watch}, progress).ok());
+    const engine::ExportWatch::State state = watch.state();
+    CHECK(state.frames == movie.project.duration() * 10 / kSecond && state.frame == state.frames);
+    CHECK(state.picture != nullptr && state.picture->height == 320);
+}

@@ -67,9 +67,7 @@ void App::draw(Canvas& canvas, uint64_t now) {
     const float elapsed = std::min(static_cast<float>(now - std::exchange(lastDraw_, now)) / 1000.0f, 0.05f);
     touch_.beginFrame();
     Painter p(canvas, touch_, view_, static_cast<double>(now) / 1000.0, elapsed);
-    using Look = storage::Preferences::Look;
-    const Look look = tools_.preferences.get().look;
-    theme::now = look == Look::Light || (look == Look::System && !tools_.phone.prefersDark()) ? kLight : kDark;
+    theme::now = theme::named(tools_.preferences.get().theme, tools_.phone.prefersDark());
     updateSystemBars();
     canvas.fill(view_.screen, color::background, 0);
     screen_->draw(p, view_.safe);

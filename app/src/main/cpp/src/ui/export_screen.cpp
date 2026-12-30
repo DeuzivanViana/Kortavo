@@ -62,13 +62,14 @@ void ExportSheet::start() {
     path_ = files::freePath(tools.store.exportFolder(), files::safeName(name + ".mp4"));
     tools.phone.keepAwake(true);
     step_ = Step::Running;
-    startedSeconds_ = 0;
+    watch_->begin(0);
+    progress_.emplace(ExportProgress::Movie{format, session_.project().duration(), path_, tools.writers.encoderName(format.codec), tools.graphics.name()});
     found_->clear();
     job_ = std::make_unique<Job>(
         "Exporting",
-        [&tools, project = session_.project(), format, path = path_, found = found_](Progress& progress) {
+        [&tools, project = session_.project(), format, path = path_, found = found_, watch = watch_](Progress& progress) {
             progress.beginPart(0, kMovieShare);
-            Status status = engine::exportMovie(project, format, path, {tools.library, tools.writers, tools.graphics}, progress);
+            Status status = engine::exportMovie(project, format, path, {tools.library, tools.writers, tools.graphics, watch.get()}, progress);
             progress.beginPart(kMovieShare, 1);
             // A movie the gallery refuses is still there: the user can keep it another way.
             if (status.ok() && !tools.phone.publish(path, progress, *found).ok()) found->clear();
@@ -82,15 +83,6 @@ void ExportSheet::finished(const Status& status) {
     step_ = status.ok() ? Step::Done : Step::Settings;
     place_ = *found_;
     if (!status.ok() && !status.wasCancelled()) host_.say(status.message());
-}
-
-std::shared_ptr<const Pixels> ExportSheet::picture() const {
-    for (const timeline::Clip& clip : session_.project().main().clips) {
-        const auto* media = clip.as<timeline::MediaContent>();
-        const timeline::Asset* asset = media == nullptr ? nullptr : session_.project().asset(media->asset);
-        if (asset != nullptr) return session_.previews().thumbnail(*asset, media->sourceStart);
-    }
-    return nullptr;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -136,28 +128,12 @@ void ExportSheet::drawSettings(Painter& p, Rect rest) {
 }
 
 void ExportSheet::drawRunning(Painter& p, Rect rest) {
-    if (startedSeconds_ == 0) startedSeconds_ = p.seconds;
-    const float part = job_ ? job_->progress().fraction() : 1;
-    rest.cutTop(p.u(20));
-    const float aspect = session_.project().canvas.aspect();
-    const float height = std::min(rest.h * 0.5f, rest.w * 0.8f / aspect), width = height * aspect;
-    const Rect shown = rest.cutTop(height);
-    const Rect frame{shown.center().x - width / 2, shown.y, width, height};
-    p.canvas.fill(frame, color::surface, p.u(radius::medium));
-    if (const auto image = picture()) p.canvas.picture(image, frame, p.u(radius::medium));
-    // The curtain rises as the movie gets done.
-    p.canvas.fill({frame.x, frame.y, frame.w, frame.h * (1 - part)}, color::dim, p.u(radius::medium));
-    p.label(rest.cutTop(p.u(56)), percent(part), Font::Title, color::text, Side::Center);
-    const Rect bar = rest.cutTop(p.u(6));
-    p.canvas.fill(bar, color::line, bar.h / 2);
-    p.canvas.fill({bar.x, bar.y, std::max(bar.w * part, bar.h), bar.h}, color::accent, bar.h / 2);
-    const double spent = p.seconds - startedSeconds_;
-    const std::string left = part > 0.03f && spent > 2 ? "About " + clockText(fromSeconds(spent / part * (1 - part)) + kSecond) + " left" : "Keep the program open";
-    p.label(rest.cutTop(p.u(38)), left, Font::Body, color::muted, Side::Center);
     p.button(rest.cutBottom(p.u(46)), job_ && job_->progress().cancelled() ? "Stopping…" : "Cancel", [this] {
         if (job_) job_->progress().cancel();
     });
-    p.lookAgainIn(0.1f);  // the phone has better things to do
+    rest.cutBottom(p.u(10));
+    if (progress_) progress_->draw(p, rest, watch_->state(), job_ ? job_->progress().fraction() : 1, kMovieShare);
+    p.lookAgainIn(0.06f);  // the phone has better things to do
 }
 
 void ExportSheet::drawDone(Painter& p, Rect rest) {

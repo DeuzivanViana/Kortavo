@@ -4,6 +4,7 @@
 
 #include "engine/exporter.h"
 #include "studio/session.h"
+#include "ui/export_progress.h"
 #include "ui/screen.h"
 
 namespace kortavo::ui {
@@ -27,7 +28,6 @@ private:
     void drawDone(Painter& p, Rect rest);
     void start();
     void finished(const Status& status);
-    std::shared_ptr<const Pixels> picture() const;
 
     Host& host_;
     studio::Session& session_;
@@ -37,7 +37,8 @@ private:
     Scroll sizes_, rates_, codecs_;
     std::string path_, place_;
     std::shared_ptr<std::string> found_ = std::make_shared<std::string>();  // where the gallery has it; the job writes it
-    double startedSeconds_ = 0;
+    std::shared_ptr<engine::ExportWatch> watch_ = std::make_shared<engine::ExportWatch>();
+    std::optional<ExportProgress> progress_;  // while it runs
     std::unique_ptr<Job> job_;
 };
 

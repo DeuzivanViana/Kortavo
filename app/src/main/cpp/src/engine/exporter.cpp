@@ -1,6 +1,7 @@
 #include "engine/exporter.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -13,6 +14,8 @@ namespace {
 constexpr size_t kSoundBlock = 1024;
 constexpr size_t kBackwardsBlock = media::kSampleRate / 2;  // each begins with a seek, so there are fewer
 constexpr double kHevcSaves = 0.62;
+constexpr std::chrono::milliseconds kLook{700};  // between two pictures for the screen: each makes the chip wait
+constexpr int kLookHeight = 320;
 
 int even(double value) { return static_cast<int>(std::lround(value / 2)) * 2; }
 
@@ -27,6 +30,8 @@ Status write(const timeline::Project& project, const media::MovieFormat& format,
     const Micros duration = project.duration();
     const int64_t count = std::max<int64_t>(1, duration * format.framesPerSecond / kSecond), samples = media::timeToSamples(duration);
     int64_t mixed = 0;
+    if (tools.watch != nullptr) tools.watch->begin(count);
+    auto shown = std::chrono::steady_clock::time_point{};
     for (int64_t i = 0; i < count; i++) {
         progress.waitWhileHeld();
         if (progress.cancelled()) return Status::cancelled();
@@ -36,6 +41,12 @@ Status write(const timeline::Project& project, const media::MovieFormat& format,
         painter->paint(plan, frames, format.width, format.height);
         painter->copyTo(writer.beginFrame(), format.width, format.height);
         if (Status status = writer.endFrame(time); !status.ok()) return status;
+        if (tools.watch != nullptr) {
+            const auto now = std::chrono::steady_clock::now();
+            const bool shows = now - shown >= kLook;
+            if (shows) shown = now;
+            tools.watch->drew(i + 1, shows ? std::make_shared<const Pixels>(painter->copy(std::max(2, even(kLookHeight * static_cast<double>(format.width) / format.height)), kLookHeight)) : nullptr);
+        }
 
         // Sound keeps up with the pictures, so players find both close to each other in the file.
         const int64_t upTo = std::min(samples, media::timeToSamples(time + kSecond / format.framesPerSecond) + static_cast<int64_t>(longest));

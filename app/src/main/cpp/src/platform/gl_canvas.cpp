@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstring>
 
+#include "gl/shaders.h"
 #include "platform/icon_art.h"
 
 namespace kortavo::platform {
@@ -51,6 +52,57 @@ void main() {
     vec4 paint = color;
     if (picture.z > 0.5) paint *= texture(image, picture.xy);
     result = paint * cover;
+})";
+
+constexpr float kFractalSide = 480;  // pixels
+
+// The picture appears cell by cell along a Hilbert curve. Where it is not yet, each point is moved by the Julia set of a
+// number that wanders on a circle, and shows the piece of the picture it comes closest to on its way.
+constexpr char kFractal[] = R"(#version 300 es
+precision highp float;
+uniform sampler2D picture;
+uniform float aspect, part, seconds, hasPicture;
+uniform vec3 tint, ground;
+in vec2 uv;
+out vec4 color;
+const int kLevels = 5;
+float alongHilbert(vec2 at) {
+    int side = 1 << kLevels, x = min(int(at.x * float(side)), side - 1), y = min(int(at.y * float(side)), side - 1), d = 0;
+    for (int s = side / 2; s > 0; s /= 2) {
+        int rx = (x & s) > 0 ? 1 : 0, ry = (y & s) > 0 ? 1 : 0;
+        d += s * s * ((3 * rx) ^ ry);
+        if (ry == 0) {
+            if (rx == 1) { x = side - 1 - x; y = side - 1 - y; }
+            int t = x; x = y; y = t;
+        }
+    }
+    return (float(d) + 0.5) / float(side * side);
+}
+void main() {
+    vec2 z = (uv - 0.5) * 2.6 * (aspect > 1.0 ? vec2(1.0, 1.0 / aspect) : vec2(aspect, 1.0));
+    float turn = seconds * 0.12;
+    z = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * z;
+    vec2 c = 0.7885 * vec2(cos(seconds * 0.17 + 2.4), sin(seconds * 0.17 + 2.4));
+    float steps = 0.0, nearest = 10.0;
+    vec2 trapped = uv;
+    for (int i = 0; i < 48; i++) {
+        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        float far = dot(z, z);
+        if (far > 40.0) { steps = float(i) + 1.0 - log2(log2(far) * 0.5); break; }
+        float d = max(abs(z.x), abs(z.y));
+        if (d < nearest) { nearest = d; trapped = z; }
+        steps = float(i);
+    }
+    float glow = clamp(steps / 24.0, 0.0, 1.0);
+    vec3 folded = hasPicture > 0.5 ? texture(picture, fract(trapped * 0.5 + 0.5)).rgb : tint * (0.4 + 0.6 * smoothstep(1.0, 0.0, nearest));
+    vec3 paint = mix(ground, folded * 0.75 + tint * 0.25, sqrt(glow));
+    paint += tint * pow(glow, 3.0) * 0.35;
+    float place = alongHilbert(uv), front = part - place;
+    if (hasPicture > 0.5 && front >= 0.0 && part > 0.0) {
+        vec3 real = texture(picture, uv).rgb;
+        paint = mix(real, real * 0.4 + tint * 0.8, part >= 1.0 ? 0.0 : smoothstep(0.03, 0.0, front));
+    }
+    color = vec4(paint, 1.0);
 })";
 
 Pixels pixelsOf(const SDL_Surface& surface) {
@@ -211,22 +263,54 @@ void GlCanvas::icon(ui::Icon icon, const ui::Rect& rect, Color color) {
     add({std::round(rect.x), std::round(rect.y), size, size}, {.color = color, .texture = slot->second.texture.id()});
 }
 
-void GlCanvas::picture(const std::shared_ptr<const Pixels>& pixels, const ui::Rect& rect, float radius) {
-    if (!pixels || pixels->empty() || rect.w <= 0 || rect.h <= 0) return;
+const GlCanvas::Kept* GlCanvas::keep(const std::shared_ptr<const Pixels>& pixels) {
+    if (!pixels || pixels->empty()) return nullptr;
     Kept& kept = pictures_[pixels.get()];
     if (kept.of.lock() != pixels) {
         kept.texture = gl::Texture(*pixels);
         kept.of = pixels;
     }
     kept.lastUse = frame_;
+    return &kept;
+}
+
+void GlCanvas::picture(const std::shared_ptr<const Pixels>& pixels, const ui::Rect& rect, float radius) {
+    const Kept* kept = keep(pixels);
+    if (kept == nullptr || rect.w <= 0 || rect.h <= 0) return;
     // The part from the middle that has the shape of the place.
     const float have = static_cast<float>(pixels->width) / static_cast<float>(pixels->height), want = rect.w / rect.h;
     const float marginX = have > want ? (1 - want / have) / 2 : 0, marginY = have < want ? (1 - have / want) / 2 : 0;
-    add(rect, {.radius = radius, .texture = kept.texture.id(), .left = marginX, .top = marginY, .right = 1 - marginX, .bottom = 1 - marginY});
+    add(rect, {.radius = radius, .texture = kept->texture.id(), .left = marginX, .top = marginY, .right = 1 - marginX, .bottom = 1 - marginY});
 }
 
 void GlCanvas::movie(unsigned texture, const ui::Rect& rect) {
     if (texture != 0) add(rect, {.texture = texture});
+}
+
+void GlCanvas::fractal(const std::shared_ptr<const Pixels>& pixels, const ui::Rect& rect, float radius, const Growth& growth) {
+    if (rect.w <= 0 || rect.h <= 0) return;
+    const float smaller = std::min(1.0f, kFractalSide / std::max(rect.w, rect.h));
+    const int width = std::max(2, static_cast<int>(rect.w * smaller)), height = std::max(2, static_cast<int>(rect.h * smaller));
+    if (!fractalProgram_) fractalProgram_ = std::make_unique<gl::Program>(gl::kCanvasVertex, std::string(kFractal));
+    if (!fractal_ || fractal_->width() != width || fractal_->height() != height) fractal_ = std::make_unique<gl::Target>(width, height);
+    const Kept* kept = keep(pixels);
+    fractal_->bind();
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glBindVertexArray(layout_);
+    const auto part = [](uint8_t value) { return static_cast<float>(value) / 255; };
+    fractalProgram_->use()
+        .set("upsideDown", 0)
+        .set("aspect", rect.w / rect.h)
+        .set("part", growth.part)
+        .set("seconds", growth.seconds)
+        .set("hasPicture", kept == nullptr ? 0 : 1)
+        .set("tint", part(growth.tint.r), part(growth.tint.g), part(growth.tint.b))
+        .set("ground", part(growth.ground.r), part(growth.ground.g), part(growth.ground.b));
+    if (kept != nullptr) fractalProgram_->setTexture("picture", 0, kept->texture.id());
+    fractalProgram_->draw();
+    glBindVertexArray(0);
+    add(rect, {.radius = radius, .texture = fractal_->texture()});
 }
 
 // ---------------------------------------------------------------- text

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -9,6 +10,7 @@
 namespace kortavo::files {
 
 bool exists(const std::string& path);
+int64_t sizeOf(const std::string& path);  // in bytes; 0 when there is none
 std::optional<std::string> read(const std::string& path);
 // Written under another name first and renamed when complete, so a full disk or a crash never leaves half a file.
 Status write(const std::string& path, std::string_view contents);

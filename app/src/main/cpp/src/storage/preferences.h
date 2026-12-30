@@ -6,10 +6,9 @@ namespace kortavo::storage {
 
 // What the user sets once for all projects.
 struct Preferences {
-    enum class Look { System, Dark, Light };
     enum class Preview { Auto, Sharp, Smooth };
 
-    Look look = Look::System;
+    std::string theme;  // an id of ui/theme.h; empty: dark or light, as the phone
     Preview preview = Preview::Auto;
     bool vibration = true, snapping = true;
     bool thirds = false, safeAreas = false, scopes = false;  // over the preview, never in the movie

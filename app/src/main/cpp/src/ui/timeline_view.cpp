@@ -20,6 +20,7 @@ using timeline::Track;
 using timeline::TrackKind;
 
 constexpr float kRuler = 26, kLaneGap = 5, kAddButton = 40;
+constexpr float kNames = 27;                       // the column at the left that tells the sections
 constexpr float kNearest = 600, kFarthest = 3;     // zoom, units per second
 constexpr float kSnapReach = 8;                    // units
 constexpr float kHandle = 13, kHandleReach = 26;
@@ -61,6 +62,40 @@ std::string nameOf(const timeline::Project& project, const Clip& clip) {
         }
     };
     return std::visit(Name{project, clip}, clip.content);
+}
+
+Icon iconOf(TrackKind kind) {
+    switch (kind) {
+        case TrackKind::Main: return Icon::Film;
+        case TrackKind::Overlay: return Icon::Overlay;
+        case TrackKind::Effect: return Icon::Effect;
+        case TrackKind::Text: return Icon::Text;
+        case TrackKind::Caption: return Icon::Caption;
+        case TrackKind::Audio: return Icon::Music;
+    }
+    return Icon::Film;
+}
+
+std::string_view titleOf(TrackKind kind) {
+    switch (kind) {
+        case TrackKind::Main: return "MAIN";
+        case TrackKind::Overlay: return "OVERLAY";
+        case TrackKind::Effect: return "EFFECTS";
+        case TrackKind::Text: return "TEXT";
+        case TrackKind::Caption: return "CAPTIONS";
+        case TrackKind::Audio: return "AUDIO";
+    }
+    return {};
+}
+
+// What a section asks for while it is empty. Nothing: it only shows up with its first clip.
+std::string_view invitationOf(TrackKind kind) {
+    switch (kind) {
+        case TrackKind::Overlay: return "Add an overlay";
+        case TrackKind::Text: return "Add a text";
+        case TrackKind::Audio: return "Add music or sound";
+        default: return {};
+    }
 }
 
 std::string lengthText(const Clip& clip) {
@@ -147,9 +182,14 @@ void TimelineView::glide(Painter& p) {
     if (glide_ != 0) p.keepMoving();
 }
 
-void TimelineView::drawRuler(Painter& p, const Rect& rect) {
+// From one number of the ruler to the next, so that they have room.
+Micros TimelineView::rulerStep() const {
     const auto fits = std::find_if(kSteps.begin(), kSteps.end(), [this](double step) { return step * perSecond_ >= 54; });
-    const Micros step = fromSeconds(fits == kSteps.end() ? kSteps.back() : *fits);
+    return fromSeconds(fits == kSteps.end() ? kSteps.back() : *fits);
+}
+
+void TimelineView::drawRuler(Painter& p, const Rect& rect) {
+    const Micros step = rulerStep();
     const Micros from = std::max<Micros>(0, timeAt(rect.x) / step - 1) * step, to = timeAt(rect.right());
     for (Micros time = from; time <= to; time += step) {
         const float x = xOf(time);
@@ -163,20 +203,19 @@ void TimelineView::drawRuler(Painter& p, const Rect& rect) {
 // ---------------------------------------------------------------- tracks
 
 void TimelineView::drawTracks(Painter& p, const Rect& rect) {
-    const timeline::Project& project = session_.project();
-    float length = p.u(kLaneGap);
-    for (const Track& track : project.tracks) length += p.u(heightOf(track.kind) + kLaneGap);
     const Painter::Clipped clipped = p.clip(rect);
-    p.scroll(rect, lanes_, length + p.u(10), Axis::Down);
+    const std::vector<Lane> lanes = lanesIn(rect);
+    p.scroll(rect, lanes_, lanes.back().place.bottom() - rect.y + lanes_.at + p.u(10), Axis::Down);
+    drawSkeleton(p, rect, lanes);
 
-    float y = rect.y + p.u(kLaneGap) - lanes_.at;
     // The selected clip comes last, so that its handles lie over its neighbours.
     const Clip* selected = nullptr;
     const Track* selectedTrack = nullptr;
     Rect selectedRect;
-    for (const Track& track : project.tracks) {
-        const Rect lane{rect.x, y, rect.w, p.u(heightOf(track.kind))};
-        y = lane.bottom() + p.u(kLaneGap);
+    for (const Lane& row : lanes) {
+        if (row.track == nullptr) continue;
+        const Track& track = *row.track;
+        const Rect& lane = row.place;
         for (const Clip& clip : track.clips) {
             const float left = xOf(clip.start), right = xOf(clip.end());
             const Rect place{left, lane.y, std::max(right - left - p.u(track.kind == TrackKind::Main ? 1.5f : 1.0f), p.u(2)), lane.h};
@@ -205,6 +244,84 @@ void TimelineView::drawTracks(Painter& p, const Rect& rect) {
         drawClip(p, selectedRect, *selected, *selectedTrack);
         drawHandles(p, selectedRect, *selected);
     }
+    drawNames(p, rect, lanes);
+}
+
+std::vector<TimelineView::Lane> TimelineView::lanesIn(const Rect& rect) const {
+    const std::vector<Track>& tracks = session_.project().tracks;
+    std::vector<Lane> lanes;
+    float y = rect.y + kLaneGap * unit_ - lanes_.at;
+    const auto add = [&](TrackKind kind, const Track* track) {
+        const bool first = lanes.empty() || lanes.back().kind != kind;
+        lanes.push_back({kind, track, first, {rect.x, y, rect.w, heightOf(kind) * unit_}});
+        y = lanes.back().place.bottom() + kLaneGap * unit_;
+    };
+    // In the order of the tracks, with a place for each section that invites and has none.
+    for (const TrackKind kind : {TrackKind::Main, TrackKind::Overlay, TrackKind::Effect, TrackKind::Text, TrackKind::Caption, TrackKind::Audio}) {
+        bool any = false;
+        for (const Track& track : tracks) {
+            if (track.kind != kind) continue;
+            add(kind, &track);
+            any = true;
+        }
+        if (!any && !tracks.front().clips.empty() && !invitationOf(kind).empty()) add(kind, nullptr);
+    }
+    return lanes;
+}
+
+// Behind the clips: a strip for each track in the color of its kind, a line between the sections, seconds as soft lines,
+// and shade where there is no movie.
+void TimelineView::drawSkeleton(Painter& p, const Rect& rect, const std::vector<Lane>& lanes) {
+    const Micros end = session_.project().duration();
+    const float from = std::clamp(xOf(0), rect.x, rect.right()), to = std::clamp(xOf(end), from, rect.right());
+    for (const Lane& lane : lanes) {
+        if (lane.first && &lane != &lanes.front()) p.canvas.fill({rect.x, lane.place.y - p.u(kLaneGap / 2 + 0.5f), rect.w, p.u(1)}, color::line.withAlpha(0.7f), 0);
+        if (!p.visible(lane.place)) continue;
+        p.canvas.fill(lane.place, colorOf(lane.kind).withAlpha(0.14f), 0);
+        if (to > from) p.canvas.fill({from, lane.place.y, to - from, lane.place.h}, colorOf(lane.kind).withAlpha(0.2f), 0);
+        // Before the movie begins there is room for the name.
+        if (const float room = from - rect.x - p.u(kNames + 14); lane.first && room > p.u(56)) {
+            p.label({rect.x + p.u(kNames + 6), lane.place.y, room, lane.place.h}, titleOf(lane.kind), Font::Small, color::faint, Side::Right);
+        }
+        if (lane.track != nullptr) continue;
+        const Rect place{std::max(from, rect.x + p.u(kNames + 8)), lane.place.y, p.u(190), lane.place.h};
+        Rect words = place;
+        p.icon(words.cutLeft(p.u(18)), Icon::Add, color::faint, 14);
+        words.cutLeft(p.u(4));
+        p.label(words, invitationOf(lane.kind), Font::Small, color::faint);
+        p.onTap(place, [this, kind = lane.kind] { actions_.addTo(kind); });
+    }
+    const Micros step = rulerStep();
+    for (Micros time = std::max<Micros>(0, timeAt(rect.x) / step) * step; time <= timeAt(rect.right()); time += step) {
+        p.canvas.fill({xOf(time) - p.u(0.4f), rect.y, p.u(0.8f), rect.h}, color::line.withAlpha(0.35f), 0);
+    }
+}
+
+// At the left, over the clips that pass below: what each section is, and whether its track is seen and heard.
+void TimelineView::drawNames(Painter& p, const Rect& rect, const std::vector<Lane>& lanes) {
+    const Rect rail{rect.x, rect.y, p.u(kNames), rect.h};
+    p.canvas.fill(rail, color::background.withAlpha(0.96f), 0);
+    p.canvas.fill({rail.right(), rail.y, p.u(1), rail.h}, color::line.withAlpha(0.7f), 0);
+    for (const Lane& lane : lanes) {
+        const Rect place{rail.x, lane.place.y, rail.w, lane.place.h};
+        if (!p.visible(place)) continue;
+        p.canvas.fill({place.x, place.y, p.u(2.5f), place.h}, colorOf(lane.kind).withAlpha(lane.track == nullptr ? 0.5f : 1), 0);
+        const bool off = lane.track != nullptr && (lane.kind == TrackKind::Audio ? lane.track->muted : lane.track->hidden);
+        const Icon icon = !off ? iconOf(lane.kind) : lane.kind == TrackKind::Audio ? Icon::Mute : Icon::EyeOff;
+        p.icon(place.movedBy(p.u(1), 0), icon, off ? color::danger : lane.track == nullptr ? color::faint : color::muted, 16);
+        if (lane.track == nullptr || lane.kind == TrackKind::Main) {
+            p.onTap(place, {});
+            continue;
+        }
+        p.onTap(place, [this, id = lane.track->id] {
+            session_.change([id](timeline::Project& project) {
+                const auto track = std::find_if(project.tracks.begin(), project.tracks.end(), [id](const Track& one) { return one.id == id; });
+                if (track == project.tracks.end()) return;
+                bool& off = track->kind == TrackKind::Audio ? track->muted : track->hidden;
+                off = !off;
+            });
+        });
+    }
 }
 
 void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, const Track& track) {
@@ -217,7 +334,7 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
         if (asset != nullptr && track.kind != TrackKind::Audio) drawPictures(p, rect, clip, *asset);
         if (asset != nullptr && track.kind == TrackKind::Audio) drawWaveform(p, rect, clip, *asset, Color::fromHex(0xB9D6CF));
         const Rect inner = rect.inset(p.u(7), 0);
-        const float seen = std::max(inner.x, area_.x + p.u(6));  // the name stays while its clip is on the screen
+        const float seen = std::max(inner.x, area_.x + p.u(kNames + 6));  // the name stays while its clip is on the screen
         const bool pictures = track.kind == TrackKind::Main || track.kind == TrackKind::Overlay;
         const Rect line{seen, rect.y, inner.right() - seen, pictures ? p.u(17) : track.kind == TrackKind::Audio ? p.u(15) : rect.h};
         const bool selected = clip.id == session_.selection();

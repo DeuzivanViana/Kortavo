@@ -1,6 +1,8 @@
 #pragma once
 
-#include "ui/screen.h"
+#include <span>
+
+#include "ui/panel.h"
 
 namespace kortavo::ui {
 
@@ -12,8 +14,18 @@ public:
     void draw(Painter& p, const Rect& rect);
 
 private:
+    enum class Tab { Themes, Editing, Export, Phone };
+
+    void drawThemes(Painter& p, const Rect& rect);
+    void drawEditing(Painter& p, const Rect& rect);
+    void drawExport(Painter& p, const Rect& rect);
+    void drawPhone(Painter& p, const Rect& rect);
+    // A name with words to choose from below it.
+    void choice(Painter& p, Column& rows, std::string_view name, std::span<const std::string_view> labels, int current, Scroll& scroll, const std::function<void(storage::Preferences&, int)>& set);
+
     Host& host_;
-    Scroll scroll_, looks_, previews_, formats_, sizes_, rates_, codecs_;
+    Tab tab_ = Tab::Themes;
+    Scroll tabs_, scroll_, previews_, formats_, sizes_, rates_, codecs_;
     float length_ = 0;
 };
 

@@ -28,6 +28,7 @@ bool hasKeyAt(const timeline::Project& project, const timeline::Clip& clip, Micr
 EditorScreen::EditorScreen(Host& host, std::string id, timeline::Project project)
     : host_(host), session_(host.tools(), std::move(id), std::move(project)), preview_(session_, [this] { open(panels::text(*this, true)); }),
       timeline_(session_, {.addMedia = [this] { addMedia(*this); },
+                           .addTo = [this](timeline::TrackKind kind) { addTo(*this, kind); },
                            .openTransition = [this](timeline::ClipId clip) { openTransition(clip); },
                            .openClip =
                                [this] {

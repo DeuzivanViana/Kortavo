@@ -13,6 +13,7 @@ class TimelineView {
 public:
     struct Actions {
         std::function<void()> addMedia;
+        std::function<void(timeline::TrackKind)> addTo;        // an empty section was tapped
         std::function<void(timeline::ClipId)> openTransition;  // of the cut after this clip
         std::function<void()> openClip;                        // the selected one was tapped again
     };
@@ -47,7 +48,18 @@ private:
     void glide(Painter& p);
     void drawMarkers(Painter& p, const Rect& rect);
     void drawPlayhead(Painter& p, const Rect& rect);
+    Micros rulerStep() const;
     void drawRuler(Painter& p, const Rect& rect);
+    // A row of the timeline: a track, or the place where the first one of its kind will be.
+    struct Lane {
+        timeline::TrackKind kind;
+        const timeline::Track* track;  // null: none yet
+        bool first;                    // of its kind
+        Rect place;
+    };
+    std::vector<Lane> lanesIn(const Rect& rect) const;
+    void drawSkeleton(Painter& p, const Rect& rect, const std::vector<Lane>& lanes);
+    void drawNames(Painter& p, const Rect& rect, const std::vector<Lane>& lanes);
     void drawTracks(Painter& p, const Rect& rect);
     void drawClip(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Track& track);
     void drawPictures(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset);

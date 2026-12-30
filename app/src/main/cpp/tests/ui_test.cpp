@@ -35,6 +35,7 @@ public:
     size_t fitLength(Font font, std::string_view text, float width) override { return std::min(text.size(), static_cast<size_t>(width / textHeight(font) * 2)); }
     void picture(const std::shared_ptr<const Pixels>&, const Rect&, float) override {}
     void movie(unsigned, const Rect&) override {}
+    void fractal(const std::shared_ptr<const Pixels>&, const Rect&, float, const Growth&) override {}
     void setClip(const std::optional<Rect>&) override {}
 };
 
@@ -178,7 +179,7 @@ TEST(the_look_is_chosen_in_the_settings) {
     user.tap("Settings");
     user.tap("Light");
     CHECK(theme::now.background == kLight.background);
-    CHECK(user.device.preferences.get().look == storage::Preferences::Look::Light);
+    CHECK_EQ(std::string("light"), user.device.preferences.get().theme);
     user.tap("Dark");
     CHECK(theme::now.background == kDark.background);
 }
@@ -458,4 +459,40 @@ TEST(typed_values_are_understood) {
     CHECK_EQ(45.0f, *turn.parsed("45°"));
     CHECK_EQ(1.5f, *scale.parsed("150"));
     CHECK(!across.parsed("a lot") && !across.parsed("nan") && !across.parsed(""));
+}
+
+TEST(every_theme_can_be_read) {
+    // As the web tells how far two colors are apart: 4.5 is enough for text.
+    const auto light = [](Color c) {
+        const auto part = [](uint8_t v) {
+            const float x = static_cast<float>(v) / 255;
+            return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
+        };
+        return 0.2126f * part(c.r) + 0.7152f * part(c.g) + 0.0722f * part(c.b);
+    };
+    const auto apart = [&](Color a, Color b) { return (std::max(light(a), light(b)) + 0.05f) / (std::min(light(a), light(b)) + 0.05f); };
+    for (const ThemeEntry& theme : kThemes) {
+        const Palette& look = theme.palette;
+        for (const Color back : {look.background, look.surface, look.raised}) CHECK(apart(look.text, back) >= 7);
+        CHECK(apart(look.muted, look.surface) >= 4.5f && apart(look.onAccent, look.accent) >= 4.5f && apart(look.accent, look.surface) >= 3 && apart(look.danger, look.surface) >= 3);
+        CHECK(&theme::named(theme.id, true) == &look);
+    }
+    CHECK(&theme::named("", false) == &theme::named("gone", false));
+}
+
+TEST(empty_sections_of_the_timeline_invite) {
+    User user;
+    user.beginProject();
+    CHECK(!user.sees("Add a text"));  // first something to see
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    CHECK(user.sees("Add an overlay") && user.sees("Add music or sound"));
+    user.tap("Add a text");
+    CHECK(user.app.wantsKeyboard());
+    user.app.onKey(Key::Back);
+    user.look();
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(!user.sees("Add a text") && user.sees("Add an overlay"));
 }

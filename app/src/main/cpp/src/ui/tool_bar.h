@@ -23,5 +23,7 @@ private:
 
 // Chooses files and puts them on the main track.
 void addMedia(Desk& desk);
+// The same as the button for that section: overlay, text or audio.
+void addTo(Desk& desk, timeline::TrackKind kind);
 
 }  // namespace kortavo::ui

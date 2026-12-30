@@ -33,6 +33,7 @@ public:
     size_t fitLength(ui::Font font, std::string_view text, float width) override;
     void picture(const std::shared_ptr<const Pixels>& pixels, const ui::Rect& rect, float radius) override;
     void movie(unsigned texture, const ui::Rect& rect) override;
+    void fractal(const std::shared_ptr<const Pixels>& pixels, const ui::Rect& rect, float radius, const Growth& growth) override;
     void setClip(const std::optional<ui::Rect>& clip) override { clip_ = clip; }
 
 private:
@@ -61,6 +62,7 @@ private:
         float left = 0, top = 0, right = 1, bottom = 1;  // of the texture
     };
 
+    const Kept* keep(const std::shared_ptr<const Pixels>& pixels);
     void add(ui::Point middle, float halfX, float halfY, ui::Point along, const Look& look);
     void add(const ui::Rect& rect, const Look& look) { add(rect.center(), rect.w / 2, rect.h / 2, {1, 0}, look); }
     const FontBook::Face& faceOf(ui::Font font) const { return faces_[static_cast<size_t>(font)]; }
@@ -78,6 +80,9 @@ private:
     std::map<std::pair<ui::Font, std::string>, Kept> texts_;
     std::map<std::pair<ui::Icon, int>, Kept> icons_;
     std::map<const Pixels*, Kept> pictures_;
+    // Drawn small and enlarged: the chip is busy with the movie itself.
+    std::unique_ptr<gl::Program> fractalProgram_;
+    std::unique_ptr<gl::Target> fractal_;
     uint64_t frame_ = 0;
     int width_ = 0, height_ = 0;
 };

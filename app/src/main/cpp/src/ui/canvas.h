@@ -36,6 +36,15 @@ public:
     // The movie, from the texture of a render::FramePainter.
     virtual void movie(unsigned texture, const Rect& rect) = 0;
 
+    struct Growth {
+        float part = 0;     // of the picture that is there
+        float seconds = 0;  // moves the rest
+        Color tint, ground;
+    };
+    // A picture that comes into being along a Hilbert curve; the rest is a Julia set that folds the same picture. Without
+    // a picture yet, the fractal alone.
+    virtual void fractal(const std::shared_ptr<const Pixels>& pixels, const Rect& rect, float radius, const Growth& growth) = 0;
+
     // Nothing is drawn outside `clip`; without one, everything is.
     virtual void setClip(const std::optional<Rect>& clip) = 0;
 };

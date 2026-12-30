@@ -4,6 +4,7 @@
 
 #include "base/progress.h"
 #include "engine/devices.h"
+#include "engine/export_watch.h"
 #include "media/media_library.h"
 #include "media/movie_writer.h"
 #include "timeline/project.h"
@@ -25,6 +26,7 @@ struct ExportTools {
     media::MediaLibrary& library;
     media::MovieWriterFactory& writers;
     Graphics& graphics;
+    ExportWatch* watch = nullptr;  // for a screen that shows more than how far it is
 };
 
 enum class Direction { Forwards, Backwards };

@@ -195,6 +195,13 @@ constexpr Tool kClipTools[] = {
 
 void addMedia(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Main); }
 
+void addTo(Desk& desk, TrackKind kind) {
+    const std::string_view name = kind == TrackKind::Overlay ? "Overlay" : kind == TrackKind::Text ? "Text" : kind == TrackKind::Audio ? "Audio" : "Media";
+    for (const Tool& tool : kProjectTools) {
+        if (tool.label == name) return tool.run(desk);
+    }
+}
+
 void ToolBar::draw(Painter& p, const Rect& rect) {
     const Session& session = desk_.session();
     const Clip* clip = session.selected();

@@ -13,7 +13,7 @@ using Json = nlohmann::json;
 // The one list of the fields, for both directions.
 template <typename P, typename Visit>
 void describe(P& p, Visit visit) {
-    visit("look", p.look); visit("preview", p.preview); visit("vibration", p.vibration); visit("snapping", p.snapping);
+    visit("theme", p.theme); visit("preview", p.preview); visit("vibration", p.vibration); visit("snapping", p.snapping);
     visit("thirds", p.thirds); visit("safeAreas", p.safeAreas); visit("scopes", p.scopes); visit("ratioWidth", p.ratioWidth); visit("ratioHeight", p.ratioHeight);
     visit("formatOfFirst", p.formatOfFirst); visit("shortSide", p.shortSide); visit("framesPerSecond", p.framesPerSecond); visit("codec", p.codec); visit("quality", p.quality);
     visit("transformPad", p.transformPad); visit("pointLens", p.pointLens); visit("pointSnapping", p.pointSnapping); visit("pointLock", p.pointLock);
@@ -41,6 +41,8 @@ PreferencesFile::PreferencesFile(std::string path) : path_(std::move(path)) {
     describe(now_, [&json](const char* name, auto& value) {
         if (const auto found = json.find(name); found != json.end()) read(*found, value);
     });
+    // Before there were themes, a number told one of two looks.
+    if (const auto look = json.find("look"); !json.contains("theme") && look != json.end()) now_.theme = *look == 1 ? "dark" : *look == 2 ? "light" : "";
     now_.ratioWidth = std::clamp(now_.ratioWidth, 1, 100);
     now_.ratioHeight = std::clamp(now_.ratioHeight, 1, 100);
     now_.shortSide = std::clamp(now_.shortSide, 480, 2160);
