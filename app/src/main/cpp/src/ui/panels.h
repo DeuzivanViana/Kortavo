@@ -39,6 +39,11 @@ PanelPtr shapes(Desk& desk);  // to choose from
 PanelPtr shape(Desk& desk);   // the selected one
 PanelPtr draw(Desk& desk);    // with a finger on the preview
 
+// ---------------------------------------------------------------- what has depth: space_panels.cpp
+PanelPtr bodies(Desk& desk);  // to choose from
+PanelPtr body(Desk& desk);    // the selected one
+PanelPtr camera(Desk& desk);  // the selected one
+
 // ---------------------------------------------------------------- the points of a path: point_panel.cpp
 // Of the selected shape or text, which becomes a path first when it is none.
 void editPoints(Desk& desk);

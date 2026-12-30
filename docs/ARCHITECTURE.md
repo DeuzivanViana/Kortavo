@@ -13,7 +13,8 @@ timeline  what a project is: tracks, clips, looks, keyframes      -> base
 edit      what can be done to a project; undo; snapping           -> timeline
 captions  cues, languages, subtitle files, how a recognizer plugs in -> edit
 speech    the recognizer: whisper.cpp                             -> captions
-media     what is asked of codecs, as interfaces                  -> timeline
+model     bodies as triangles: forms, and GLB, OBJ and STL files  -> base
+media     what is asked of codecs, as interfaces                  -> timeline, model
 audio     mixing, stretching time, loudness and beats             -> media
 render    what is seen at one moment; tables of effects           -> captions, media
 storage   projects as JSON in folders, or in one file to travel   -> timeline
@@ -55,6 +56,14 @@ follows from that.
 3. The provider is the only difference between preview and export. `engine::PreviewFrames` never waits and gives the nearest picture
    it has. `engine::ExactFrames` waits for the right one. The export therefore looks like the preview, because it is the same code.
 
+## Depth
+
+`timeline::CameraContent` is a clip on an effect track. When there is one at a moment, or a body, or a clip with a depth, `planFrame`
+gives each layer a `render::Placement`: where it is for the eye. It then sorts the layers from far to near (`liesBehind` in
+`render/space.cpp` says which is behind which), and the compositor draws them one over the other as always, so blends, masks and
+effects work in space too. Without any of these there is no placement, and nothing changes. Bodies that follow each other are drawn
+into one `gl::Room`, with a depth buffer and smooth edges, and can go through each other.
+
 Pictures stay on the graphics chip all the way on a phone: the decoder writes into a hardware buffer, the compositor reads it as a
 texture, and the encoder's input is what it paints on.
 
@@ -88,6 +97,7 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | one for light copies | `engine::LightCopies`, one video after the other; it waits while the movie plays |
 | the loudspeaker's | `audio::Mixer`, through a buffer that `engine::Player` fills |
 | one that saves | `studio::Saver` writes the project |
+| one for each 3D file | `engine::ModelShelf` reads it once |
 | workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer |
 
 Those that are not urgent step back (`base/threads.h`), so that the finger and the sound come first.
@@ -136,6 +146,8 @@ a finger, which starts from the same project every time. The last two are one st
 | an outline of a shape | an entry with its corners | `render/outlines.cpp` |
 | a ready shape or a ready text | an entry that sets the values | `render/shape_presets.cpp`, `render/text_presets.cpp` |
 | a number that keyframes move | a field, and an entry | `timeline/clip.h` or `look.h`, `timeline/properties.cpp` |
+| a body, a way for the camera to go | an entry with its triangles, or its keyframes | `model/forms.cpp`, `edit/camera_moves.cpp` |
+| a kind of 3D file | a reader | `model/model_file.h` |
 | a backdrop | an entry with its formula | `render/artwork.cpp` |
 | a font | an entry, and its files | `render/artwork.cpp`, `platform/font_book.cpp` |
 | a tool | an entry of the table, and an operation | `ui/tool_bar.cpp`, `edit/operations.cpp` |

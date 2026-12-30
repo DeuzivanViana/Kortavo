@@ -24,7 +24,7 @@ public:
         });
         const size_t marks = session().project().markers.size();
         std::string about = "Marks go on the beat of your music. Clips stick to them.";
-        if (rhythm_) about = (rhythm_->tempo > 0 ? std::to_string(std::lround(rhythm_->tempo)) + " beats a minute  \u00B7  " : "No steady beat: marks on the hits  \u00B7  ") + std::to_string(marks) + " marks";
+        if (rhythm_) about = (rhythm_->tempo > 0 ? std::to_string(std::lround(rhythm_->tempo)) + " beats a minute  \u00B7  " : "No steady beat: marks on the hits  \u00B7  ") + std::to_string(marks) + (marks == 1 ? " mark" : " marks");
         p.label(rect.cutTop(p.u(38)), about, Font::Small, color::muted);
         p.button(rect.cutTop(p.u(42)), rhythm_ ? "Listen again" : "Find the beat", [this] { listen(); }, rhythm_ ? ButtonStyle::Plain : ButtonStyle::Accent, Icon::Beat);
         rect.cutTop(p.u(8));

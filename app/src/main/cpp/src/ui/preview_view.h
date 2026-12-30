@@ -34,6 +34,7 @@ private:
     Point toScreen(float x, float y) const;
     void drawSelection(Painter& p, const render::Outline& outline);
     void noteTouches(Painter& p, const Rect& rect);
+    void noteCamera(Painter& p, const Rect& rect);
     void lookClosely(Painter& p, const Rect& rect);
     void move(Point delta);
     void turn(Point from, Point to);
@@ -62,6 +63,7 @@ private:
     struct Start {
         float x = 0, y = 0, scale = 1, rotation = 0;
         Point middle;
+        float closeness = 1;
     };
     Start start_;
     bool guideX_ = false, guideY_ = false;

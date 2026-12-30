@@ -18,10 +18,13 @@ constexpr int kLargestSide = 3072;
 
 media::FramePtr loadImage(const std::string& path) {
     const auto file = files::read(path);
-    if (!file) return nullptr;
-    SurfaceHandle surface(IMG_Load_IO(SDL_IOFromConstMem(file->data(), file->size()), true));
+    return file ? decodeImage(*file, kLargestSide) : nullptr;
+}
+
+media::FramePtr decodeImage(std::string_view file, int longest) {
+    SurfaceHandle surface(IMG_Load_IO(SDL_IOFromConstMem(file.data(), file.size()), true));
     if (!surface) return nullptr;
-    const float scale = static_cast<float>(kLargestSide) / static_cast<float>(std::max(surface->w, surface->h));
+    const float scale = static_cast<float>(longest) / static_cast<float>(std::max(surface->w, surface->h));
     if (scale < 1) {
         const auto side = [scale](int length) { return std::max(1, static_cast<int>(static_cast<float>(length) * scale)); };
         SurfaceHandle smaller(SDL_ScaleSurface(surface.get(), side(surface->w), side(surface->h), SDL_SCALEMODE_LINEAR));
@@ -34,7 +37,7 @@ media::FramePtr loadImage(const std::string& path) {
         std::memcpy(pixels.at(0, y), static_cast<const uint8_t*>(surface->pixels) + y * surface->pitch, static_cast<size_t>(surface->w) * 4);
     }
     auto frame = std::make_shared<media::PixelFrame>(std::move(pixels));
-    frame->rotation = media::exifRotation(reinterpret_cast<const uint8_t*>(file->data()), file->size());
+    frame->rotation = media::exifRotation(reinterpret_cast<const uint8_t*>(file.data()), file.size());
     return frame;
 }
 

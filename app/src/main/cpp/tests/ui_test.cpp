@@ -537,3 +537,35 @@ TEST(a_project_is_taken_along_and_opened_again) {
     CHECK(user.waitsFor("This is not a Kortavo project"));
     CHECK_EQ(size_t{2}, user.device.store.list().size());
 }
+
+TEST(a_scene_is_made_with_a_body_and_a_camera) {
+    User user;
+    user.beginProject();
+    user.tap("3D");
+    user.tap("Ball");
+    CHECK(user.sees("Let it turn"));
+    user.tap("Cube");
+    const auto project = [&user] {
+        user.app.onPause();
+        fakes::finish(user.app.background());
+        timeline::Project read;
+        CHECK(user.device.store.load(user.device.store.list().front().id, read).ok());
+        return read;
+    };
+    const auto* body = project().tracks[1].clips[0].as<timeline::ModelContent>();
+    CHECK(body != nullptr);
+    user.app.onKey(Key::Back);
+    user.look();
+    user.app.onKey(Key::Back);
+    user.look();
+    user.tap("Camera");
+    CHECK(user.sees("Orbit"));
+    user.tap("Moves");
+    user.tap("Swing");
+    timeline::Project made = project();
+    const auto camera = std::find_if(made.tracks.begin(), made.tracks.end(), [](const auto& track) { return track.kind == timeline::TrackKind::Effect; });
+    CHECK(camera != made.tracks.end() && camera->clips.size() == 1);
+    if (camera == made.tracks.end()) return;
+    const auto* content = camera->clips[0].as<timeline::CameraContent>();
+    CHECK(content != nullptr && content->orbitY.keys().size() == 2);
+}

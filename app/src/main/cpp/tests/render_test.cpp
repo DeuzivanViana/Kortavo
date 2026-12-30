@@ -210,3 +210,93 @@ TEST(effects_lie_one_over_the_other_for_their_stretch) {
     CHECK_EQ(size_t{2}, layerAt(planFrame(s.project, 3 * kSecond / 2), 0).effects.size());
     CHECK_EQ(size_t{1}, layerAt(planFrame(s.project, 3 * kSecond), 0).effects.size());
 }
+
+namespace {
+
+timeline::ClipId addCamera(timeline::Project& project, const timeline::CameraContent& camera) { return edit::addClip(project, camera, 0, 30 * kSecond); }
+
+std::vector<timeline::ClipId> orderOf(const FramePlan& plan) {
+    std::vector<timeline::ClipId> order;
+    for (const Step& step : plan.steps) {
+        if (const auto* draw = std::get_if<DrawLayer>(&step)) order.push_back(draw->layer.clip);
+    }
+    return order;
+}
+
+}  // namespace
+
+TEST(a_camera_that_stands_still_changes_nothing) {
+    samples::ThreeClips s;
+    const timeline::ClipId star = edit::addClip(s.project, makeShape("star", {}), 0, kSecond);
+    timeline::Transform& at = s.project.clip(star)->look.transform;
+    at.x = 0.2f;
+    at.y = -0.1f;
+    CHECK(!layerAt(planFrame(s.project, 0), 1).placement);  // without depth, nobody asks for it
+    addCamera(s.project, {});
+    const Layer seen = layerAt(planFrame(s.project, 0), 1);
+    CHECK(seen.placement && std::fabs(seen.placement->x - 0.2f) < 0.001f && std::fabs(seen.placement->y + 0.1f) < 0.001f);
+    CHECK(seen.placement && std::fabs(seen.placement->closeness - 1) < 0.001f);
+}
+
+TEST(the_camera_goes_forward_zooms_and_orbits) {
+    timeline::CameraContent camera;
+    camera.z = 0.75f;
+    CHECK(std::fabs(placementOf(viewAt(camera, 0), 0, 0, 0, 0, 0, 0, true).closeness - 2) < 0.001f);
+    CHECK(placementOf(viewAt(camera, 0), 0, 0, -2, 0, 0, 0, true).closeness == 0);  // behind it
+    camera.z = 0;
+    camera.lens = 2;
+    CHECK(std::fabs(placementOf(viewAt(camera, 0), 0.1f, 0, 0, 0, 0, 0, true).x - 0.2f) < 0.001f);
+    camera.lens = 1;
+    camera.orbitY = 90;
+    // From the right side, what was far away is on the right, and what was on the right is near.
+    CHECK(placementOf(viewAt(camera, 0), 0, 0, 0.5f, 0, 0, 0, true).x > 0.2f);
+    CHECK(placementOf(viewAt(camera, 0), 0.5f, 0, 0, 0, 0, 0, true).closeness > 1.2f);
+    camera.orbitY = 0;
+    camera.orbitX = 90;  // from above
+    CHECK(placementOf(viewAt(camera, 0), 0, -0.5f, 0, 0, 0, 0, true).closeness > 1.2f);
+}
+
+TEST(what_is_near_lies_over_what_is_far) {
+    samples::ThreeClips s;
+    const auto add = [&](float x, float z, bool isBody) {
+        const timeline::ClipId id = isBody ? edit::addClip(s.project, timeline::ModelContent{}, 0, 5 * kSecond) : edit::addClip(s.project, makeShape("star", {}), 0, 5 * kSecond);
+        s.project.clip(id)->look.transform.x = x;
+        s.project.clip(id)->look.transform.z = z;
+        return id;
+    };
+    const auto near = add(-0.4f, -0.3f, true), far = add(0.4f, 1, false), same = add(0.4f, 0, false);
+    timeline::CameraContent camera;
+    for (const float around : {-60.0f, 0.0f, 60.0f}) {
+        camera.orbitY = around;
+        const timeline::ClipId id = addCamera(s.project, camera);
+        const std::vector<timeline::ClipId> order = orderOf(planFrame(s.project, 0));
+        // On one plane with the video, the star stays over it, from wherever one looks.
+        CHECK((order == std::vector{far, s.a, same, near} || order == std::vector{far, s.a, near, same}));
+        edit::remove(s.project, id);
+    }
+    camera.orbitY = 180;
+    addCamera(s.project, camera);
+    CHECK(orderOf(planFrame(s.project, 0)).front() == near && orderOf(planFrame(s.project, 0)).back() == far);
+}
+
+TEST(captions_and_what_stays_on_the_screen_are_not_seen_by_the_camera) {
+    samples::ThreeClips s;
+    const timeline::ClipId logo = edit::addClip(s.project, makeShape("star", {}), 0, kSecond);
+    s.project.clip(logo)->look.transform.onScreen = true;
+    timeline::CameraContent camera;
+    camera.z = 1;
+    addCamera(s.project, camera);
+    const FramePlan plan = planFrame(s.project, 0);
+    CHECK(layerAt(plan, 0).placement.has_value());
+    CHECK(!layerAt(plan, 1).placement.has_value());
+}
+
+TEST(what_is_out_of_focus_gets_soft) {
+    samples::ThreeClips s;
+    timeline::CameraContent camera;
+    camera.soften = 1;
+    addCamera(s.project, camera);
+    CHECK(layerAt(planFrame(s.project, 0), 0).blur < 0.001f);
+    s.project.clip(s.a)->look.transform.z = 1.5f;
+    CHECK(layerAt(planFrame(s.project, 0), 0).blur > 0.5f);
+}

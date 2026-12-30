@@ -37,7 +37,10 @@ struct Selected {
     bool isMoving() const { return asset() != nullptr && asset()->kind != timeline::AssetKind::Image && !clip.as<timeline::MediaContent>()->frozen; }
     bool isText() const { return clip.as<timeline::TextContent>() != nullptr; }
     bool isEffect() const { return clip.as<timeline::EffectContent>() != nullptr; }
-    bool isPicture() const { return track != TrackKind::Audio && !isEffect(); }
+    bool isBody() const { return clip.as<timeline::ModelContent>() != nullptr; }
+    bool isCamera() const { return clip.as<timeline::CameraContent>() != nullptr; }
+    bool isPicture() const { return track != TrackKind::Audio && !isEffect() && !isCamera(); }
+    bool hasLook() const { return track != TrackKind::Audio && !isCamera(); }
 };
 
 struct Tool {
@@ -52,7 +55,7 @@ struct Tool {
 void pickInto(Desk& desk, PickKind kind, ImportAs as) {
     Session& session = desk.session();
     session.pause();
-    session.tools().phone.pick(kind, as != ImportAs::Replacement, [&session, &worker = desk.host().worker(), as, life = session.life()](std::vector<studio::PickedFile> files) {
+    session.tools().phone.pick(kind, as != ImportAs::Replacement && as != ImportAs::Skin, [&session, &worker = desk.host().worker(), as, life = session.life()](std::vector<studio::PickedFile> files) {
         if (!life.expired()) studio::importFiles(session, worker, std::move(files), as);
     });
 }
@@ -73,6 +76,21 @@ void add(Desk& desk, timeline::Content content, const std::function<void(Clip&)>
 template <panels::PanelPtr (*make)(Desk&)>
 void openPanel(Desk& desk) {
     desk.open(make(desk));
+}
+
+// One for the whole movie, or the one there is at the playhead: two cannot look at once.
+void addCamera(Desk& desk) {
+    Session& session = desk.session();
+    session.pause();
+    const Project& project = session.project();
+    timeline::ClipId camera = timeline::ClipId::None;
+    for (const timeline::Track& track : project.tracks) {
+        const Clip* clip = project.clipAt(track, session.playhead());
+        if (clip != nullptr && clip->as<timeline::CameraContent>() != nullptr) camera = clip->id;
+    }
+    if (camera == timeline::ClipId::None) session.change([&](Project& changed) { camera = edit::addClip(changed, timeline::CameraContent{}, 0, std::max(changed.duration(), kNewClip)); });
+    session.select(camera);
+    desk.open(panels::camera(desk));
 }
 
 void selectUnderPlayhead(Desk& desk) {
@@ -151,6 +169,8 @@ constexpr Tool kProjectTools[] = {
     {Icon::Caption, "Captions", nullptr, openPanel<panels::captions>},
     {Icon::Voice, "Voice", nullptr, openPanel<panels::voice>},
     {Icon::Sticker, "Shapes", nullptr, openPanel<panels::shapes>},
+    {Icon::Body, "3D", nullptr, openPanel<panels::bodies>},
+    {Icon::Camera, "Camera", nullptr, addCamera},
     {Icon::Effect, "Effects", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, [](Clip& clip) { clip.look.effects = {render::makeEffect("glitch")}; }, panels::effect); }},
     {Icon::Filter, "Filters", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, [](Clip& clip) { clip.look.filter = {"warm", 1}; }, panels::filter); }},
     {Icon::Adjust, "Adjust", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, nullptr, panels::adjust); }},
@@ -171,16 +191,18 @@ constexpr Tool kClipTools[] = {
     {Icon::Level, "Level", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, [](Desk& desk) { studio::levelVolume(desk.session(), desk.host().worker()); }},
     {Icon::Beat, "Beats", [](const Selected& s) { return s.track == TrackKind::Audio; }, [](Desk& desk) { studio::markBeats(desk.session(), desk.host().worker()); }},
     {Icon::Sticker, "Shape", [](const Selected& s) { return s.clip.as<timeline::ShapeContent>() != nullptr; }, openPanel<panels::shape>},
+    {Icon::Body, "Body", [](const Selected& s) { return s.isBody(); }, openPanel<panels::body>},
+    {Icon::Camera, "Camera", [](const Selected& s) { return s.isCamera(); }, openPanel<panels::camera>},
     {Icon::Points, "Points", [](const Selected& s) { return s.isText() || s.clip.as<timeline::ShapeContent>() != nullptr; }, panels::editPoints},
     {Icon::Keyframe, "Keyframes", nullptr, openPanel<panels::keyframes>},
     {Icon::Animation, "Animation", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::animation>},
     {Icon::Style, "Color", [](const Selected& s) { return s.clip.as<timeline::BackdropContent>() != nullptr; }, openPanel<panels::backdropColor>},
-    {Icon::Effect, "Effects", [](const Selected& s) { return s.track != TrackKind::Audio; }, openPanel<panels::effect>},
-    {Icon::Filter, "Filters", [](const Selected& s) { return s.track != TrackKind::Audio && !s.isText(); }, openPanel<panels::filter>},
-    {Icon::Adjust, "Adjust", [](const Selected& s) { return s.track != TrackKind::Audio && !s.isText(); }, openPanel<panels::adjust>},
+    {Icon::Effect, "Effects", [](const Selected& s) { return s.hasLook(); }, openPanel<panels::effect>},
+    {Icon::Filter, "Filters", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::filter>},
+    {Icon::Adjust, "Adjust", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::adjust>},
     {Icon::Transform, "Transform", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::transform>},
     {Icon::Crop, "Crop", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::crop>},
-    {Icon::Mask, "Mask", [](const Selected& s) { return s.isPicture() && !s.isText(); }, openPanel<panels::mask>},
+    {Icon::Mask, "Mask", [](const Selected& s) { return s.isPicture() && !s.isText() && !s.isBody(); }, openPanel<panels::mask>},
     {Icon::Key, "Green screen", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::chromaKey>},
     {Icon::Blend, "Blend", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::blend>},
     {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, [](Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Replacement); }},
@@ -195,6 +217,8 @@ constexpr Tool kClipTools[] = {
 }  // namespace
 
 void addMedia(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Main); }
+void addBodies(Desk& desk) { pickInto(desk, PickKind::Bodies, ImportAs::Body); }
+void dressBody(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Skin); }
 
 void addTo(Desk& desk, TrackKind kind) {
     const std::string_view name = kind == TrackKind::Overlay ? "Overlay" : kind == TrackKind::Text ? "Text" : kind == TrackKind::Audio ? "Audio" : "Media";

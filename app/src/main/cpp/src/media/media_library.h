@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #include "base/status.h"
 #include "media/frame.h"
@@ -60,6 +61,8 @@ public:
     virtual std::unique_ptr<VideoReader> openVideo(const std::string& path) = 0;
     virtual std::unique_ptr<AudioReader> openAudio(const std::string& path) = 0;
     virtual FramePtr loadImage(const std::string& path) = 0;
+    // A picture inside of another file, made smaller when a side is longer than `longest`. Null when it cannot be decoded.
+    virtual FramePtr decodeImage(std::string_view file, int longest) = 0;
 };
 
 }  // namespace kortavo::media

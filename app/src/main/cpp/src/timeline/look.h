@@ -19,7 +19,9 @@ struct Transform {
     Animated rotation = 0;  // degrees, clockwise
     Animated opacity = 1;
     Animated tiltX = 0, tiltY = 0;  // degrees into the depth, around the lying and the standing axis
+    Animated z = 0;                 // away from who looks
     Animated blur = 0;
+    bool onScreen = false;          // stays there when a camera moves
     bool flipX = false, flipY = false;
 
     bool operator==(const Transform&) const = default;

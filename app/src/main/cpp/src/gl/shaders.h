@@ -19,6 +19,8 @@ std::string effectShader(const render::EffectEntry& effect);
 std::string transitionShader(const render::TransitionEntry& transition);
 std::string shapeShader();
 std::string pieceShader();
+extern const std::string_view kBodyVertex;    // a body in space
+std::string bodyShader();                  // its color, its picture and the light on it
 std::string patternShader(const render::PatternEntry& pattern);
 
 }  // namespace kortavo::gl

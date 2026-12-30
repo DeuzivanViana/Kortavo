@@ -13,6 +13,7 @@ namespace kortavo::render {
 struct Outline {
     timeline::ClipId clip;
     float x, y, width, height, rotation;
+    float closeness = 1;  // how far it goes on the canvas when its place changes by 1
 };
 
 // Carries out frame plans on the GPU. Belongs to the thread and the OpenGL context it was made in.

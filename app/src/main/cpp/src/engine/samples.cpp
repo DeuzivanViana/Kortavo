@@ -81,6 +81,15 @@ render::FramePlan planFor(SampleKind kind, const std::string& id, const OnePictu
             plan.steps.push_back(render::DrawLayer{layer});
             break;
         }
+        case SampleKind::Body: {
+            render::Layer layer;
+            layer.source = render::ModelSource{id, timeline::AssetId::None, std::nullopt, kInk, {1, 1, 1}, 0.4f};
+            layer.scale = 0.56f;
+            plan.view = render::viewAt({}, 0);
+            layer.placement = render::placementOf(plan.view, 0, 0, 0, 0, -24, 32, false);
+            plan.steps.push_back(render::DrawLayer{layer});
+            break;
+        }
         case SampleKind::Backdrop: plan.steps.push_back(render::DrawLayer{patternLayer(id)}); break;
         case SampleKind::TextPreset: {
             timeline::TextContent content;

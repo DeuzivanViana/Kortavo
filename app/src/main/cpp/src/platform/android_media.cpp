@@ -258,6 +258,7 @@ public:
     }
 
     media::FramePtr loadImage(const std::string& path) override { return platform::loadImage(path); }
+    media::FramePtr decodeImage(std::string_view file, int longest) override { return platform::decodeImage(file, longest); }
 
 private:
     static Status probe(const std::string& path, Asset& asset, int& rotation) {

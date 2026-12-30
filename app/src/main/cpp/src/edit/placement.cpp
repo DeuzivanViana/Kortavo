@@ -57,7 +57,7 @@ void follow(Project& project, const std::vector<Anchor>& anchors) {
 
 TrackKind naturalTrack(const Project& project, const Clip& clip) {
     if (clip.as<timeline::TextContent>() != nullptr) return TrackKind::Text;
-    if (clip.as<timeline::EffectContent>() != nullptr) return TrackKind::Effect;
+    if (clip.as<timeline::EffectContent>() != nullptr || clip.as<timeline::CameraContent>() != nullptr) return TrackKind::Effect;
     if (const auto* media = clip.as<timeline::MediaContent>()) {
         const timeline::Asset* asset = project.asset(media->asset);
         if (asset != nullptr && asset->kind == AssetKind::Audio) return TrackKind::Audio;

@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "gl/objects.h"
@@ -50,6 +51,17 @@ private:
     void carryOut(const render::DrawTransition& step);
     void carryOut(const render::ApplyEffect& step);
 
+    // From `first` on, all that can be drawn together; returns the one after them.
+    size_t carryOutBodies(const std::vector<render::Step>& steps, size_t first);
+    TargetPool::Lent drawBodies(std::span<const render::Layer* const> layers);
+    struct KeptBody {
+        std::shared_ptr<const void> of;  // so that no other gets its address
+        std::unique_ptr<Body> body;
+        std::vector<Texture> pictures;
+        bool used = true;
+    };
+    void drawBody(const render::Layer& layer, const render::ModelSource& source, bool seeThrough);
+
     void drawLayer(const render::Layer& layer, Target& target);
     void drawBackdrop(const render::Layer& layer, const Picture& picture, Target& target);
     void drawPicture(const render::Layer& layer, const Picture& picture, float opacity, Target& target, timeline::Blend blend);
@@ -81,11 +93,14 @@ private:
 
     render::TextPainter& text_;
     GLuint vertices_ = 0;
-    Program layer_, copy_, blur_, import_, importExternal_, piece_, shape_;
+    Program layer_, copy_, blur_, import_, importExternal_, piece_, shape_, body_;
     std::map<std::string, std::unique_ptr<Program>, std::less<>> programs_;
     TargetPool pool_;
     std::map<const void*, Kept> kept_;
     std::map<timeline::ClipId, KeptShape> keptShapes_;
+    std::map<const void*, KeptBody> keptBodies_;
+    std::unique_ptr<Room> room_;  // when there are bodies
+    render::View view_;
     std::deque<std::vector<media::FramePtr>> reading_;  // frames the GPU may still read
     TargetPool::Lent canvas_;
     media::FrameProvider* frames_ = nullptr;

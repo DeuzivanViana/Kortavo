@@ -15,21 +15,6 @@ constexpr char kProject[] = "project.json", kMedia[] = "media/", kCover[] = "cov
 constexpr int64_t kLargestProject = 64 << 20, kLargestCover = 16 << 20;  // bytes
 constexpr size_t kLongestExtension = 8;
 
-// The ones a clip shows, and those they were made of.
-std::set<timeline::AssetId> usedBy(const timeline::Project& project) {
-    std::set<timeline::AssetId> used;
-    for (const timeline::Track& track : project.tracks) {
-        for (const timeline::Clip& clip : track.clips) {
-            const auto* media = clip.as<timeline::MediaContent>();
-            const timeline::Asset* asset = media == nullptr ? nullptr : project.asset(media->asset);
-            if (asset == nullptr) continue;
-            used.insert(asset->id);
-            if (project.asset(asset->reversedOf) != nullptr) used.insert(asset->reversedOf);
-        }
-    }
-    return used;
-}
-
 std::string numbered(size_t number, const std::string& path) {
     const std::string extension = std::filesystem::path(files::safeName(files::nameOf(path))).extension().string();
     return kMedia + std::to_string(number) + (extension.size() <= kLongestExtension ? extension : "");
@@ -38,7 +23,7 @@ std::string numbered(size_t number, const std::string& path) {
 Status write(const ProjectStore& store, const std::string& id, const std::string& path, Progress& progress) {
     timeline::Project project;
     if (Status status = store.load(id, project); !status.ok()) return status;
-    const std::set<timeline::AssetId> used = usedBy(project);
+    const std::set<timeline::AssetId> used = timeline::usedAssets(project);
     std::erase_if(project.assets, [&used](const timeline::Asset& asset) { return !used.contains(asset.id); });
     std::vector<std::pair<std::string, std::string>> media;  // name and path
     int64_t all = 1, done = 0;

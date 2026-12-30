@@ -13,7 +13,7 @@
 
 namespace kortavo::engine {
 
-enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, Font, TextPreset };
+enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, Font, TextPreset, Body };
 
 // Small pictures that show what each entry of the catalogs does, painted by the same code as the movie, on a thread of
 // their own.

@@ -117,7 +117,34 @@ struct EffectContent {
     bool operator==(const EffectContent&) const = default;
 };
 
-using Content = std::variant<MediaContent, TextContent, ShapeContent, BackdropContent, EffectContent>;
+// A body in space: a form made by the program, or an imported file. Its Transform turns it.
+struct ModelContent {
+    std::string form = "cube";        // an id of model/forms.h; empty: the file
+    AssetId asset = AssetId::None;    // the file
+    AssetId picture = AssetId::None;  // a photo or a video on its faces
+    Color color{255, 255, 255};       // what light it throws back; of the colors of a file, only that part
+    Animated width = 1, height = 1, depth = 1;  // stretch it
+    Animated shine = 0.4f;
+
+    bool operator==(const ModelContent&) const = default;
+};
+
+// Everything is seen through it while it lasts. At first it stands so that clips look as they do without one.
+struct CameraContent {
+    Animated x = 0, y = 0;  // of what it looks at, in canvas heights
+    Animated z = 0;         // how far it went forward
+    Animated orbitX = 0, orbitY = 0, roll = 0;  // degrees, around what it looks at
+    Animated lens = 1;      // over 1: nearer without going there
+    Animated focus = 1.5f, soften = 0;  // the distance that is sharp, and how soft the rest gets
+    Animated fog = 0;
+    Color fogColor{200, 208, 220};
+    Animated lightTurn = -35, lightHeight = 40;  // degrees: from the left or the right, and from above
+    Animated ambience = 0.35f;                   // the light that is everywhere
+
+    bool operator==(const CameraContent&) const = default;
+};
+
+using Content = std::variant<MediaContent, TextContent, ShapeContent, BackdropContent, EffectContent, ModelContent, CameraContent>;
 
 // ---------------------------------------------------------------- the clip
 

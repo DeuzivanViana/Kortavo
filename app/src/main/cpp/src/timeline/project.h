@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -9,7 +10,7 @@
 
 namespace kortavo::timeline {
 
-enum class AssetKind { Video, Image, Audio };
+enum class AssetKind { Video, Image, Audio, Model };
 
 // A file the project uses. Clips point at it, so many can share one.
 struct Asset {
@@ -79,6 +80,9 @@ struct Project {
 
     bool operator==(const Project&) const = default;
 };
+
+// The files that clips show or play, and those they were made of.
+std::set<AssetId> usedAssets(const Project& project);
 
 // The longest a clip can be from where it begins in its file; nothing for what has no end, such as pictures.
 std::optional<Micros> longestFor(const Project& project, const Clip& clip);

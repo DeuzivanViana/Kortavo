@@ -9,6 +9,7 @@
 #include "edit/points.h"
 #include "edit/snapping.h"
 #include "timeline/properties.h"
+#include "model/forms.h"
 #include "ui/throw.h"
 
 namespace kortavo::ui {
@@ -51,6 +52,12 @@ std::string nameOf(const timeline::Project& project, const Clip& clip) {
             return entry == nullptr ? "Shape" : std::string(entry->label);
         }
         std::string operator()(const timeline::BackdropContent&) const { return "Backdrop"; }
+        std::string operator()(const timeline::ModelContent& model) const {
+            if (const auto* form = model::findForm(model.form)) return std::string(form->label);
+            const timeline::Asset* asset = project.asset(model.asset);
+            return asset == nullptr ? "Missing file" : asset->name;
+        }
+        std::string operator()(const timeline::CameraContent&) const { return "Camera"; }
         std::string operator()(const timeline::EffectContent&) const {
             std::string names;
             for (const timeline::EffectUse& use : clip.look.effects) {

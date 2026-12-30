@@ -19,6 +19,8 @@ using timeline::TrackKind;
 constexpr Micros kLastFrame = kSecond / 30;
 constexpr int kMostDetail = 4;
 constexpr float kSwell = 0.2f;      // how much larger the word being said gets, at most
+constexpr float kBodySize = 0.3f;   // of a model at scale 1: about half the width of a tall canvas
+constexpr float kMostCloseness = 4;  // up to which pictures are drawn finer when the camera comes near
 constexpr Micros kSwellTime = kSecond / 10, kArrival = kSecond / 4;
 
 float part(Micros time, Micros of) { return of <= 0 ? 1.0f : static_cast<float>(std::clamp(toSeconds(time) / toSeconds(of), 0.0, 1.0)); }
@@ -114,11 +116,22 @@ void moveUnits(const timeline::TextContent& text, const Clip& clip, const std::v
     }
 }
 
+void refine(TextSource& source, float scale) {
+    while (source.detail < kMostDetail && static_cast<float>(source.detail) < scale * 0.8f) source.detail *= 2;
+}
+
 TextSource textOf(const timeline::TextContent& text, const Clip& clip, Micros local, float letters, float scale, float maxWidth) {
     TextSource source{text.text, text.style, text.karaoke, -1, std::string::npos, maxWidth, 1, TextSource::Part::All};
     if (text.karaoke != timeline::Karaoke::None) source.spokenWord = spokenWord(timesOf(text, clip), local);
     if (letters < 1) source.characters = static_cast<size_t>(letters * static_cast<float>(characterCount(text.text)));
-    while (source.detail < kMostDetail && static_cast<float>(source.detail) < scale * 0.8f) source.detail *= 2;
+    refine(source, scale);
+    return source;
+}
+
+ModelSource modelOf(const Project& project, const timeline::ModelContent& model, Micros local) {
+    ModelSource source{model.form, model.asset, std::nullopt, model.color, {kBodySize * model.width.at(local), kBodySize * model.height.at(local), kBodySize * model.depth.at(local)}, model.shine.at(local)};
+    // A video on it begins again when it ends.
+    if (const Asset* picture = project.asset(model.picture)) source.picture = MediaSource{picture->id, picture->duration > kLastFrame ? local % (picture->duration - kLastFrame) : 0};
     return source;
 }
 
@@ -193,6 +206,10 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
         layer.source = PatternSource{backdrop->pattern, backdrop->first, backdrop->second, layer.seconds};
         layer.height = 1;
         layer.width = canvas;
+    } else if (const auto* model = clip.as<timeline::ModelContent>()) {
+        layer.source = modelOf(project, *model, inside);
+        layer.width = std::get<ModelSource>(layer.source).size[0];
+        layer.height = std::get<ModelSource>(layer.source).size[1];
     }
     return layer;
 }
@@ -207,14 +224,67 @@ const Clip* transitionAt(const Track& main, Micros time) {
     return nullptr;
 }
 
-void planMain(const Project& project, Micros time, FramePlan& plan) {
+// ---------------------------------------------------------------- depth
+
+struct Space {
+    View view;
+    bool hasDepth = false;  // without it everything lies on the canvas, as it always did
+};
+
+Space spaceAt(const Project& project, Micros time) {
+    Space space{viewAt({}, 0), false};
+    for (const Track& track : project.tracks) {
+        const Clip* clip = track.hidden ? nullptr : project.clipAt(track, time);
+        if (clip == nullptr) continue;
+        if (const auto* camera = clip->as<timeline::CameraContent>()) {
+            space = {viewAt(*camera, time - clip->start), true};
+        } else {
+            space.hasDepth |= clip->as<timeline::ModelContent>() != nullptr || clip->look.transform.z.at(time - clip->start) != 0;
+        }
+    }
+    return space;
+}
+
+// A layer as the camera sees it. Captions, and what stays on the screen, are seen as without one.
+Layer seenLayer(const Project& project, const Clip& clip, Micros local, TrackKind kind, const Space& space) {
+    Layer layer = layerOf(project, clip, local, kind == TrackKind::Main);
+    const bool isModel = clip.as<timeline::ModelContent>() != nullptr, stays = clip.look.transform.onScreen || kind == TrackKind::Caption;
+    if (!space.hasDepth || (stays && !isModel)) return layer;
+    const float z = clip.look.transform.z.at(std::clamp<Micros>(local, 0, clip.duration));
+    layer.placement = placementOf(stays ? View{} : space.view, layer.x, layer.y, z, layer.rotation, layer.tiltX, layer.tiltY, !isModel);
+    const float closeness = layer.placement->closeness;
+    if (!stays && closeness > 0) layer.blur = std::min(layer.blur + space.view.soften * std::fabs(layer.placement->middle()[2] - space.view.focus) / kEye, 1.0f);
+    if (auto* text = std::get_if<TextSource>(&layer.source)) refine(*text, layer.scale * std::min(closeness, kMostCloseness));
+    return layer;
+}
+
+// From far to near, among those that follow each other: an effect in between changes only what is under it. What stays on
+// the screen stays in its place too.
+void sortByDepth(std::vector<Step>& steps) {
+    const auto placementOf = [](const Step& step) {
+        const auto* draw = std::get_if<DrawLayer>(&step);
+        return draw != nullptr && draw->layer.placement ? &*draw->layer.placement : nullptr;
+    };
+    auto first = steps.begin();
+    for (auto step = steps.begin(); step != steps.end(); ++step) {
+        const Placement* placement = placementOf(*step);
+        if (placement == nullptr) {
+            first = step + 1;
+            continue;
+        }
+        const auto before = std::find_if(first, step, [&](const Step& other) { return liesBehind(*placement, *placementOf(other)); });
+        std::rotate(before, step, step + 1);
+    }
+}
+
+void planMain(const Project& project, Micros time, const Space& space, FramePlan& plan) {
     const Track& main = project.main();
     if (const Clip* from = transitionAt(main, time)) {
         const Clip& to = *(from + 1);
         const float progress = part(time - (from->end() - from->transitionTime / 2), from->transitionTime);
-        plan.steps.push_back(DrawTransition{layerOf(project, *from, time - from->start, true), layerOf(project, to, time - to.start, true), from->transition.id, progress});
+        plan.steps.push_back(DrawTransition{seenLayer(project, *from, time - from->start, TrackKind::Main, space), seenLayer(project, to, time - to.start, TrackKind::Main, space), from->transition.id, progress});
     } else if (const Clip* clip = project.clipAt(main, time)) {
-        plan.steps.push_back(DrawLayer{layerOf(project, *clip, time - clip->start, true)});
+        plan.steps.push_back(DrawLayer{seenLayer(project, *clip, time - clip->start, TrackKind::Main, space)});
     }
 }
 
@@ -227,15 +297,19 @@ ApplyEffect effectOf(const Clip& clip, Micros local) {
 FramePlan planFrame(const Project& project, Micros time) {
     FramePlan plan;
     plan.background = project.canvas.background;
+    const Space space = spaceAt(project, time);
+    plan.view = space.view;
     for (const Track& track : project.tracks) {
         if (track.hidden || track.kind == TrackKind::Audio) continue;
         if (track.kind == TrackKind::Main) {
-            planMain(project, time, plan);
+            planMain(project, time, space, plan);
         } else if (const Clip* clip = project.clipAt(track, time)) {
+            if (clip->as<timeline::CameraContent>() != nullptr) continue;
             if (track.kind == TrackKind::Effect) plan.steps.push_back(effectOf(*clip, time - clip->start));
-            else plan.steps.push_back(DrawLayer{layerOf(project, *clip, time - clip->start, false)});
+            else plan.steps.push_back(DrawLayer{seenLayer(project, *clip, time - clip->start, track.kind, space)});
         }
     }
+    if (space.hasDepth) sortByDepth(plan.steps);
     return plan;
 }
 
@@ -243,6 +317,22 @@ std::vector<NeededFrame> neededFrames(const FramePlan& plan) {
     std::vector<NeededFrame> needed;
     const auto add = [&needed](const Layer& layer) {
         if (const auto* media = std::get_if<MediaSource>(&layer.source)) needed.push_back({layer.clip, *media});
+        if (const auto* model = std::get_if<ModelSource>(&layer.source); model != nullptr && model->picture) needed.push_back({layer.clip, *model->picture});
+    };
+    for (const Step& step : plan.steps) {
+        if (const auto* draw = std::get_if<DrawLayer>(&step)) add(draw->layer);
+        if (const auto* transition = std::get_if<DrawTransition>(&step)) {
+            add(transition->from);
+            add(transition->to);
+        }
+    }
+    return needed;
+}
+
+std::vector<timeline::AssetId> neededModels(const FramePlan& plan) {
+    std::vector<timeline::AssetId> needed;
+    const auto add = [&needed](const Layer& layer) {
+        if (const auto* model = std::get_if<ModelSource>(&layer.source); model != nullptr && model->form.empty()) needed.push_back(model->asset);
     };
     for (const Step& step : plan.steps) {
         if (const auto* draw = std::get_if<DrawLayer>(&step)) add(draw->layer);

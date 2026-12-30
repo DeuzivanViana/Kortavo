@@ -293,3 +293,38 @@ TEST(a_package_cannot_write_outside_of_its_project) {
     }
     for (const auto& entry : std::filesystem::recursive_directory_iterator(temp.path)) CHECK(entry.path().filename().string().find("evil") == std::string::npos);
 }
+
+TEST(bodies_and_cameras_are_saved_with_their_files) {
+    TempFolder temp;
+    ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    timeline::Project project;
+    std::string id;
+    CHECK(here.create(project, id).ok());
+    const std::string car = here.mediaFolder(id) + "/car.glb", skin = here.mediaFolder(id) + "/skin.png";
+    CHECK(files::write(car, "car").ok() && files::write(skin, "skin").ok());
+    const timeline::AssetId file = edit::addAsset(project, {.kind = timeline::AssetKind::Model, .path = car}), picture = edit::addAsset(project, {.kind = timeline::AssetKind::Image, .path = skin});
+    edit::addClip(project, timeline::ModelContent{.form = "", .asset = file, .picture = picture, .shine = 0.7f}, 0, kSecond);
+    timeline::CameraContent camera;
+    camera.orbitY.addKey({0, -20, {}});
+    camera.orbitY.addKey({kSecond, 20, {}});
+    edit::addClip(project, camera, 0, kSecond);
+    here.removeUnusedMedia(id, project);
+    CHECK(files::exists(car) && files::exists(skin));
+    CHECK(here.save(id, project).ok());
+
+    timeline::Project read;
+    CHECK(here.load(id, read).ok());
+    CHECK(read == project);
+    Progress progress;
+    const std::string package = (temp.path / "p.kortavo").string();
+    std::string arrived;
+    CHECK(storage::packProject(here, id, package, progress).ok() && storage::unpackProject(there, package, progress, arrived).ok());
+    CHECK(there.load(arrived, read).ok());
+    CHECK_EQ(size_t{2}, read.assets.size());
+    CHECK(files::exists(read.assets[0].path));
+
+    // A 3D file is no video, and a video no body.
+    project.tracks[1].clips[0].content = timeline::MediaContent{.asset = file};
+    CHECK(storage::fromJson(storage::toJson(project), read).ok());
+    CHECK(std::none_of(read.tracks.begin(), read.tracks.end(), [](const auto& track) { return track.kind == timeline::TrackKind::Overlay && !track.clips.empty(); }));
+}

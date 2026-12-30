@@ -1,6 +1,8 @@
 #include <cmath>
 
 #include "check.h"
+#include "edit/camera_moves.h"
+#include "timeline/properties.h"
 #include "edit/cuts.h"
 #include "edit/drawing.h"
 #include "edit/editor.h"
@@ -386,4 +388,21 @@ TEST(clips_are_cut_and_fitted_by_the_marks) {
     CHECK_EQ(5 * kSecond, fit.project.clip(fit.c)->end());
     fit.project.markers = {30 * kSecond};
     CHECK_EQ(0, fitToMarkers(fit.project));  // further than any of the files goes
+}
+
+TEST(camera_moves_begin_and_end_with_the_clip) {
+    for (const edit::CameraMove& move : edit::cameraMoves()) {
+        timeline::Clip clip;
+        clip.content = timeline::CameraContent{};
+        move.apply(*clip.as<timeline::CameraContent>(), 4 * kSecond);
+        size_t moving = 0;
+        for (const timeline::Property& property : timeline::properties()) {
+            const timeline::Animated* value = property.of(clip);
+            if (value == nullptr || !value->isAnimated()) continue;
+            moving++;
+            CHECK(value->keys().front().at == 0 && value->keys().back().at <= 4 * kSecond);
+            for (const timeline::Keyframe& key : value->keys()) CHECK(key.value >= property.from && key.value <= property.to);
+        }
+        CHECK(moving > 0);
+    }
 }

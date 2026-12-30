@@ -7,6 +7,7 @@
 
 #include "base/files.h"
 #include "edit/operations.h"
+#include "model/model_file.h"
 
 namespace kortavo::studio {
 namespace {
@@ -14,6 +15,8 @@ namespace {
 using timeline::Asset;
 using timeline::AssetKind;
 using timeline::ClipId;
+
+constexpr Micros kBodyTime = 5 * kSecond;
 
 struct Shape {
     int width, height;
@@ -34,6 +37,22 @@ void shapeAfter(timeline::Project& project, const Asset& asset) {
     }
 }
 
+Status dress(timeline::Project& project, ClipId body, timeline::AssetId picture) {
+    timeline::Clip* clip = project.clip(body);
+    auto* model = clip == nullptr ? nullptr : clip->as<timeline::ModelContent>();
+    if (model == nullptr) return Status::failure("There is nothing to put the picture on");
+    model->picture = picture;
+    return Status::success();
+}
+
+// What a file is, 3D files included.
+Status look(media::MediaLibrary& library, const std::string& path, ImportAs as, Asset& asset) {
+    if (as != ImportAs::Body) return library.probe(path, asset);
+    model::Mesh mesh;
+    asset.kind = AssetKind::Model;
+    return model::load(path, mesh);
+}
+
 Status place(timeline::Project& project, const std::vector<Asset>& assets, ImportAs as, bool takesShape, Micros at, ClipId replaced, ClipId& last) {
     if (takesShape && as == ImportAs::Main && project.main().clips.empty() && !assets.empty()) shapeAfter(project, assets.front());
     for (const Asset& asset : assets) {
@@ -43,6 +62,8 @@ Status place(timeline::Project& project, const std::vector<Asset>& assets, Impor
             case ImportAs::Main:
                 last = asset.kind == AssetKind::Audio ? edit::addMedia(project, id, at) : edit::insertIntoMain(project, id, at);
                 break;
+            case ImportAs::Skin: return dress(project, last = replaced, id);
+            case ImportAs::Body: last = edit::addClip(project, timeline::ModelContent{.form = "", .asset = id}, at, kBodyTime); break;
             case ImportAs::Overlay:
             case ImportAs::Sound: last = edit::addMedia(project, id, at); break;
         }
@@ -71,7 +92,8 @@ void importFiles(Session& session, Worker& worker, std::vector<PickedFile> files
             progress.beginPart(static_cast<double>(i) / static_cast<double>(files.size()), static_cast<double>(i + 1) / static_cast<double>(files.size()));
             Status status = tools.phone.copy(files[i].source, path, progress);
             Asset asset;
-            if (status.ok()) status = tools.library.probe(path, asset);
+            if (status.ok()) status = look(tools.library, path, as, asset);
+            if (status.ok() && as == ImportAs::Skin && asset.kind == AssetKind::Audio) status = Status::failure("This file has no picture");
             if (status.ok() && as == ImportAs::Sound && !asset.hasAudio) status = Status::failure("This file has no sound");
             if (status.ok()) {
                 // Of a video chosen as music, only the sound is taken.

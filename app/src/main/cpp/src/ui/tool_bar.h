@@ -23,6 +23,8 @@ private:
 
 // Chooses files and puts them on the main track.
 void addMedia(Desk& desk);
+void addBodies(Desk& desk);  // 3D files
+void dressBody(Desk& desk);  // a photo or a video on the faces of the selected body
 // The same as the button for that section: overlay, text or audio.
 void addTo(Desk& desk, timeline::TrackKind kind);
 

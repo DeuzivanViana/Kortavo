@@ -150,6 +150,7 @@ public:
         if (found == files.end()) return nullptr;
         return std::make_unique<ToneReader>(found->second.duration);
     }
+    media::FramePtr decodeImage(std::string_view, int) override { return std::make_shared<media::PixelFrame>(Pixels::blank(4, 4)); }
     media::FramePtr loadImage(const std::string&) override { return std::make_shared<media::PixelFrame>(Pixels::blank(8, 8)); }
 
 private:

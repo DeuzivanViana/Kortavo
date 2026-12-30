@@ -7,21 +7,29 @@
 namespace kortavo::timeline {
 namespace {
 
+bool isCamera(const Clip& clip) { return clip.as<CameraContent>() != nullptr; }
+
 // The ways to a number: which kinds of clips have it, and where it is.
 template <Animated Transform::* member>
-Animated* place(Clip& clip) { return clip.as<EffectContent>() == nullptr ? &(clip.look.transform.*member) : nullptr; }
+Animated* place(Clip& clip) { return clip.as<EffectContent>() == nullptr && !isCamera(clip) ? &(clip.look.transform.*member) : nullptr; }
 
 template <Animated AdjustmentsOf<Animated>::* member>
-Animated* adjust(Clip& clip) { return clip.as<TextContent>() == nullptr ? &(clip.look.adjust.*member) : nullptr; }
+Animated* adjust(Clip& clip) { return clip.as<TextContent>() == nullptr && !isCamera(clip) ? &(clip.look.adjust.*member) : nullptr; }
 
 template <Animated MaskOf<Animated>::* member>
-Animated* mask(Clip& clip) { return clip.as<TextContent>() == nullptr && clip.as<EffectContent>() == nullptr ? &(clip.look.mask.*member) : nullptr; }
+Animated* mask(Clip& clip) { return clip.as<TextContent>() == nullptr && clip.as<EffectContent>() == nullptr && clip.as<ModelContent>() == nullptr && !isCamera(clip) ? &(clip.look.mask.*member) : nullptr; }
 
-template <Animated ShapeContent::* member>
-Animated* shape(Clip& clip) {
-    auto* content = clip.as<ShapeContent>();
+template <typename Kind, Animated Kind::* member>
+Animated* of(Clip& clip) {
+    auto* content = clip.as<Kind>();
     return content == nullptr ? nullptr : &(content->*member);
 }
+template <Animated ShapeContent::* member>
+constexpr auto shape = of<ShapeContent, member>;
+template <Animated ModelContent::* member>
+constexpr auto model = of<ModelContent, member>;
+template <Animated CameraContent::* member>
+constexpr auto camera = of<CameraContent, member>;
 
 template <size_t number>
 Animated* dial(Clip& clip) {
@@ -39,9 +47,10 @@ constexpr Property kProperties[] = {
     {"y", "Down", -1, 1, 0, Unit::Signed, place<&Transform::y>},
     {"scale", "Size", 0.05f, 8, 1, Unit::Factor, place<&Transform::scale>},
     {"rotation", "Turn", -180, 180, 0, Unit::Degrees, place<&Transform::rotation>},
-    {"opacity", "Opacity", 0, 1, 1, Unit::Percent, [](Clip& clip) { return &clip.look.transform.opacity; }},
-    {"tilt-x", "Tilt back", -80, 80, 0, Unit::Degrees, place<&Transform::tiltX>},
-    {"tilt-y", "Tilt aside", -80, 80, 0, Unit::Degrees, place<&Transform::tiltY>},
+    {"opacity", "Opacity", 0, 1, 1, Unit::Percent, [](Clip& clip) { return isCamera(clip) ? nullptr : &clip.look.transform.opacity; }},
+    {"tilt-x", "Tilt back", -180, 180, 0, Unit::Degrees, place<&Transform::tiltX>},
+    {"tilt-y", "Tilt aside", -180, 180, 0, Unit::Degrees, place<&Transform::tiltY>},
+    {"z", "Depth", -5, 5, 0, Unit::Signed, place<&Transform::z>},
     {"blur", "Blur", 0, 1, 0, Unit::Percent, place<&Transform::blur>},
     {"volume", "Volume", 0, 2, 1, Unit::Percent, [](Clip& clip) { return clip.as<MediaContent>() == nullptr ? nullptr : &clip.sound.volume; }},
 
@@ -67,6 +76,25 @@ constexpr Property kProperties[] = {
     {"step-turn", "Step turn", -180, 180, 0, Unit::Degrees, shape<&ShapeContent::stepTurn>, hasCopies},
     {"step-scale", "Step size", 0.5f, 1.5f, 1, Unit::Percent, shape<&ShapeContent::stepScale>, hasCopies},
     {"step-opacity", "Step fade", 0.3f, 1, 1, Unit::Percent, shape<&ShapeContent::stepOpacity>, hasCopies},
+
+    {"model-width", "Width", 0.02f, 4, 1, Unit::Factor, model<&ModelContent::width>},
+    {"model-height", "Height", 0.02f, 4, 1, Unit::Factor, model<&ModelContent::height>},
+    {"model-depth", "Thickness", 0.02f, 4, 1, Unit::Factor, model<&ModelContent::depth>},
+    {"shine", "Shine", 0, 1, 0.4f, Unit::Percent, model<&ModelContent::shine>},
+
+    {"camera-x", "Across", -3, 3, 0, Unit::Signed, camera<&CameraContent::x>},
+    {"camera-y", "Down", -3, 3, 0, Unit::Signed, camera<&CameraContent::y>},
+    {"camera-z", "Forward", -6, 6, 0, Unit::Signed, camera<&CameraContent::z>},
+    {"orbit-y", "Around", -180, 180, 0, Unit::Degrees, camera<&CameraContent::orbitY>},
+    {"orbit-x", "Over", -89, 89, 0, Unit::Degrees, camera<&CameraContent::orbitX>},
+    {"roll", "Roll", -180, 180, 0, Unit::Degrees, camera<&CameraContent::roll>},
+    {"lens", "Zoom", 0.3f, 5, 1, Unit::Factor, camera<&CameraContent::lens>},
+    {"soften", "Out of focus", 0, 1, 0, Unit::Percent, camera<&CameraContent::soften>},
+    {"focus", "Sharp at", 0.1f, 8, 1.5f, Unit::Number, camera<&CameraContent::focus>},
+    {"fog", "Fog", 0, 1, 0, Unit::Percent, camera<&CameraContent::fog>},
+    {"light-turn", "Light aside", -180, 180, -35, Unit::Degrees, camera<&CameraContent::lightTurn>},
+    {"light-height", "Light above", -90, 90, 40, Unit::Degrees, camera<&CameraContent::lightHeight>},
+    {"ambience", "In the shade", 0, 1, 0.35f, Unit::Percent, camera<&CameraContent::ambience>},
 
     {"mask-size", "Mask size", 0.05f, 2, 0.6f, Unit::Percent, mask<&MaskOf<Animated>::size>, isMasked},
     {"mask-feather", "Soft edge", 0, 1, 0, Unit::Percent, mask<&MaskOf<Animated>::feather>, isMasked},

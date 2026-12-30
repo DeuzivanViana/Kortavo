@@ -11,12 +11,13 @@
 #include <vector>
 
 #include "base/pixels.h"
+#include "model/mesh.h"
 
 namespace kortavo::gl {
 
 class Program {
 public:
-    // Every program draws one rectangle: vertices come from gl_VertexID. A mistake in the source goes to the log, and
+    // draw() draws one rectangle: its vertices come from gl_VertexID. A mistake in the source goes to the log, and
     // the program then draws nothing.
     Program(std::string_view vertex, const std::string& fragment);
     ~Program() { glDeleteProgram(id_); }
@@ -31,6 +32,7 @@ public:
     const Program& set(const char* name, float x, float y, float z) const;
     const Program& set(const char* name, float x, float y, float z, float w) const;
     const Program& setInt(const char* name, int value) const;
+    const Program& setMatrix(const char* name, const float* numbers) const;  // four by four, column after column
     // A texture in one of the slots.
     const Program& setTexture(const char* name, int slot, GLuint texture, GLenum kind = GL_TEXTURE_2D) const;
     void draw() const;
@@ -61,6 +63,8 @@ public:
     }
 
     GLuint id() const { return id_; }
+    // Beyond its edges it begins again, instead of going on with the last color.
+    void repeat() const;
     int width = 0, height = 0;
 
 private:
@@ -86,6 +90,39 @@ public:
 private:
     Texture texture_;
     GLuint framebuffer_ = 0;
+};
+
+// Triangles that stay on the graphics chip.
+class Body {
+public:
+    explicit Body(const model::Mesh& mesh);
+    ~Body();
+    Body(const Body&) = delete;
+    Body& operator=(const Body&) = delete;
+
+    // With its places in slot 0, its normals in 1, and where in the picture in 2.
+    void draw(const model::Part& part) const;
+
+private:
+    GLuint vertices_ = 0, buffers_[2] = {};
+};
+
+// To draw bodies into: it knows what is before what, and its edges are smooth.
+class Room {
+public:
+    Room(int width, int height);
+    ~Room();
+    Room(const Room&) = delete;
+    Room& operator=(const Room&) = delete;
+
+    // Empties it. What is drawn next goes here, until copyTo().
+    void begin() const;
+    void copyTo(const Target& target) const;
+
+    const int width, height;
+
+private:
+    GLuint framebuffer_ = 0, buffers_[2] = {};
 };
 
 // Targets are used for a moment and needed again with the next frame, so they come back here instead of being freed.

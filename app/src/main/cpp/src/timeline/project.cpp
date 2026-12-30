@@ -50,6 +50,26 @@ const Clip* Project::clipAt(const Track& track, Micros time) const {
     return found == track.clips.end() ? nullptr : &*found;
 }
 
+std::set<AssetId> usedAssets(const Project& project) {
+    std::set<AssetId> used;
+    const auto use = [&](AssetId id) {
+        const Asset* asset = project.asset(id);
+        if (asset == nullptr) return;
+        used.insert(id);
+        if (project.asset(asset->reversedOf) != nullptr) used.insert(asset->reversedOf);  // to turn it around again
+    };
+    for (const Track& track : project.tracks) {
+        for (const Clip& clip : track.clips) {
+            if (const auto* media = clip.as<MediaContent>()) use(media->asset);
+            if (const auto* model = clip.as<ModelContent>()) {
+                use(model->asset);
+                use(model->picture);
+            }
+        }
+    }
+    return used;
+}
+
 std::optional<Micros> longestFor(const Project& project, const Clip& clip) {
     const auto* media = clip.as<MediaContent>();
     if (media == nullptr || media->frozen) return std::nullopt;

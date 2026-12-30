@@ -149,6 +149,7 @@ public:
     }
     std::unique_ptr<media::AudioReader> openAudio(const std::string& path) override { return std::make_unique<PipeAudio>(path); }
     media::FramePtr loadImage(const std::string& path) override { return platform::loadImage(path); }
+    media::FramePtr decodeImage(std::string_view file, int longest) override { return platform::decodeImage(file, longest); }
 };
 
 class PipeWriter final : public media::MovieWriter {

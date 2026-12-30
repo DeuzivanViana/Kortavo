@@ -1,6 +1,7 @@
 #include "gl/objects.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 
 #ifdef __ANDROID__
@@ -11,6 +12,7 @@ namespace kortavo::gl {
 namespace {
 
 constexpr size_t kMostFree = 8;
+constexpr GLint kSamples = 4;  // of each pixel of a Room
 
 void logError(const char* text) {
 #ifdef __ANDROID__
@@ -65,6 +67,8 @@ const Program& Program::set(const char* name, float x, float y, float z) const {
 const Program& Program::set(const char* name, float x, float y, float z, float w) const { return glUniform4f(at(name), x, y, z, w), *this; }
 const Program& Program::setInt(const char* name, int value) const { return glUniform1i(at(name), value), *this; }
 
+const Program& Program::setMatrix(const char* name, const float* numbers) const { return glUniformMatrix4fv(at(name), 1, GL_FALSE, numbers), *this; }
+
 const Program& Program::setTexture(const char* name, int slot, GLuint texture, GLenum kind) const {
     glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(slot));
     glBindTexture(kind, texture);
@@ -117,6 +121,13 @@ Texture::Texture(const std::vector<float>& numbers) : width(kNumbersWide) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
+void Texture::repeat() const {
+    if (id_ == 0) return;
+    glBindTexture(GL_TEXTURE_2D, id_);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+}
+
 Target::Target(int width, int height) : texture_(width, height) {
     glGenFramebuffers(1, &framebuffer_);
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
@@ -132,6 +143,76 @@ void Target::clear(float r, float g, float b, float a) const {
     bind();
     glClearColor(r, g, b, a);
     glClear(GL_COLOR_BUFFER_BIT);
+}
+
+Body::Body(const model::Mesh& mesh) {
+    glGenVertexArrays(1, &vertices_);
+    glBindVertexArray(vertices_);
+    glGenBuffers(2, buffers_);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers_[0]);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(mesh.vertices.size() * sizeof(model::Vertex)), mesh.vertices.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers_[1]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(mesh.corners.size() * sizeof(uint32_t)), mesh.corners.data(), GL_STATIC_DRAW);
+    const auto take = [](GLuint slot, GLint numbers, size_t from) {
+        glEnableVertexAttribArray(slot);
+        glVertexAttribPointer(slot, numbers, GL_FLOAT, GL_FALSE, sizeof(model::Vertex), reinterpret_cast<const void*>(from));
+    };
+    take(0, 3, offsetof(model::Vertex, place));
+    take(1, 3, offsetof(model::Vertex, normal));
+    take(2, 2, offsetof(model::Vertex, u));
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+Body::~Body() {
+    glDeleteVertexArrays(1, &vertices_);
+    glDeleteBuffers(2, buffers_);
+}
+
+void Body::draw(const model::Part& part) const {
+    glBindVertexArray(vertices_);
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(part.count), GL_UNSIGNED_INT, reinterpret_cast<const void*>(static_cast<size_t>(part.first) * sizeof(uint32_t)));
+}
+
+Room::Room(int w, int h) : width(w), height(h) {
+    GLint most = 0;
+    glGetIntegerv(GL_MAX_SAMPLES, &most);
+    const GLsizei samples = std::min(most, kSamples);
+    glGenFramebuffers(1, &framebuffer_);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
+    glGenRenderbuffers(2, buffers_);
+    glBindRenderbuffer(GL_RENDERBUFFER, buffers_[0]);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffers_[0]);
+    glBindRenderbuffer(GL_RENDERBUFFER, buffers_[1]);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, buffers_[1]);
+}
+
+Room::~Room() {
+    glDeleteFramebuffers(1, &framebuffer_);
+    glDeleteRenderbuffers(2, buffers_);
+}
+
+void Room::begin() const {
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
+    glViewport(0, 0, width, height);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_LEQUAL);
+    glClearColor(0, 0, 0, 0);
+    glClearDepthf(1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+void Room::copyTo(const Target& target) const {
+    glDisable(GL_DEPTH_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer_);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target.framebuffer());
+    glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    // Phones then need not keep it.
+    constexpr GLenum kParts[] = {GL_COLOR_ATTACHMENT0, GL_DEPTH_ATTACHMENT};
+    glInvalidateFramebuffer(GL_READ_FRAMEBUFFER, 2, kParts);
 }
 
 TargetPool::Lent TargetPool::take(int width, int height) {

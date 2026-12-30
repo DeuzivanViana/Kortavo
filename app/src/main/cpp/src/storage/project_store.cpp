@@ -120,16 +120,7 @@ Status ProjectStore::rename(const std::string& id, const std::string& name) cons
 
 void ProjectStore::removeUnusedMedia(const std::string& id, const timeline::Project& project) const {
     std::set<std::string> used;
-    for (const timeline::Track& track : project.tracks) {
-        for (const timeline::Clip& clip : track.clips) {
-            const auto* media = clip.as<timeline::MediaContent>();
-            const timeline::Asset* asset = media == nullptr ? nullptr : project.asset(media->asset);
-            if (asset == nullptr) continue;
-            used.insert(files::nameOf(asset->path));
-            // To turn it around again.
-            if (const timeline::Asset* original = project.asset(asset->reversedOf)) used.insert(files::nameOf(original->path));
-        }
-    }
+    for (const timeline::AssetId asset : timeline::usedAssets(project)) used.insert(files::nameOf(project.asset(asset)->path));
     std::error_code error;
     std::vector<fs::path> unused;
     for (const fs::directory_entry& entry : fs::directory_iterator(mediaFolder(id), error)) {

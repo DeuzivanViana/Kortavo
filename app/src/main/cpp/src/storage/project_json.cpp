@@ -75,7 +75,7 @@ template <typename V> void describe(V& v, Is<EffectContent> auto&) { (void)v; }
 template <typename V>
 void describe(V& v, Is<Transform> auto& t) {
     v("x", t.x); v("y", t.y); v("scale", t.scale); v("rotation", t.rotation); v("opacity", t.opacity);
-    v("tiltX", t.tiltX); v("tiltY", t.tiltY); v("blur", t.blur); v("flipX", t.flipX); v("flipY", t.flipY);
+    v("tiltX", t.tiltX); v("tiltY", t.tiltY); v("z", t.z); v("onScreen", t.onScreen); v("blur", t.blur); v("flipX", t.flipX); v("flipY", t.flipY);
 }
 
 template <typename V>
@@ -138,6 +138,18 @@ template <typename V>
 void describe(V& v, Is<BackdropContent> auto& b) { v("pattern", b.pattern); v("first", b.first); v("second", b.second); }
 
 template <typename V>
+void describe(V& v, Is<ModelContent> auto& m) {
+    v("form", m.form); v("asset", m.asset); v("picture", m.picture); v("color", m.color); v("width", m.width); v("height", m.height); v("depth", m.depth); v("shine", m.shine);
+}
+
+template <typename V>
+void describe(V& v, Is<CameraContent> auto& c) {
+    v("x", c.x); v("y", c.y); v("z", c.z); v("orbitX", c.orbitX); v("orbitY", c.orbitY); v("roll", c.roll); v("lens", c.lens);
+    v("focus", c.focus); v("soften", c.soften); v("fog", c.fog); v("fogColor", c.fogColor);
+    v("lightTurn", c.lightTurn); v("lightHeight", c.lightHeight); v("ambience", c.ambience);
+}
+
+template <typename V>
 void describe(V& v, Is<Sound> auto& s) { v("volume", s.volume); v("fadeIn", s.fadeIn); v("fadeOut", s.fadeOut); v("muted", s.muted); v("beats", s.beats); }
 
 template <typename V>
@@ -169,7 +181,7 @@ template <typename T> struct IsVector : std::false_type {};
 template <typename T> struct IsVector<std::vector<T>> : std::true_type {};
 
 // The order of Content's kinds; the names are what the file has.
-constexpr const char* kContentNames[] = {"media", "text", "shape", "backdrop", "effect"};
+constexpr const char* kContentNames[] = {"media", "text", "shape", "backdrop", "effect", "model", "camera"};
 static_assert(std::size(kContentNames) == std::variant_size_v<Content>);
 
 // The last value of each enum that a file may hold: anything over it is not one.
@@ -179,7 +191,7 @@ constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Star); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
 constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::Grow); }
-constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Audio); }
+constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Model); }
 constexpr int lastOf(TrackKind) { return static_cast<int>(TrackKind::Audio); }
 
 template <typename T>
@@ -364,15 +376,20 @@ void Reader::read(const Json& json, T& value) {
 
 bool isUsable(const Project& project, const Clip& clip) {
     if (clip.start < 0 || clip.start > kLongest || clip.duration < 1 || clip.duration > kLongest) return false;
+    const auto isModel = [&](AssetId id) { return project.asset(id)->kind == AssetKind::Model; };
+    if (const auto* model = clip.as<ModelContent>()) {
+        if (model->picture != AssetId::None && (project.asset(model->picture) == nullptr || isModel(model->picture))) return false;
+        return !model->form.empty() || (project.asset(model->asset) != nullptr && isModel(model->asset));
+    }
     const auto* media = clip.as<MediaContent>();
-    return media == nullptr || (project.asset(media->asset) != nullptr && media->speed >= 0.01 && media->speed <= 100 && media->sourceStart >= 0);
+    return media == nullptr || (project.asset(media->asset) != nullptr && !isModel(media->asset) && media->speed >= 0.01 && media->speed <= 100 && media->sourceStart >= 0);
 }
 
 bool fitsTrack(const Clip& clip, TrackKind kind) {
     switch (kind) {
         case TrackKind::Main:
-        case TrackKind::Overlay: return clip.as<EffectContent>() == nullptr && clip.as<TextContent>() == nullptr;
-        case TrackKind::Effect: return clip.as<EffectContent>() != nullptr;
+        case TrackKind::Overlay: return clip.as<EffectContent>() == nullptr && clip.as<CameraContent>() == nullptr && clip.as<TextContent>() == nullptr;
+        case TrackKind::Effect: return clip.as<EffectContent>() != nullptr || clip.as<CameraContent>() != nullptr;
         case TrackKind::Text:
         case TrackKind::Caption: return clip.as<TextContent>() != nullptr;
         case TrackKind::Audio: return clip.as<MediaContent>() != nullptr;

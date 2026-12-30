@@ -11,6 +11,8 @@ namespace {
 constexpr int kSharpest = 1080, kSharpestPlaying = 720, kSmooth = 360;  // pixels of the short side: more only costs battery
 constexpr double kMeasureEvery = 0.12;  // seconds between two looks of the scopes
 constexpr double kStill = 0.15;  // seconds without a new time, after which the picture gets sharp
+constexpr float kOrbit = 180, kHalfTurn = 180, kOverhead = 89;  // degrees; the first for a finger that crosses the movie
+constexpr float kDeepest = 6;  // as far as the slider goes
 constexpr float kStickMove = 0.012f, kStickTurn = 3, kSmallest = 0.05f, kLargest = 12;
 constexpr float kHandle = 22;
 constexpr float kClosest = 16, kClosestAtFirst = 5;
@@ -44,6 +46,7 @@ void PreviewView::draw(Painter& p, const Rect& rect, Use use) {
     if (scopes_) p.canvas.picture(scopes_, {rect.x + p.u(8), rect.y + p.u(8), p.u(196), p.u(72)}, p.u(radius::small));
     if (use != Use::Arrange || session_.playing()) return;
 
+    if (session_.selected() != nullptr && session_.selected()->as<timeline::CameraContent>() != nullptr) return noteCamera(p, rect);
     noteTouches(p, rect);
     if (const render::Outline* outline = outlineOf(session_.selection())) drawSelection(p, *outline);
     if (guideX_) p.canvas.line({movie_.center().x, movie_.y}, {movie_.center().x, movie_.bottom()}, color::key, p.u(1));
@@ -202,6 +205,35 @@ void PreviewView::noteTouches(Painter& p, const Rect& rect) {
                            }});
 }
 
+// With a camera selected, one finger goes around the scene, and two go nearer and roll.
+void PreviewView::noteCamera(Painter& p, const Rect& rect) {
+    const auto change = [this](const std::function<void(timeline::CameraContent&, Micros)>& how) {
+        session_.tweak("camera", [&](timeline::Clip& clip, Micros local) {
+            if (auto* camera = clip.as<timeline::CameraContent>()) how(*camera, local);
+        });
+    };
+    p.onTouch(rect, [this](Point) { session_.select(timeline::ClipId::None); });
+    p.onDrag(rect, {.begin = [this](Point) {
+                        const timeline::Clip* clip = session_.selected();
+                        const auto* camera = clip == nullptr ? nullptr : clip->as<timeline::CameraContent>();
+                        if (camera != nullptr) start_.middle = {camera->orbitY.at(session_.localTime(*clip)), camera->orbitX.at(session_.localTime(*clip))};
+                    },
+                    .move = [this, change](Point, Point delta) {
+                        change([&](timeline::CameraContent& camera, Micros local) {
+                            camera.orbitY.set(local, std::clamp(start_.middle.x - delta.x / movie_.h * kOrbit, -kHalfTurn, kHalfTurn));
+                            camera.orbitX.set(local, std::clamp(start_.middle.y + delta.y / movie_.h * kOrbit, -kOverhead, kOverhead));
+                        });
+                    },
+                    .end = [this](Point) { session_.release(); }});
+    p.touch.onPinch(rect, {.move = [change](const Pinch& pinch) {
+                               change([&](timeline::CameraContent& camera, Micros local) {
+                                   camera.z.set(local, std::clamp(camera.z.at(local) + std::log2(std::max(pinch.scale, 0.01f)), -kDeepest, kDeepest));
+                                   camera.roll.set(local, camera.roll.at(local) + pinch.turn);
+                               });
+                           },
+                           .end = [this] { session_.release(); }});
+}
+
 // The selected clip fills the preview at first; two fingers then choose what there is to see.
 void PreviewView::lookClosely(Painter& p, const Rect& rect) {
     if (!closeUp_) {
@@ -229,11 +261,13 @@ void PreviewView::lookClosely(Painter& p, const Rect& rect) {
 
 void PreviewView::transform(const std::function<void(timeline::Transform&, Micros)>& change) {
     const timeline::Clip* clip = session_.selected();
-    if (clip == nullptr || clip->as<timeline::EffectContent>() != nullptr) return;
+    if (clip == nullptr || clip->as<timeline::EffectContent>() != nullptr || clip->as<timeline::CameraContent>() != nullptr) return;
     const Micros local = session_.localTime(*clip);
     if (!change) {  // a finger came down
         const timeline::Transform& t = clip->look.transform;
-        start_ = {t.x.at(local), t.y.at(local), t.scale.at(local), t.rotation.at(local), {}};
+        start_ = {t.x.at(local), t.y.at(local), t.scale.at(local), t.rotation.at(local), {}, 1};
+        // Seen through a camera, what is near goes faster than what is far.
+        if (const render::Outline* outline = outlineOf(clip->id)) start_.closeness = std::max(outline->closeness, 0.05f);
         return;
     }
     session_.drag([&, id = clip->id](timeline::Project& project) {
@@ -243,7 +277,8 @@ void PreviewView::transform(const std::function<void(timeline::Transform&, Micro
 }
 
 void PreviewView::move(Point delta) {
-    float x = start_.x + delta.x / movie_.h, y = start_.y + delta.y / movie_.h;
+    const float whole = movie_.h * start_.closeness;
+    float x = start_.x + delta.x / whole, y = start_.y + delta.y / whole;
     const bool middleX = std::abs(x) < kStickMove, middleY = std::abs(y) < kStickMove;
     if ((middleX && !guideX_) || (middleY && !guideY_)) session_.tools().tick();
     guideX_ = middleX && session_.selected() != nullptr;

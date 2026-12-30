@@ -3,12 +3,14 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 
 #include "render/catalog.h"
 #include "render/shape_source.h"
+#include "render/space.h"
 #include "render/steady.h"
 #include "timeline/project.h"
 
@@ -45,7 +47,17 @@ struct PatternSource {
     float seconds = 0;
 };
 
-using Source = std::variant<MediaSource, TextSource, ShapeSource, PatternSource>;
+// A body: a form of model/forms.h, or a file.
+struct ModelSource {
+    std::string form;
+    timeline::AssetId asset = timeline::AssetId::None;
+    std::optional<MediaSource> picture;  // on its faces
+    Color color;
+    Vector size{1, 1, 1};                // at scale 1
+    float shine = 0;
+};
+
+using Source = std::variant<MediaSource, TextSource, ShapeSource, PatternSource, ModelSource>;
 
 // ---------------------------------------------------------------- what is done with it
 // An effect of the stack in this moment.
@@ -65,6 +77,7 @@ struct Layer {
     float x = 0, y = 0, scale = 1, rotation = 0, opacity = 1;
     bool flipX = false, flipY = false;
     float tiltX = 0, tiltY = 0;
+    std::optional<Placement> placement;  // when there is depth; x, y, the rotation and the tilts are in it
     float blur = 0, shown = 1;
     // Of a text whose words or letters move on their own: where each is. Empty: they stay.
     std::vector<Pose> words, letters;
@@ -101,6 +114,7 @@ using Step = std::variant<DrawLayer, DrawTransition, ApplyEffect>;
 
 struct FramePlan {
     Color background;
+    View view;  // for the layers that have a placement
     std::vector<Step> steps;
 };
 
@@ -112,5 +126,6 @@ struct NeededFrame {
     MediaSource source;
 };
 std::vector<NeededFrame> neededFrames(const FramePlan& plan);
+std::vector<timeline::AssetId> neededModels(const FramePlan& plan);
 
 }  // namespace kortavo::render

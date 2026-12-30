@@ -7,6 +7,7 @@
 #include "gl/hardware_texture.h"
 #include "gl/shape_bands.h"
 #include "gl/shaders.h"
+#include "model/forms.h"
 
 namespace kortavo::gl {
 namespace {
@@ -41,6 +42,35 @@ float groundOf(Blend blend) { return blend == Blend::Darken ? 1 : 0; }
 
 bool isPlain(const timeline::Adjustments& adjust, const timeline::Styled& filter) { return adjust == timeline::Adjustments{} && filter.id.empty(); }
 
+// The look of a layer that is on a picture of the whole canvas already.
+Layer asCanvas(const Layer& layer) {
+    Layer all = layer;
+    all.placement.reset();
+    all.x = all.y = all.rotation = all.tiltX = all.tiltY = 0;
+    all.scale = 1;
+    all.flipX = all.flipY = false;
+    all.crop = {};
+    all.mask = {};
+    all.chroma = {};
+    return all;
+}
+
+// The body of a layer that needs nothing done to its picture, so that others can be in the same one.
+const Layer* plainBody(const render::Step& step) {
+    const auto* draw = std::get_if<render::DrawLayer>(&step);
+    if (draw == nullptr) return nullptr;
+    const Layer& layer = draw->layer;
+    const bool isPlainBody = std::holds_alternative<render::ModelSource>(layer.source) && layer.placement && layer.placement->closeness > 0 && layer.effects.empty() && layer.opacity >= 1 && layer.blur <= 0 &&
+                             layer.shown >= 1 && layer.blend == Blend::Normal && isPlain(layer.adjust, layer.filter);
+    return isPlainBody ? &layer : nullptr;
+}
+
+// How much finer a shape is drawn when the camera comes near. In steps, or it would be drawn again with every frame.
+float finer(const Layer& layer) {
+    const float closeness = layer.placement ? layer.placement->closeness : 1;
+    return closeness <= 1 ? 1.0f : closeness <= 2 ? 2.0f : 4.0f;
+}
+
 int even(float value) { return std::max(2, static_cast<int>(std::lround(value / 2)) * 2); }
 
 }  // namespace
@@ -53,7 +83,7 @@ Compositor::Compositor(render::TextPainter& text)
 #else
       importExternal_(kCanvasVertex, importShader(false)),
 #endif
-      piece_(kQuadVertex, pieceShader()), shape_(kCanvasVertex, shapeShader()) {
+      piece_(kQuadVertex, pieceShader()), shape_(kCanvasVertex, shapeShader()), body_(kBodyVertex, bodyShader()) {
     glGenVertexArrays(1, &vertices_);
 }
 
@@ -64,14 +94,17 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
         kept_.clear();
         keptShapes_.clear();
         pool_.clear();
+        room_.reset();
         width_ = width;
         height_ = height;
     }
     frames_ = &frames;
     background_ = plan.background;
+    view_ = plan.view;
     outlines_.clear();
     for (auto& [key, kept] : kept_) kept.used = false;
     for (auto& [key, kept] : keptShapes_) kept.used = false;
+    for (auto& [key, kept] : keptBodies_) kept.used = false;
     reading_.emplace_back();
     if (reading_.size() > kFramesInFlight) reading_.pop_front();
 
@@ -80,10 +113,17 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     glDisable(GL_BLEND);
     canvas_ = pool_.take(width, height);
     canvas_->clear(unit(background_.r), unit(background_.g), unit(background_.b), 1);
-    for (const render::Step& step : plan.steps) std::visit([this](const auto& what) { carryOut(what); }, step);
+    for (size_t i = 0; i < plan.steps.size();) {
+        if (const size_t next = carryOutBodies(plan.steps, i); next > i) {
+            i = next;
+            continue;
+        }
+        std::visit([this](const auto& what) { carryOut(what); }, plan.steps[i++]);
+    }
 
     std::erase_if(kept_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(keptShapes_, [](const auto& entry) { return !entry.second.used; });
+    std::erase_if(keptBodies_, [](const auto& entry) { return !entry.second.used; });
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -150,11 +190,17 @@ void Compositor::carryOut(const render::ApplyEffect& step) {
     drawCopy(whole->texture(), step.opacity, Blend::Normal);
 }
 
-void Compositor::drawLayer(const Layer& layer, Target& target) {
-    const std::optional<Picture> picture = pictureOf(layer);
+void Compositor::drawLayer(const Layer& given, Target& target) {
+    if (given.placement && given.placement->closeness <= 0) return;  // behind the camera
+    const std::optional<Picture> picture = pictureOf(given);
     if (!picture) return;
     const float width = picture->seenWidth > 0 ? picture->seenWidth : picture->width, height = picture->seenHeight > 0 ? picture->seenHeight : picture->height;
-    outlines_.push_back({layer.clip, layer.x, layer.y, width * layer.scale, height * layer.scale, layer.rotation});
+    render::Outline outline{given.clip, given.x, given.y, width * given.scale, height * given.scale, given.rotation};
+    if (const auto& placement = given.placement) outline = {given.clip, placement->x, placement->y, outline.width * placement->closeness, outline.height * placement->closeness, given.rotation, placement->closeness};
+    outlines_.push_back(outline);
+    // A body was drawn where it is already, on a picture as large as the canvas.
+    const bool isBody = std::holds_alternative<render::ModelSource>(given.source);
+    const Layer layer = isBody ? asCanvas(given) : given;
     if (layer.backdrop > 0) drawBackdrop(layer, *picture, target);
     if (layer.effects.empty()) {
         drawPicture(layer, *picture, layer.opacity, target, layer.blend);
@@ -164,7 +210,7 @@ void Compositor::drawLayer(const Layer& layer, Target& target) {
     auto alone = pool_.take(width_, height_);
     alone->clear(0, 0, 0, 0);
     drawPicture(layer, *picture, layer.opacity, *alone, Blend::Normal);
-    const auto changed = withEffects(layer.effects, std::move(alone), {layer.x / aspect() + 0.5f, layer.y + 0.5f, width * layer.scale / aspect() / 2, height * layer.scale / 2});
+    const auto changed = withEffects(layer.effects, std::move(alone), {outline.x / aspect() + 0.5f, outline.y + 0.5f, outline.width / aspect() / 2, outline.height / 2});
     target.bind();
     drawCopy(changed->texture(), 1, layer.blend);
 }
@@ -179,6 +225,8 @@ void Compositor::drawPicture(const Layer& layer, const Picture& picture, float o
     setLook(p, layer.adjust, layer.filter);
     p.setTexture("picture", 0, picture.texture);
     p.set("center", layer.x, layer.y).set("extent", width / 2, height / 2).set("angle", layer.rotation * kRadians).set("tilt", layer.tiltX * kRadians, layer.tiltY * kRadians).set("shape", width, height);
+    p.set("inSpace", layer.placement ? 1 : 0).set("fog", layer.placement ? view_.fog : 0).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
+    if (layer.placement) p.setMatrix("place", (view_.lensMatrix(aspect()) * layer.placement->body).numbers.data());
     p.set("crop", layer.crop.left, layer.crop.top, 1 - layer.crop.left - layer.crop.right, 1 - layer.crop.top - layer.crop.bottom);
     p.set("hold", layer.hold.x, layer.hold.y, layer.hold.turn, layer.hold.zoom).set("whole", layer.aspect);
     p.set("flip", layer.flipX ? 1 : 0, layer.flipY ? 1 : 0).set("opacity", opacity).set("shown", layer.shown >= 1 ? 2 : layer.shown);
@@ -252,7 +300,13 @@ std::optional<Compositor::Picture> Compositor::pictureOf(const Layer& layer) {
         if constexpr (std::is_same_v<Kind, render::MediaSource>) return mediaPicture(layer, source);
         else if constexpr (std::is_same_v<Kind, render::TextSource>) return textPicture(layer, source);
         else if constexpr (std::is_same_v<Kind, render::ShapeSource>) return shapePicture(layer, source);
-        else return patternPicture(layer, source);
+        else if constexpr (std::is_same_v<Kind, render::ModelSource>) {
+            if (!layer.placement) return std::nullopt;
+            const Layer* const alone = &layer;
+            auto target = drawBodies({&alone, 1});
+            const GLuint texture = target->texture();
+            return Picture{texture, aspect(), 1, std::move(target), source.size[0], source.size[1]};
+        } else return patternPicture(layer, source);
     }, layer.source);
 }
 
@@ -401,7 +455,7 @@ TargetPool::Lent Compositor::drawShape(const render::ShapeSource& source, float 
 
 std::optional<Compositor::Picture> Compositor::shapePicture(const Layer& layer, const render::ShapeSource& source) {
     if (source.area.empty() && source.line.empty()) return std::nullopt;
-    const float density = std::max(layer.scale, 0.01f) * static_cast<float>(height_);
+    const float density = std::max(layer.scale, 0.01f) * finer(layer) * static_cast<float>(height_);
     KeptShape& kept = keptShapes_[layer.clip];
     kept.used = true;
     if (!kept.target || kept.density != density || !(kept.source == source)) {
@@ -425,6 +479,86 @@ std::optional<Compositor::Picture> Compositor::patternPicture(const Layer& layer
     program.set("second", unit(source.second.r), unit(source.second.g), unit(source.second.b)).draw();
     const GLuint texture = target->texture();
     return Picture{texture, layer.width, layer.height, std::move(target), 0, 0};
+}
+
+// ---------------------------------------------------------------- bodies
+
+size_t Compositor::carryOutBodies(const std::vector<render::Step>& steps, size_t first) {
+    std::vector<const Layer*> together;
+    for (size_t i = first; i < steps.size(); i++) {
+        const Layer* layer = plainBody(steps[i]);
+        if (layer == nullptr) break;
+        together.push_back(layer);
+    }
+    if (together.size() < 2) return first;
+    for (const Layer* layer : together) {
+        const render::Vector& size = std::get<render::ModelSource>(layer->source).size;
+        const render::Placement& at = *layer->placement;
+        outlines_.push_back({layer->clip, at.x, at.y, size[0] * layer->scale * at.closeness, size[1] * layer->scale * at.closeness, layer->rotation, at.closeness});
+    }
+    const auto drawn = drawBodies(together);
+    canvas_->bind();
+    drawCopy(drawn->texture(), 1, Blend::Normal);
+    return first + together.size();
+}
+
+TargetPool::Lent Compositor::drawBodies(std::span<const Layer* const> layers) {
+    // Their pictures first, which are drawn elsewhere.
+    for (const Layer* layer : layers) {
+        const auto& source = std::get<render::ModelSource>(layer->source);
+        if (source.picture) (void)mediaPicture(*layer, *source.picture);
+    }
+    if (!room_) room_ = std::make_unique<Room>(width_, height_);
+    room_->begin();
+    body_.use().setMatrix("screen", view_.lensMatrix(aspect()).numbers.data()).set("light", view_.light[0], view_.light[1], view_.light[2]).set("ambience", view_.ambience);
+    body_.set("fog", view_.fog).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
+    // What one can see through comes last, and hides nothing.
+    for (const bool seeThrough : {false, true}) {
+        if (seeThrough) setBlend(Blend::Normal);
+        else glDisable(GL_BLEND);
+        glDepthMask(seeThrough ? GL_FALSE : GL_TRUE);
+        for (const Layer* layer : layers) drawBody(*layer, std::get<render::ModelSource>(layer->source), seeThrough);
+    }
+    glDepthMask(GL_TRUE);
+    glBindVertexArray(vertices_);
+    auto target = pool_.take(width_, height_);
+    room_->copyTo(*target);
+    return target;
+}
+
+void Compositor::drawBody(const Layer& layer, const render::ModelSource& source, bool seeThrough) {
+    const std::shared_ptr<const model::Mesh> form = model::meshOf(source.form);
+    const media::ModelPtr file = form ? nullptr : frames_->model(source.asset);
+    const model::Mesh* mesh = form ? form.get() : file ? &file->mesh : nullptr;
+    if (mesh == nullptr) return;
+    KeptBody& kept = keptBodies_[mesh];
+    kept.used = true;
+    if (!kept.body) {
+        kept.of = form ? std::shared_ptr<const void>(form) : std::shared_ptr<const void>(file);
+        kept.body = std::make_unique<Body>(*mesh);
+        for (size_t i = 0; file && i < file->pictures.size(); i++) kept.pictures.push_back(file->pictures[i] ? Texture(*file->pictures[i]) : Texture());
+        for (const Texture& picture : kept.pictures) picture.repeat();
+    }
+    GLuint cover = 0;
+    if (source.picture) {
+        const media::FramePtr frame = frames_->frame(layer.clip, source.picture->asset, source.picture->time);
+        const auto found = kept_.find(frame.get());
+        if (frame && found != kept_.end() && found->second.target) cover = found->second.target->texture();
+    }
+    const float size = std::max(std::fabs(layer.scale), 0.0001f);
+    body_.use().setMatrix("body", layer.placement->body.numbers.data());
+    // Mirrored it would show its inside; the light does not mind.
+    body_.set("stretch", source.size[0] * size * (layer.flipX ? -1 : 1), source.size[1] * size * (layer.flipY ? -1 : 1), source.size[2] * size);
+    for (const model::Part& part : mesh->parts) {
+        if ((part.color[3] < 1) != seeThrough) continue;
+        const GLuint own = part.picture >= 0 && static_cast<size_t>(part.picture) < kept.pictures.size() ? kept.pictures[static_cast<size_t>(part.picture)].id() : 0;
+        const GLuint picture = cover != 0 ? cover : own;
+        if (picture != 0) body_.setTexture("picture", 0, picture);
+        const Color ink = source.color;
+        body_.set("hasPicture", picture != 0 ? 1 : 0).set("shine", form ? source.shine : part.shine * source.shine / 0.4f);
+        body_.set("ink", part.color[0] * unit(ink.r), part.color[1] * unit(ink.g), part.color[2] * unit(ink.b), part.color[3]);
+        kept.body->draw(part);
+    }
 }
 
 // ---------------------------------------------------------------- uniforms

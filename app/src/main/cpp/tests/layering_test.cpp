@@ -19,15 +19,16 @@ const std::map<std::string, std::set<std::string>> kAllowed{
     {"edit", {"edit", "timeline", "base"}},
     {"captions", {"captions", "edit", "timeline", "base"}},
     {"speech", {"speech", "captions", "timeline", "base"}},
-    {"media", {"media", "timeline", "base"}},
+    {"model", {"model", "base", "nlohmann"}},
+    {"media", {"media", "model", "timeline", "base"}},
     {"audio", {"audio", "media", "timeline", "base"}},
-    {"render", {"render", "media", "captions", "timeline", "base"}},
+    {"render", {"render", "model", "media", "captions", "timeline", "base"}},
     {"storage", {"storage", "timeline", "base", "nlohmann"}},
-    {"engine", {"engine", "audio", "render", "captions", "media", "timeline", "base"}},
-    {"gl", {"gl", "render", "media", "timeline", "base", "GLES3", "GLES2", "EGL", "android"}},
-    {"studio", {"studio", "engine", "storage", "audio", "render", "captions", "media", "edit", "timeline", "base"}},
-    {"ui", {"ui", "studio", "engine", "storage", "audio", "render", "captions", "media", "edit", "timeline", "base"}},
-    {"platform", {"platform", "ui", "studio", "gl", "engine", "storage", "audio", "render", "media", "captions", "timeline", "base", "SDL3", "SDL3_image", "SDL3_ttf", "nf", "GLES3", "EGL", "android", "sys"}},
+    {"engine", {"engine", "model", "audio", "render", "captions", "media", "timeline", "base"}},
+    {"gl", {"gl", "model", "render", "media", "timeline", "base", "GLES3", "GLES2", "EGL", "android"}},
+    {"studio", {"studio", "model", "engine", "storage", "audio", "render", "captions", "media", "edit", "timeline", "base"}},
+    {"ui", {"ui", "model", "studio", "engine", "storage", "audio", "render", "captions", "media", "edit", "timeline", "base"}},
+    {"platform", {"platform", "model", "ui", "studio", "gl", "engine", "storage", "audio", "render", "media", "captions", "timeline", "base", "SDL3", "SDL3_image", "SDL3_ttf", "nf", "GLES3", "EGL", "android", "sys"}},
 };
 
 // The folder in `#include "folder/file.h"` or `#include <folder/file.h>`; empty when there is none.

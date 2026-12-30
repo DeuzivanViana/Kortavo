@@ -23,6 +23,13 @@ float noise(vec2 p) {
 float lumaOf(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 )";
 
+// What is far away turns into the color of the fog.
+constexpr std::string_view kFog = R"(
+uniform float fog, eye;  // how thick, and from which distance on
+uniform vec3 fogColor;
+vec3 fogged(vec3 c) { return fog > 0.0 ? mix(c, fogColor, 1.0 - exp(-fog * 2.0 * max(1.0 / gl_FragCoord.w - eye, 0.0))) : c; }
+)";
+
 std::string joined(std::initializer_list<std::string_view> parts) {
     std::string all;
     for (const std::string_view part : parts) all += part;
@@ -36,16 +43,22 @@ uniform vec2 center, extent;  // in canvas heights; the extent is half the size
 uniform float angle, aspect;
 uniform vec2 more;  // how much is drawn beyond the edges, as a part of the size
 uniform vec2 tilt;  // into the depth, around the lying and the standing axis
+uniform float inSpace;  // 1: `place` says where it is, and not the center, the angle and the tilt
+uniform mat4 place;
 out vec2 uv;
 void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 p = (corner * 2.0 - 1.0) * extent * (1.0 + more);
+    uv = 0.5 + (corner - 0.5) * (1.0 + more);
+    if (inSpace > 0.5) {
+        gl_Position = place * vec4(p, 0.0, 1.0);
+        return;
+    }
     float depth = p.y * sin(tilt.x) + p.x * sin(tilt.y);
     p *= cos(tilt.yx);
     // Seen from one and a half canvas heights away.
     float w = max(1.0 + depth / 1.5, 0.1);
     p = center * w + vec2(p.x * cos(angle) - p.y * sin(angle), p.x * sin(angle) + p.y * cos(angle));
-    uv = 0.5 + (corner - 0.5) * (1.0 + more);
     gl_Position = vec4(p.x * 2.0 / aspect, p.y * 2.0, 0.0, w);
 })";
 
@@ -96,7 +109,7 @@ void main() {
 }
 
 std::string layerShader() {
-    return joined({kHeader, kTools, R"(
+    return joined({kHeader, kTools, kFog, R"(
 uniform sampler2D picture;
 uniform vec4 crop;       // left, top, width, height
 uniform vec2 flip;       // 1 where it is mirrored
@@ -217,11 +230,50 @@ void main() {
     rgb = graded(clamp(adjusted(rgb), 0.0, 1.0));
     if (vignette > 0.0) rgb *= 1.0 - vignette * smoothstep(0.35, 0.95, length((uv - 0.5) * vec2(1.25)));
     if (grain > 0.0) rgb += (noise(floor(uv * size) + fract(time) * 97.0) - 0.5) * grain * 0.35;
+    rgb = fogged(rgb);
     // Smooth edges for pictures that are turned.
     vec2 edge = min(uv, 1.0 - uv) / max(fwidth(uv), vec2(1e-6));
     if (blur == 0.0 || melts == 0.0) alpha *= clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
     alpha *= masked() * (shown > 1.0 ? 1.0 : 1.0 - step(shown, uv.x)) * opacity;
     color = vec4(clamp(rgb, 0.0, 1.0) * alpha + ground * (1.0 - alpha), alpha);
+})"});
+}
+
+const std::string_view kBodyVertex = R"(#version 300 es
+layout(location = 0) in vec3 at;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec2 part;
+uniform mat4 body, screen;  // to the eye, and from there to the screen
+uniform vec3 stretch;
+out vec3 seen, outward;
+out vec2 uv;
+void main() {
+    vec4 place = body * vec4(at * stretch, 1.0);
+    seen = place.xyz;
+    outward = mat3(body) * (normal / stretch);
+    uv = part;
+    gl_Position = screen * place;
+})";
+
+std::string bodyShader() {
+    return joined({kHeader, kFog, R"(
+in vec3 seen, outward;
+uniform sampler2D picture;
+uniform float hasPicture, shine, ambience;
+uniform vec4 ink;
+uniform vec3 light;  // where it comes from
+void main() {
+    vec4 c = ink;
+    if (hasPicture > 0.5) {
+        vec4 p = texture(picture, uv);
+        c *= vec4(p.a > 0.0 ? p.rgb / p.a : vec3(0.0), p.a);
+    }
+    vec3 n = normalize(outward), back = normalize(-seen);
+    if (dot(n, back) < 0.0) n = -n;  // the inside of something open
+    float lit = ambience + (1.0 - ambience) * max(dot(n, light), 0.0);
+    float glint = pow(max(dot(n, normalize(light + back)), 0.0), mix(6.0, 120.0, shine)) * shine * 0.8;
+    vec3 rgb = min(c.rgb * lit + glint * (1.0 - ambience), 1.0);
+    color = vec4(fogged(rgb) * c.a, c.a);
 })"});
 }
 

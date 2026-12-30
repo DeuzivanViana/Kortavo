@@ -170,6 +170,21 @@ void PreviewFrames::request(const timeline::Project& project, const render::Fram
         ask(project, needed, false);
     }
     closeIdle(kMostIdle);
+    requestModels(project, now);
+}
+
+void PreviewFrames::requestModels(const timeline::Project& project, const render::FramePlan& now) {
+    modelPaths_.clear();
+    std::vector<std::string> paths;
+    for (const timeline::AssetId id : render::neededModels(now)) {
+        if (const timeline::Asset* asset = project.asset(id)) paths.push_back(modelPaths_[id] = asset->path);
+    }
+    models_.keepOnly(paths);
+}
+
+media::ModelPtr PreviewFrames::model(timeline::AssetId asset) {
+    const auto path = modelPaths_.find(asset);
+    return path == modelPaths_.end() ? nullptr : models_.find(path->second);
 }
 
 void PreviewFrames::ask(const timeline::Project& project, const render::NeededFrame& needed, bool isShown) {
@@ -241,7 +256,7 @@ media::FramePtr PreviewFrames::frame(timeline::ClipId clip, timeline::AssetId, M
 }
 
 bool PreviewFrames::settled() const {
-    return !waiting_ && std::all_of(streams_.begin(), streams_.end(), [this](const auto& entry) { return entry.second->lastUse != use_ || entry.second->settled(); });
+    return !waiting_ && models_.settled() && std::all_of(streams_.begin(), streams_.end(), [this](const auto& entry) { return entry.second->lastUse != use_ || entry.second->settled(); });
 }
 
 }  // namespace kortavo::engine
