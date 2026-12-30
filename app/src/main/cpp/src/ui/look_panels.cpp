@@ -250,6 +250,11 @@ public:
     }
 
 private:
+    // 0: all. A cut that has a transition begins with the group of it.
+    static int groupOf(const Clip& clip) {
+        const render::TransitionEntry* entry = render::findTransition(clip.transition.id);
+        return entry == nullptr ? 0 : static_cast<int>(entry->group) + 1;
+    }
     std::vector<Tile> shownTiles() const {
         std::vector<Tile> tiles;
         for (const render::TransitionEntry& entry : render::transitions()) {
@@ -265,7 +270,7 @@ private:
         session().play();
     }
 
-    int group_ = 0;  // 0: all
+    int group_ = groupOf(clip());
     Scroll scroll_, groups_;
 };
 
