@@ -28,12 +28,19 @@ public:
     using ClipPanel::ClipPanel;
 
     std::string_view title() const override { return "Filters"; }
-    float height() const override { return 272; }
+    float height() const override { return 330; }
 
     void draw(Painter& p, Rect rect) override {
         const std::string& current = clip().look.filter.id;
+        std::vector<std::string_view> names{"All"};
+        for (const std::string_view name : render::filterGroups()) names.push_back(name);
+        p.chips(rect.cutTop(p.u(34)), names, group_, groups_, [this](int i) {
+            group_ = i;
+            scroll_ = {};
+        });
+        rect.cutTop(p.u(6));
         if (!current.empty()) animate(p, rect.cutBottom(p.u(Column::kRow)), timeline::property("filter"));
-        drawTiles(p, rect, host().samples(), SampleKind::Filter, tilesOf(render::filters()), current, true, scroll_, [this](const std::string& id) {
+        drawTiles(p, rect, host().samples(), SampleKind::Filter, filtersOf(group_), current, true, scroll_, [this](const std::string& id) {
             apply([&](Clip& c) { c.look.filter.id = id; });
         });
     }
@@ -44,7 +51,21 @@ public:
     }
 
 private:
-    Scroll scroll_;
+    // 0: all. A clip that has a filter begins with the group of it.
+    static int groupOf(const Clip& clip) {
+        const render::FilterEntry* entry = render::findFilter(clip.look.filter.id);
+        return entry == nullptr ? 0 : static_cast<int>(entry->group) + 1;
+    }
+    static std::vector<Tile> filtersOf(int group) {
+        std::vector<Tile> tiles;
+        for (const render::FilterEntry& entry : render::filters()) {
+            if (group == 0 || static_cast<int>(entry.group) == group - 1) tiles.push_back({entry.id, entry.label});
+        }
+        return tiles;
+    }
+
+    int group_ = groupOf(clip());
+    Scroll groups_, scroll_;
 };
 
 // ---------------------------------------------------------------- adjustments

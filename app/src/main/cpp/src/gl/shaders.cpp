@@ -123,6 +123,8 @@ uniform vec2 shape;      // width and height of what is seen, in canvas heights
 uniform float exposure, contrast, saturation, temperature, tint, highlights, shadows, fade, vignette, sharpness, grain;
 uniform vec3 lift, gamma, gain;
 uniform float gradeContrast, gradeSaturation, gradeAmount;
+uniform vec3 halo, redFrom, greenFrom, blueFrom, shadowTint, highlightTint;
+uniform float curve, vibrance, density, skinSpared, gradeGrain;
 
 uniform int maskShape;   // 0: none
 uniform vec4 maskPlace;  // x, y, size, angle
@@ -177,12 +179,52 @@ vec3 adjusted(vec3 c) {
     return mix(c, c * 0.72 + 0.16, fade);
 }
 
+float strongest(vec3 c) { return max(c.r, max(c.g, c.b)); }
+
+// The light of bright places, spread out.
+vec3 spread() {
+    vec3 sum = vec3(0.0);
+    float turn = noise(gl_FragCoord.xy) * 6.28319;
+    for (int i = 0; i < 24; i++) {
+        float r = (float(i) + 0.5) / 24.0, a = float(i) * 2.39996 + turn;
+        vec4 near = at(uv + vec2(cos(a), sin(a)) * r * 0.045 / shape);
+        sum += near.rgb * smoothstep(0.55, 0.95, (lumaOf(near.rgb) + strongest(near.rgb)) / 2.0) * (1.0 - r);
+    }
+    return sum / 6.0;  // twice their mean: lamps are small
+}
+
+float chromaOf(vec3 c) { return strongest(c) + strongest(-c); }
+
+// 1 for the colors skin has, light or dark: from red to orange, neither grey nor glaring.
+float skinned(vec3 c) {
+    float strength = chromaOf(c) / max(strongest(c), 0.001);
+    float hue = (c.g - c.b) / max(c.r - c.b, 0.001);
+    return step(c.b, c.g) * smoothstep(0.0, 0.05, c.r - c.g) * smoothstep(0.1, 0.25, strength) * (1.0 - smoothstep(0.75, 0.95, strength)) * (1.0 - smoothstep(0.6, 0.85, hue));
+}
+
 vec3 graded(vec3 c) {
-    vec3 g = pow(max(c * gain + lift, 0.0), 1.0 / gamma);
+    vec3 g = c;
+    if (strongest(halo) > 0.0) g = 1.0 - (1.0 - g) * (1.0 - min(spread() * halo, 1.0));
+    g = vec3(dot(g, redFrom), dot(g, greenFrom), dot(g, blueFrom));
+    g = pow(max(g * gain + lift, 0.0), 1.0 / gamma);
     g = (g - 0.5) * gradeContrast + 0.5;
+    if (curve > 0.0) {
+        vec3 inside = clamp(g, 0.0, 1.0);
+        g = mix(g, inside * inside * (3.0 - 2.0 * inside), curve);
+    }
     g = mix(vec3(lumaOf(g)), g, gradeSaturation);
+    if (vibrance != 0.0 || density > 0.0) {
+        g = clamp(g, 0.0, 1.0);
+        float strong = chromaOf(g);
+        g = mix(vec3(lumaOf(g)), g, 1.0 + vibrance * (1.0 - strong)) * (1.0 - density * strong * 0.5);
+    }
+    float light = clamp(lumaOf(g), 0.0, 1.0), dark = 1.0 - light;
+    vec3 tint = shadowTint * (6.75 * light * dark * dark * (1.0 - skinSpared * skinned(c))) + highlightTint * (6.75 * light * light * dark);
+    g += tint - lumaOf(tint);
     return mix(c, g, gradeAmount);
 }
+
+float grained() { return noise(floor(uv * size) + fract(time) * 97.0) - 0.5; }
 
 float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float heart(vec2 p) {
@@ -231,7 +273,11 @@ void main() {
     }
     rgb = graded(clamp(adjusted(rgb), 0.0, 1.0));
     if (vignette > 0.0) rgb *= 1.0 - vignette * smoothstep(0.35, 0.95, length((uv - 0.5) * vec2(1.25)));
-    if (grain > 0.0) rgb += (noise(floor(uv * size) + fract(time) * 97.0) - 0.5) * grain * 0.35;
+    if (grain > 0.0) rgb += grained() * grain * 0.35;
+    if (gradeGrain > 0.0) {
+        float light = clamp(lumaOf(rgb), 0.0, 1.0);
+        rgb += grained() * gradeGrain * gradeAmount * 0.35 * (0.3 + 2.8 * light * (1.0 - light));
+    }
     rgb = fogged(rgb);
     // Smooth edges for pictures that are turned.
     vec2 edge = min(uv, 1.0 - uv) / max(fwidth(uv), vec2(1e-6));

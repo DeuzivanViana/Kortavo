@@ -631,8 +631,11 @@ void Compositor::setLook(const Program& p, const timeline::Adjustments& a, const
     p.set("highlights", a.highlights).set("shadows", a.shadows).set("fade", a.fade).set("vignette", a.vignette).set("sharpness", a.sharpness).set("grain", a.grain);
     const render::FilterEntry* entry = render::findFilter(filter.id);
     const render::Grade grade = entry == nullptr ? render::Grade{} : entry->grade;
-    p.set("lift", grade.lift.r, grade.lift.g, grade.lift.b).set("gamma", grade.gamma.r, grade.gamma.g, grade.gamma.b);
-    p.set("gain", grade.gain.r, grade.gain.g, grade.gain.b).set("gradeContrast", grade.contrast).set("gradeSaturation", grade.saturation);
+    const std::pair<const char*, render::Rgb> colors[] = {{"lift", grade.lift}, {"gamma", grade.gamma}, {"gain", grade.gain}, {"halo", grade.halo}, {"redFrom", grade.red},
+                                                          {"greenFrom", grade.green}, {"blueFrom", grade.blue}, {"shadowTint", grade.shadows}, {"highlightTint", grade.highlights}};
+    for (const auto& [name, rgb] : colors) p.set(name, rgb.r, rgb.g, rgb.b);
+    p.set("gradeContrast", grade.contrast).set("gradeSaturation", grade.saturation).set("curve", grade.curve).set("vibrance", grade.vibrance);
+    p.set("density", grade.density).set("skinSpared", grade.skin).set("gradeGrain", grade.grain);
     p.set("gradeAmount", entry == nullptr ? 0 : filter.amount);
 }
 

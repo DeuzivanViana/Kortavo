@@ -851,6 +851,21 @@ TEST(nothing_is_chosen_for_the_user) {
     CHECK_EQ(2, layers);
 }
 
+TEST(filters_are_found_by_their_group) {
+    User user;
+    user.beginProject();
+    user.tap("Filters");
+    user.tap("Drama");
+    user.tap("Thriller");
+    user.app.onPause();
+    fakes::finish(user.app.background());
+    timeline::Project saved;
+    CHECK(user.device.store.load(user.device.store.list().front().id, saved).ok());
+    std::string filter;
+    timeline::forEachClip(saved.tracks, [&](const timeline::Clip& clip) { filter = clip.look.filter.id; });
+    CHECK_EQ(std::string("thriller"), filter);
+}
+
 TEST(a_locked_layer_does_not_move) {
     User user;
     user.beginProject();

@@ -61,16 +61,32 @@ struct Rgb {
     float r, g, b;
 };
 
-// color' = (color * gain + lift) ^ (1 / gamma), then contrast around the middle, then saturation.
+// What a colorist and a film do to a picture, in this order. What is not said changes nothing.
 struct Grade {
+    // color' = (color * gain + lift) ^ (1 / gamma), then contrast around the middle, then saturation.
     Rgb lift{0, 0, 0}, gamma{1, 1, 1}, gain{1, 1, 1};
     float contrast = 1, saturation = 1;
+
+    // Before all of that: light that spreads around what is bright, and what the new red, green and blue are made of.
+    Rgb halo{0, 0, 0};
+    Rgb red{1, 0, 0}, green{0, 1, 0}, blue{0, 0, 1};
+    // Between contrast and saturation, 0 to 1: the curve of a film, which goes softly into black and into white.
+    float curve = 0;
+    // After saturation. `vibrance` is more color where there is little; `density` makes strong colors darker, as dyes do.
+    float vibrance = 0, density = 0;
+    // Tints that leave black, white and the brightness as they are. `skin`, 0 to 1: how much of the first one skin is spared.
+    Rgb shadows{0, 0, 0}, highlights{0, 0, 0};
+    float skin = 0;
+    float grain = 0;  // as in timeline::Adjustments, but less of it in black and in white
 };
+enum class FilterGroup { Cinema, Film, Drama, Night, Portrait, Nature, Vintage, Mono };
 struct FilterEntry {
     std::string_view id, label;
+    FilterGroup group;
     Grade grade;
 };
 std::span<const FilterEntry> filters();
+std::span<const std::string_view> filterGroups();  // their names
 const FilterEntry* findFilter(std::string_view id);
 
 // ---------------------------------------------------------------- movements
