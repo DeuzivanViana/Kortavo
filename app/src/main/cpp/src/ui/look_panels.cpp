@@ -33,7 +33,7 @@ public:
     void draw(Painter& p, Rect rect) override {
         const std::string& current = clip().look.filter.id;
         if (!current.empty()) animate(p, rect.cutBottom(p.u(Column::kRow)), timeline::property("filter"));
-        drawTiles(p, rect, host().samples(), SampleKind::Filter, tilesOf(render::filters()), current, clip().as<timeline::EffectContent>() == nullptr, scroll_, [this](const std::string& id) {
+        drawTiles(p, rect, host().samples(), SampleKind::Filter, tilesOf(render::filters()), current, true, scroll_, [this](const std::string& id) {
             apply([&](Clip& c) { c.look.filter.id = id; });
         });
     }

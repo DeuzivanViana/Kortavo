@@ -20,9 +20,7 @@ constexpr Micros kShortest = kSecond / 20;  // of a stretch
 // The effects of a clip, one lying over the other: the stack, everything about one of them, and the browser to add more.
 class EffectPanel final : public ClipPanel {
 public:
-    explicit EffectPanel(Desk& desk) : ClipPanel(desk) {
-        if (stack().empty()) page_ = Page::Browser;
-    }
+    using ClipPanel::ClipPanel;
 
     std::string_view title() const override { return page_ == Page::Browser ? "Add an effect" : "Effects"; }
     float height() const override { return 330; }
@@ -60,7 +58,7 @@ public:
         }
         if (key != Key::Back) return false;
         if (wantsKeyboard()) stopSearch();
-        else if (page_ != Page::Stack && !stack().empty()) page_ = Page::Stack;
+        else if (page_ != Page::Stack) page_ = Page::Stack;
         else return false;
         return true;
     }
@@ -101,7 +99,9 @@ private:
         buttons.cutRight(gap);
         p.button(buttons, "Add effect", [this] { browse(); }, ButtonStyle::Accent, Icon::Add);
         if (stack().empty()) {
-            p.paragraph(rect.inset(p.u(2), p.u(8)), "Effects lie one over the other. Each works on what those above it in this list made, for the whole clip or only a stretch of it.", Font::Small, color::muted);
+            rect = rect.inset(p.u(2), p.u(8));
+            p.label(rect.cutTop(p.u(26)), "No effects yet. Tap Add effect to choose one.");
+            p.paragraph(rect, "Effects lie one over the other. Each works on what those above it in this list made, for the whole clip or only a stretch of it.", Font::Small, color::muted);
             return;
         }
         Column rows(p, rect, list_, listLength_);
@@ -260,7 +260,7 @@ private:
 
     void drawBrowser(Painter& p, Rect rect) {
         Rect bar = rect.cutTop(p.u(34));
-        if (!stack().empty()) p.iconButton(bar.cutLeft(p.u(30)), Icon::Back, [this] { page_ = Page::Stack; });
+        p.iconButton(bar.cutLeft(p.u(30)), Icon::Back, [this] { page_ = Page::Stack; });
         p.iconButton(bar.cutRight(p.u(34)), searches_ ? Icon::Close : Icon::Search, [this] {
             if (searches_) return stopSearch();
             searches_ = true;

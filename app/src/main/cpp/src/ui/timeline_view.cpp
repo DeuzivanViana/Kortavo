@@ -70,7 +70,7 @@ std::string nameOf(const timeline::Project& project, const Clip& clip) {
             }
             if (!names.empty()) return names;
             if (const auto* filter = render::findFilter(clip.look.filter.id)) return std::string(filter->label);
-            return "Adjustments";
+            return clip.look.adjust == decltype(clip.look.adjust){} ? "Nothing chosen yet" : "Adjustments";
         }
     };
     return std::visit(Name{project, clip}, clip.content);

@@ -371,6 +371,8 @@ TEST(effects_are_stacked_and_points_moved) {
     user.app.onKey(Key::Back);
     user.look();
     user.tap("Effects");
+    CHECK(user.sees("No effects yet. Tap Add effect to choose one."));
+    user.tap("Add effect");
     user.tap("Glitch");
     CHECK(user.sees("Add effect") && user.sees("Glitch"));  // in the list, not in its settings
     user.app.onKey(Key::Back);
@@ -652,6 +654,28 @@ TEST(previews_of_movements_rest_and_do_not_begin_together) {
     }
     CHECK(still > 180);
     CHECK_EQ(0, together);
+}
+
+TEST(nothing_is_chosen_for_the_user) {
+    User user;
+    user.beginProject();
+    for (const char* tool : {"Effects", "Filters"}) {
+        user.tap(tool);
+        user.app.onKey(Key::Back);
+        user.look();
+        user.app.onKey(Key::Back);  // nothing is selected: the tools for the movie
+        user.look();
+    }
+    user.app.onPause();
+    fakes::finish(user.app.background());
+    timeline::Project saved;
+    CHECK(user.device.store.load(user.device.store.list().front().id, saved).ok());
+    int layers = 0;
+    timeline::forEachClip(saved.tracks, [&](const timeline::Clip& clip) {
+        layers++;
+        CHECK(clip.look.effects.empty() && clip.look.filter.id.empty());
+    });
+    CHECK_EQ(2, layers);
 }
 
 TEST(a_shape_is_made_point_by_point) {
