@@ -67,7 +67,7 @@ Status SdlPhone::copy(const std::string& source, const std::string& path, Progre
         if (progress.cancelled()) return Status::cancelled();
         if (SDL_WriteIO(to.get(), block.data(), got) != got) return Status::failure("The storage is full");
         done += static_cast<Sint64>(got);
-        if (size > 0) progress.report(static_cast<double>(done) / static_cast<double>(size));
+        progress.count(done, size, Progress::Unit::Bytes);
     }
     if (SDL_GetIOStatus(from.get()) == SDL_IO_STATUS_ERROR) return Status::failure("The file cannot be read to its end");
     return SDL_CloseIO(to.release()) ? Status::success() : Status::failure("The storage is full");

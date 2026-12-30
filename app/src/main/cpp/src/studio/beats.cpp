@@ -1,6 +1,7 @@
 #include "studio/beats.h"
 
 #include "audio/analysis.h"
+#include "base/files.h"
 
 namespace kortavo::studio {
 
@@ -26,6 +27,7 @@ void markBeats(Session& session, Worker& worker) {
         [beats, &library, path = asset->path, length = asset->duration](Progress& progress) {
             const std::unique_ptr<media::AudioReader> reader = library.openAudio(path);
             if (!reader) return Status::failure("The sound of this file cannot be read");
+            progress.enter("Reading the sound of " + files::nameOf(path));
             *beats = audio::beatsOf(*reader, length, progress);
             return progress.cancelled() ? Status::cancelled() : Status::success();
         },

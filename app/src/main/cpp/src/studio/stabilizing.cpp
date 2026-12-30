@@ -60,7 +60,10 @@ void stabilize(Session& session, Worker& worker) {
     Tools& tools = session.tools();
     worker.run(
         "Following the camera",
-        [&tools, path, part, video = *asset](Progress& progress) { return engine::findMotion(video, part.from, part.to, tools.library, tools.graphics, progress, *path); },
+        [&tools, path, part, video = *asset](Progress& progress) {
+            progress.enter("Comparing each picture with the one before");
+            return engine::findMotion(video, part.from, part.to, tools.library, tools.graphics, progress, *path);
+        },
         [&session, path, id = clip->id](const Status& status) {
             if (!status.ok()) return session.say(status);
             const timeline::SharedPath found{path};

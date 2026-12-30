@@ -57,7 +57,7 @@ Status write(const timeline::Project& project, const media::MovieFormat& format,
             if (Status status = writer.addSound(sound.data(), block); !status.ok()) return status;
             mixed += static_cast<int64_t>(block);
         }
-        progress.report(static_cast<double>(i + 1) / static_cast<double>(count));
+        progress.count(i + 1, count, Progress::Unit::Frames);
     }
     return writer.finish();
 }

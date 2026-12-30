@@ -33,11 +33,12 @@ void findRhythm(Session& session, Worker& worker, std::function<void(std::shared
             audio::Mixer mixer(library);
             audio::RhythmFinder finder;
             std::vector<float> block(kBlock * 2);
+            progress.enter("Mixing the music and looking for hits");
             for (int64_t at = 0; at < total; at += static_cast<int64_t>(kBlock)) {
                 if (progress.cancelled()) return Status::cancelled();
                 mixer.mix(project, media::samplesToTime(at), block.data(), kBlock);
                 finder.hear(block.data(), kBlock);
-                progress.report(static_cast<double>(at) / static_cast<double>(total));
+                progress.count(media::samplesToTime(at), media::samplesToTime(total), Progress::Unit::Micros);
             }
             *rhythm = finder.found();
             return rhythm->hits.empty() ? Status::failure("No clear beat here") : Status::success();

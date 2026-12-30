@@ -7,6 +7,7 @@
 #include "edit/curves.h"
 #include "edit/operations.h"
 #include "edit/point_snapping.h"
+#include "edit/pen.h"
 #include "edit/points.h"
 #include "edit/tracing.h"
 #include "render/shape_source.h"
@@ -194,4 +195,25 @@ TEST(a_handle_sticks_every_fifteen_degrees) {
     const Point free = snapHandle({0.4f, 0.055f}, kSquare);
     CHECK(free.x == 0.4f && free.y == 0.055f);
     CHECK(length(snapHandle({0, 0}, kSquare)) == 0);
+}
+
+TEST(a_shape_grows_point_by_point_and_the_points_stay_where_they_were_put) {
+    timeline::Project project;
+    edit::PenLine line{{{{-0.1f, -0.2f}, {}, {}, false}, {{0.1f, -0.2f}, {}, {}, false}}, false};
+    const timeline::ClipId id = edit::addPenLine(project, line, {}, 0, kSecond);
+    timeline::Clip& clip = *project.clip(id);
+    CHECK(clip.as<timeline::ShapeContent>()->stroke.base() > 0);  // a line is there to be seen
+    line = edit::penLineOf(clip);
+    line.points.push_back({{0.2f, 0.3f}, {}, {}, true});
+    line.points.push_back({{-0.3f, 0.1f}, {}, {}, false});
+    line.closed = true;
+    edit::setPenLine(clip, line);
+    const edit::PenLine now = edit::penLineOf(clip);
+    CHECK(now.closed);
+    CHECK_EQ(size_t{4}, now.points.size());
+    for (size_t i = 0; i < now.points.size(); i++) {
+        CHECK(std::fabs(now.points[i].at.x - line.points[i].at.x) < 1e-5f && std::fabs(now.points[i].at.y - line.points[i].at.y) < 1e-5f);
+    }
+    CHECK(now.points[2].out.x < 0 && now.points[2].in.x > 0);  // leads from the second to the fourth
+    CHECK(clip.as<timeline::ShapeContent>()->fill == timeline::Fill::Plain);
 }

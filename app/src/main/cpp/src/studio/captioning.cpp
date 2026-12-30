@@ -102,8 +102,12 @@ void keepModel(Session& session, Worker& worker, std::string title, std::functio
         std::move(title),
         [bring = std::move(bring), check = std::move(check), path](Progress& progress) {
             const std::string fresh = path + ".new";
+            progress.enter("Receiving the file");
             Status status = bring(fresh, progress);
-            if (status.ok()) status = check(fresh);
+            if (status.ok()) {
+                progress.enter("Trying to open the model");
+                status = check(fresh);
+            }
             if (status.ok() && std::rename(fresh.c_str(), path.c_str()) != 0) status = Status::failure("The model cannot be kept");
             if (!status.ok()) std::remove(fresh.c_str());
             return status;

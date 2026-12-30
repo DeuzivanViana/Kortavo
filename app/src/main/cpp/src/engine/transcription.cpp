@@ -65,7 +65,7 @@ Status listen(const timeline::Project& project, bool musicToo, media::MediaLibra
             speech.samples.push_back(sum);
         }
         mono.erase(mono.begin(), mono.begin() + static_cast<std::ptrdiff_t>(kBlock));
-        progress.report(static_cast<double>(at) / static_cast<double>(total));
+        progress.count(media::samplesToTime(at), media::samplesToTime(total), Progress::Unit::Micros);
     }
     return Status::success();
 }
@@ -73,7 +73,7 @@ Status listen(const timeline::Project& project, bool musicToo, media::MediaLibra
 Status transcribe(const timeline::Project& project, bool musicToo, captions::Transcriber& transcriber, const captions::Request& request, media::MediaLibrary& library,
                   Progress& progress, captions::TranscriptionWatch& watch, std::vector<captions::Transcript>& found) {
     captions::Speech speech;
-    progress.beginPart(0, kListening);
+    progress.beginPart(0, kListening, "Mixing the sound");
     if (Status status = listen(project, musicToo, library, progress, speech); !status.ok()) return status;
     watch.hasSound(speech.duration(), levelsOf(speech.samples));
     watch.enter(captions::TranscriptionWatch::Stage::Model);

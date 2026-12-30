@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "audio/analysis.h"
+#include "base/files.h"
 
 namespace kortavo::studio {
 namespace {
@@ -28,6 +29,7 @@ void levelVolume(Session& session, Worker& worker) {
         [loudness, &library, path = asset->path, from, to](Progress& progress) {
             const std::unique_ptr<media::AudioReader> reader = library.openAudio(path);
             if (!reader) return Status::failure("The sound of this file cannot be read");
+            progress.enter("Reading the sound of " + files::nameOf(path));
             *loudness = audio::loudnessOf(*reader, from, to, progress);
             return progress.cancelled() ? Status::cancelled() : Status::success();
         },

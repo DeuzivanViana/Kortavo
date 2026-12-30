@@ -52,7 +52,7 @@ Status reverseVideo(const timeline::Asset& asset, Micros from, Micros length, co
     loose.everyFrameWhole = true;
     loose.videoBitRate = static_cast<int>(std::min(format.videoBitRate * kWholeCosts, 120e6));
     const std::string between = path + ".part.mp4";
-    progress.beginPart(0, 0.45);
+    progress.beginPart(0, 0.45, "1 of 2: making every frame stand for itself");
     Status status = exportMovie(soloProject(asset, from, length), loose, between, tools, progress);
     if (!status.ok()) return status;
     timeline::Asset copy = asset;
@@ -60,7 +60,7 @@ Status reverseVideo(const timeline::Asset& asset, Micros from, Micros length, co
     copy.duration = length;
     copy.width = format.width;
     copy.height = format.height;
-    progress.beginPart(0.45, 1);
+    progress.beginPart(0.45, 1, "2 of 2: writing them from the last to the first");
     status = exportMovie(soloProject(copy, 0, length), format, path, tools, progress, Direction::Backwards);
     std::remove(between.c_str());
     return status;
@@ -82,7 +82,7 @@ Status writeBackwards(std::FILE* file, media::AudioReader& reader, Micros from, 
         whole.resize(block.size());
         std::transform(block.begin(), block.end(), whole.begin(), [](float sample) { return static_cast<int16_t>(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767)); });
         written = std::fwrite(whole.data(), sizeof(int16_t), whole.size(), file) == whole.size();
-        progress.report(1 - static_cast<double>(left) / static_cast<double>(samples));
+        progress.count(media::samplesToTime(samples - left), media::samplesToTime(samples), Progress::Unit::Micros);
     }
     return written ? Status::success() : Status::failure("The storage is full");
 }

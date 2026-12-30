@@ -18,6 +18,8 @@ public:
     void run(std::string title, Job::Work work, Job::Done done);
     // The one running now; null when there is nothing to do.
     Job* current() const { return current_.get(); }
+    // Which one it is, counted from the first.
+    int number() const { return number_; }
     bool busy() const { return current_ != nullptr; }
     // Ends the jobs that have finished and starts the next. Called with every frame.
     void update();
@@ -35,6 +37,7 @@ private:
     std::function<void()> wake_;
     std::deque<Waiting> waiting_;
     std::unique_ptr<Job> current_;
+    int number_ = 0;
 };
 
 }  // namespace kortavo::studio

@@ -28,7 +28,10 @@ public:
     float height() const override { return 290; }
 
     void draw(Painter& p, Rect rect) override {
-        p.button(rect.cutTop(p.u(38)), "Draw with a finger", [this] { desk_.open(panels::draw(desk_)); }, ButtonStyle::Plain, Icon::Edit);
+        Rect ways = rect.cutTop(p.u(38));
+        p.button(ways.cutLeft((ways.w - p.u(8)) / 2), "Point by point", [this] { desk_.open(pen(desk_)); }, ButtonStyle::Accent, Icon::Points);
+        ways.cutLeft(p.u(8));
+        p.button(ways, "Draw freely", [this] { desk_.open(panels::draw(desk_)); }, ButtonStyle::Plain, Icon::Edit);
         rect.cutTop(p.u(8));
         drawTiles(p, rect, host().samples(), engine::SampleKind::Shape, tilesOf(render::shapes()), "-", false, scroll_, [this](const std::string& id) {
             timeline::ClipId added = timeline::ClipId::None;

@@ -2,6 +2,12 @@
 
 namespace kortavo::ui {
 
+std::string sizeText(int64_t bytes) {
+    const double megabytes = static_cast<double>(bytes) / 1e6;
+    if (megabytes >= 1000) return written("%.1f GB", megabytes / 1000);
+    return written(megabytes >= 10 ? "%.0f MB" : "%.1f MB", megabytes);
+}
+
 void drawFacts(Painter& p, Rect& rect, std::span<const Fact> facts) {
     const float half = (rect.w - p.u(12)) / 2;
     for (size_t i = 0; i < facts.size(); i += 2) {

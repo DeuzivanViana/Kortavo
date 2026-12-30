@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <cstdio>
 #include <span>
 #include <string>
@@ -16,6 +17,8 @@ struct Fact {
 };
 
 inline constexpr float kFactHeight = 34;  // units, of a name with its value below
+
+std::string sizeText(int64_t bytes);
 
 // Two in each row. Takes what it needs from the top of `rect`.
 void drawFacts(Painter& p, Rect& rect, std::span<const Fact> facts);

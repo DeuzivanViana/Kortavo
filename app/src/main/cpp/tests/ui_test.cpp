@@ -615,3 +615,20 @@ TEST(previews_of_movements_rest_and_do_not_begin_together) {
     CHECK(still > 180);
     CHECK_EQ(0, together);
 }
+
+TEST(a_shape_is_made_point_by_point) {
+    User user;
+    user.beginProject();
+    user.tap("Shapes");
+    user.tap("Point by point");
+    user.tap("Point");  // where the cursor stands
+    CHECK(user.sees("1 point"));
+    const Point middle{200, 180};
+    user.tap(Point{middle.x + 40, middle.y});
+    user.tap(Point{middle.x + 40, middle.y + 60});
+    CHECK(user.sees("3 points"));
+    user.tap("Close it");
+    CHECK(user.sees("3 points, closed"));
+    user.tap("Done");
+    CHECK(user.sees("Edit points"));
+}

@@ -22,6 +22,7 @@ void Worker::update() {
         if (waiting_.empty()) return;
         Waiting next = std::move(waiting_.front());
         waiting_.pop_front();
+        number_++;
         current_ = std::make_unique<Job>(std::move(next.title), std::move(next.work), std::move(next.done), wake_);
     }
 }

@@ -51,7 +51,7 @@ public:
     Status share(const std::string& path) override { return statusOf(nf::shareFile(path, typeOf(path)), "No installed app takes this file"); }
     Status download(const std::string& address, const std::string& path, Progress& progress) override {
         const nf_result result = nf::net::download(address, path, [&progress](int64_t done, int64_t total) {
-            if (total > 0) progress.report(static_cast<double>(done) / static_cast<double>(total));
+            progress.count(done, total, Progress::Unit::Bytes);
             return !progress.cancelled();
         });
         if (result == NF_CANCELLED) return Status::cancelled();

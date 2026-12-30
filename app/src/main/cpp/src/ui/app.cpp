@@ -4,6 +4,7 @@
 
 #include "ui/editor_screen.h"
 #include "ui/home_screen.h"
+#include "ui/job_facts.h"
 
 namespace kortavo::ui {
 namespace {
@@ -62,7 +63,7 @@ void App::update(uint64_t now) {
     now_ = now;
     gestures_.update(now);
     worker_.update();
-    if (!worker_.busy()) jobView_.reset();
+    if (!worker_.busy() || viewed_ != worker_.number()) jobView_.reset();
     background_.update();
     screen_->update();
 }
@@ -94,10 +95,11 @@ void App::updateSystemBars() {
 }
 
 void App::drawProgress(Painter& p, const Rect& safe) {
+    if (!jobView_) showWork(std::make_unique<JobFacts>(worker_.current()->progress()));
     p.touch.cover();
     p.canvas.fill(view_.screen, color::dim, 0);
-    const float width = jobView_ ? std::min(safe.w - p.u(24), p.u(380)) : p.u(252);
-    const float height = std::min(p.u(108) + (jobView_ ? jobView_->height(p) + p.u(8) : 0), safe.h - p.u(16));
+    const float width = std::min(safe.w - p.u(24), p.u(380));
+    const float height = std::min(p.u(116) + jobView_->height(p), safe.h - p.u(16));
     const Rect box{safe.x + (safe.w - width) / 2, safe.center().y - height / 2, width, height};
     p.canvas.fill(box, color::surface, p.u(radius::large));
     Rect rest = box.inset(p.u(14), p.u(10));
@@ -111,10 +113,8 @@ void App::drawProgress(Painter& p, const Rect& safe) {
     p.canvas.fill({bar.x, bar.y, std::max(bar.w * part, bar.h), bar.h}, color::accent, bar.h / 2);
     const bool stopping = job.progress().cancelled();
     p.button(rest.cutBottom(p.u(size::button)), stopping ? "Stopping…" : "Cancel", [this] { worker_.cancel(); });
-    if (jobView_) {
-        rest.cutBottom(p.u(8));
-        jobView_->draw(p, rest);
-    }
+    rest.cutBottom(p.u(8));
+    jobView_->draw(p, rest);
     p.lookAgainIn(kProgressEvery);
 }
 

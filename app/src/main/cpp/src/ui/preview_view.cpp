@@ -45,6 +45,12 @@ void PreviewView::draw(Painter& p, const Rect& rect, Use use) {
     if (use == Use::Arrange) drawGuides(p);
     if (scopes_) p.canvas.picture(scopes_, {rect.x + p.u(8), rect.y + p.u(8), p.u(196), p.u(72)}, p.u(radius::small));
     if (use != Use::Arrange || session_.playing()) return;
+    if (const std::optional<float> part = session_.stage().copying()) {
+        const Rect note{rect.x + p.u(8), rect.bottom() - p.u(28), p.u(140), p.u(20)};
+        p.canvas.fill(note, Color{0, 0, 0, 150}, p.u(radius::small));
+        p.label(note, "Lighter preview  " + percent(*part), Font::Small, color::onPicture, Side::Center);
+        p.lookAgainIn(0.5f);
+    }
 
     if (session_.selected() != nullptr && session_.selected()->as<timeline::CameraContent>() != nullptr) return noteCamera(p, rect);
     noteTouches(p, rect);

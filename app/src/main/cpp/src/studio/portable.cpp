@@ -37,9 +37,9 @@ void openPackage(Tools& tools, Worker& worker, const PickedFile& file, std::func
     worker.run(
         "Opening the project",
         [&store = tools.store, &phone = tools.phone, source = file.source, path, id](Progress& progress) {
-            progress.beginPart(0, 0.5);
+            progress.beginPart(0, 0.5, "1 of 2: copying the file");
             Status status = phone.copy(source, path, progress);
-            progress.beginPart(0.5, 1);
+            progress.beginPart(0.5, 1, "2 of 2: taking the project out");
             if (status.ok()) status = storage::unpackProject(store, path, progress, *id);
             std::remove(path.c_str());
             return status;

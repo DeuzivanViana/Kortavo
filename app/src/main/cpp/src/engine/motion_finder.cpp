@@ -147,7 +147,7 @@ Status findMotion(const timeline::Asset& asset, Micros from, Micros to, media::M
             path.points.push_back({last.x + moved.x, last.y + moved.y, last.turn + moved.turn});
         }
         before = std::move(now);
-        progress.report(static_cast<double>(i) / static_cast<double>(count));
+        progress.count(i, count, Progress::Unit::Frames);
     }
     return Status::success();
 }

@@ -61,7 +61,7 @@ Status SpeechFinder::transcribe(const Speech& speech, const Request&, Progress& 
             last = i;
         }
         if (start >= 0 && (i - last > kHangover || i - start >= kLongestPhrase)) close();
-        progress.report(static_cast<double>(i) / count);
+        progress.count(i * kWindowTime, count * kWindowTime, Progress::Unit::Micros);
         watch.hasHeard(i * kWindowTime);
     }
     close();

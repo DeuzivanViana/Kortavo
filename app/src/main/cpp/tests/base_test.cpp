@@ -1,3 +1,4 @@
+#include "base/progress.h"
 #include "base/files.h"
 #include "base/text.h"
 #include "base/time.h"
@@ -25,6 +26,20 @@ TEST(text_is_cut_at_characters) {
 TEST(lines_end_in_three_ways) {
     CHECK_EQ(size_t{4}, linesOf("a\nb\r\nc\rd").size());
     CHECK_EQ(size_t{3}, linesOf("a\n\nb").size());
+}
+
+TEST(progress_tells_what_it_is_at_and_counts_within_its_part) {
+    Progress progress;
+    progress.beginPart(0.5, 1, "Copying");
+    progress.count(30, 60, Progress::Unit::Bytes);
+    CHECK_EQ(0.75f, progress.fraction());
+    const Progress::Stage first = progress.stage();
+    CHECK_EQ(std::string("Copying"), first.name);
+    CHECK_EQ(int64_t{30}, first.done);
+    progress.count(90, 0, Progress::Unit::Bytes);  // a total nobody knows leaves the bar where it is
+    CHECK_EQ(0.75f, progress.fraction());
+    progress.enter("Checking");
+    CHECK(progress.stage().number != first.number && progress.stage().total == 0);
 }
 
 TEST(a_file_is_known_by_its_sum) {

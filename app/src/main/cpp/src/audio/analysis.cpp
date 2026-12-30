@@ -53,7 +53,7 @@ Loudness loudnessOf(media::AudioReader& reader, Micros from, Micros to, Progress
             loudness.peak = std::max(loudness.peak, std::abs(block[i]));
         }
         powers.push_back(power / static_cast<double>(got * 2));
-        progress.report(1 - static_cast<double>(left) / static_cast<double>(all));
+        progress.count(media::samplesToTime(all - left), media::samplesToTime(all), Progress::Unit::Micros);
     }
     const auto averageOver = [&powers](double least) {
         double sum = 0;
@@ -82,7 +82,7 @@ Waveform waveformOf(media::AudioReader& reader, const Progress& progress) {
 std::vector<Micros> beatsOf(media::AudioReader& reader, Micros length, Progress& progress, Micros closest) {
     std::vector<float> rises;  // how much louder than the window before
     float low = 0, before = 0;
-    const auto all = static_cast<double>(std::max<int64_t>(media::timeToSamples(length), 1));
+    const int64_t all = std::max<int64_t>(media::timeToSamples(length), 1);
     forEachBlock(reader, kBeatWindow, progress, [&](const float* samples, size_t frames) {
         float bass = 0, power = 0;
         for (size_t i = 0; i < frames; i++) {
@@ -94,7 +94,7 @@ std::vector<Micros> beatsOf(media::AudioReader& reader, Micros length, Progress&
         const float loudness = std::sqrt(bass / static_cast<float>(frames)) * 2 + std::sqrt(power / static_cast<float>(frames));
         rises.push_back(std::max(0.0f, loudness - before));
         before = loudness;
-        progress.report(std::min(static_cast<double>(rises.size() * kBeatWindow) / all, 1.0));
+        progress.count(media::samplesToTime(std::min(static_cast<int64_t>(rises.size() * kBeatWindow), all)), media::samplesToTime(all), Progress::Unit::Micros);
     });
 
     std::vector<Micros> beats;

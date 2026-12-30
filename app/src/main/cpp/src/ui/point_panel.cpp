@@ -7,6 +7,7 @@
 #include "edit/points.h"
 #include "render/shape_source.h"
 #include "studio/outlining.h"
+#include "ui/magnifier.h"
 #include "ui/panels.h"
 
 namespace kortavo::ui::panels {
@@ -23,7 +24,6 @@ constexpr float kReach = 24;       // of a finger, in units
 constexpr float kOnTheWay = 16;    // so near to the outline, a new point lies on it
 constexpr float kFine = 0.3f;      // how much slower than the finger the pad moves a point
 constexpr float kSticks = 7, kSticksFine = 3;  // how far a line pulls, in units: under the finger, and from the pad
-constexpr float kMagnified = 4;
 // How far a finger may slip before a point goes with it, in units: less for a point that is chosen already.
 constexpr float kSlips = 22, kSlipsChosen = 12;
 constexpr Color kShade{0, 0, 0, 150}, kUnderLine{40, 40, 40, 255};  // behind points and lines, which may lie on any picture
@@ -345,19 +345,13 @@ private:
     }
 
     void drawLens(Painter& p, const Rect& rect) {
-        const Painter::Clipped clipped = p.clip(rect);
-        p.canvas.fill(rect, color::stage, 0);
-        const Point from = focus(), to = rect.center();
-        const Rect large{to.x + (movie_.x - from.x) * kMagnified, to.y + (movie_.y - from.y) * kMagnified, movie_.w * kMagnified, movie_.h * kMagnified};
-        if (const unsigned texture = session().stage().texture(); texture != 0) p.canvas.movie(texture, large);
-        const View near = view_.magnified(kMagnified, from, to);
-        if (preferences().get().pointSnapping) drawGrid(p, near, rect);
-        drawGuides(p, near);
-        drawPath(p, near, true, rect);
-        // A frame in the color of the panel, wide enough to cover the corners of all that.
-        const float round = p.u(radius::large);
-        p.canvas.outline(rect.inset(-round, -round), color::surface, 2 * round, round);
-        p.canvas.outline(rect, color::line, round, p.u(1));
+        const Point from = focus();
+        drawMagnifier(p, rect, session().stage().texture(), movie_, from, [&] {
+            const View near = view_.magnified(kMagnified, from, rect.center());
+            if (preferences().get().pointSnapping) drawGrid(p, near, rect);
+            drawGuides(p, near);
+            drawPath(p, near, true, rect);
+        });
     }
 
     // What the magnifier looks at.

@@ -38,6 +38,7 @@ PanelPtr keyframes(Desk& desk);
 PanelPtr shapes(Desk& desk);  // to choose from
 PanelPtr shape(Desk& desk);   // the selected one
 PanelPtr draw(Desk& desk);    // with a finger on the preview
+PanelPtr pen(Desk& desk);     // point after point: pen_panel.cpp
 
 // ---------------------------------------------------------------- what has depth: space_panels.cpp
 PanelPtr bodies(Desk& desk);  // to choose from

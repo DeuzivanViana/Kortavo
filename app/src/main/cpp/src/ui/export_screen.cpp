@@ -1,23 +1,16 @@
 #include "ui/export_screen.h"
 
 #include <array>
-#include <cstdio>
 
 #include "base/files.h"
 #include "edit/operations.h"
 #include "ui/export_choices.h"
+#include "ui/facts.h"
 
 namespace kortavo::ui {
 namespace {
 
 constexpr double kMovieShare = 0.95;  // of the work; the rest is the copy for the gallery
-
-std::string sizeText(int64_t bytes) {
-    char text[32];
-    const double megabytes = static_cast<double>(bytes) / 1e6;
-    std::snprintf(text, sizeof text, megabytes >= 1000 ? "%.1f GB" : megabytes >= 10 ? "%.0f MB" : "%.1f MB", megabytes >= 1000 ? megabytes / 1000 : megabytes);
-    return text;
-}
 
 }  // namespace
 

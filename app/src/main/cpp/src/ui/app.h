@@ -43,7 +43,10 @@ public:
     void say(std::string message) override;
     studio::Tools& tools() override { return tools_; }
     studio::Worker& worker() override { return worker_; }
-    void showWork(std::unique_ptr<JobView> view) override { jobView_ = std::move(view); }
+    void showWork(std::unique_ptr<JobView> view) override {
+        jobView_ = std::move(view);
+        viewed_ = worker_.number();
+    }
     studio::Worker& background() override { return background_; }
     engine::Samples& samples() override { return samples_; }
     bool isTouched() const override { return gestures_.isActive(); }
@@ -65,7 +68,8 @@ private:
     // Closed, but a finger that is still down may point at them.
     std::vector<std::unique_ptr<Screen>> oldScreens_;
     std::vector<std::unique_ptr<Dialog>> oldDialogs_;
-    std::unique_ptr<JobView> jobView_;  // null: only a bar
+    std::unique_ptr<JobView> jobView_;  // null: the one for all jobs is made when it is drawn
+    int viewed_ = 0;                    // the job it is for
     std::string message_;
     uint64_t messageUntil_ = 0, now_ = 0, lastDraw_ = 0;
     float nextFrame_ = 0;

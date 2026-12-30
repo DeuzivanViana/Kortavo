@@ -89,7 +89,8 @@ void importFiles(Session& session, Worker& worker, std::vector<PickedFile> files
     auto work = [files = std::move(files), folder, as, result, &tools](Progress& progress) {
         for (size_t i = 0; i < files.size(); i++) {
             const std::string path = files::freePath(folder, files::safeName(files[i].name));
-            progress.beginPart(static_cast<double>(i) / static_cast<double>(files.size()), static_cast<double>(i + 1) / static_cast<double>(files.size()));
+            progress.beginPart(static_cast<double>(i) / static_cast<double>(files.size()), static_cast<double>(i + 1) / static_cast<double>(files.size()),
+                               (files.size() > 1 ? std::to_string(i + 1) + " of " + std::to_string(files.size()) + ": " : "Copying ") + files[i].name);
             Status status = tools.phone.copy(files[i].source, path, progress);
             Asset asset;
             if (status.ok()) status = look(tools.library, path, as, asset);

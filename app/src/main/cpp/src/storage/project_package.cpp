@@ -46,9 +46,10 @@ Status write(const ProjectStore& store, const std::string& id, const std::string
         if (Status status = tar.addFile(kCover, cover, [](int64_t) { return true; }); !status.ok()) return status;
     }
     for (const auto& [name, from] : media) {
+        progress.enter("Packing " + files::nameOf(from));
         const Status status = tar.addFile(name, from, [&](int64_t bytes) {
             done += bytes;
-            progress.report(static_cast<double>(done) / static_cast<double>(all));
+            progress.count(done, all, Progress::Unit::Bytes);
             return !progress.cancelled();
         });
         if (!status.ok()) return status;
@@ -70,7 +71,7 @@ Status readInto(ProjectStore& store, const std::string& id, TarReader& tar, cons
         int64_t here = done - entry->size;
         const Status status = tar.extract(isCover ? store.coverPath(id) : files::join(store.mediaFolder(id), file), [&](int64_t bytes) {
             here += bytes;
-            progress.report(static_cast<double>(here) / static_cast<double>(all));
+            progress.count(here, all, Progress::Unit::Bytes);
             return !progress.cancelled();
         });
         if (!status.ok()) return status;
