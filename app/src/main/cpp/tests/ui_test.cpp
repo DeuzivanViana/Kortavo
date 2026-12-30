@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -9,6 +10,7 @@
 #include "check.h"
 #include "edit/groups.h"
 #include "edit/operations.h"
+#include "edit/together.h"
 #include "fakes.h"
 #include "ui/app.h"
 #include "ui/frame_pace.h"
@@ -637,7 +639,7 @@ TEST(a_scene_is_made_with_a_body_and_a_camera) {
     user.app.onKey(Key::Back);
     user.look();
     user.tap("Camera");
-    CHECK(user.sees("Orbit"));
+    CHECK(user.sees("Fly") && user.sees("Look"));
     user.tap("Moves");
     user.tap("Swing");
     timeline::Project made = project();
@@ -646,6 +648,56 @@ TEST(a_scene_is_made_with_a_body_and_a_camera) {
     if (camera == made.tracks.end()) return;
     const auto* content = camera->clips[0].as<timeline::CameraContent>();
     CHECK(content != nullptr && content->orbitY.keys().size() == 2);
+}
+
+TEST(the_camera_flies_and_clips_are_put_into_the_scene) {
+    User user;
+    timeline::Project project;
+    edit::insertIntoMain(project, edit::addAsset(project, samples::video()), 0);
+    const auto star = edit::addClip(project, timeline::ShapeContent{}, 0, 5 * kSecond);
+    const auto camera = edit::addClip(project, timeline::CameraContent{}, 0, 5 * kSecond);
+    std::string id;
+    CHECK(user.device.store.create(project, id).ok());
+    user.app.openProject(id);
+    user.look();
+    const auto saved = [&] {
+        user.app.onPause();
+        fakes::finish(user.app.background());
+        timeline::Project read;
+        CHECK(user.device.store.load(id, read).ok());
+        return read;
+    };
+    const auto cameraNow = [&](const timeline::Project& in) { return *in.clip(camera)->as<timeline::CameraContent>(); };
+    const auto dragOn = [&user](const std::string& name, Point way) {
+        const Point at = user.placeOf(name);
+        user.swipe({at.x, at.y - 40}, {at.x + way.x, at.y - 40 + way.y});
+    };
+    user.tap("Camera");  // on the timeline
+    user.tap(Point{308, 815});  // its tool, which has the same name
+    dragOn("Look", {50, 0});
+    dragOn("Fly", {0, -50});  // ahead, where it looks now: also to the right
+    timeline::CameraContent now = cameraNow(saved());
+    CHECK(now.lookY.base() > 10 && now.x.base() > 0.05f && now.depth.base() > 0.3f && now.y.base() == 0);
+    user.tap("Camera axes");
+    user.tap("X");
+    const float depth = now.depth.base(), x = now.x.base();
+    dragOn("Only X", {40, -40});
+    now = cameraNow(saved());
+    CHECK(now.x.base() > x + 0.3f);
+    CHECK_EQ(depth, now.depth.base());
+    user.tap("Map");
+    CHECK(user.sees("Above") && user.sees("See all"));
+    user.app.onKey(Key::Back);
+    user.look();
+    user.app.onKey(Key::Back);
+    user.look();
+
+    user.tap(Point{196, 240});  // the star, in the middle of the movie
+    user.tap("3D space");
+    user.tap("Bring here");
+    const timeline::Project there = saved();
+    const timeline::Transform& at = there.clip(star)->look.transform;
+    CHECK(at.tiltY.base() != 0 || at.z.base() != 0);
 }
 
 TEST(the_app_keeps_to_sixty_frames_when_asked) {
@@ -958,4 +1010,40 @@ TEST(nothing_a_finger_does_breaks_the_program) {
     const char* const wanted = std::getenv("KORTAVO_PLAY");
     if (wanted != nullptr) (void)std::sscanf(wanted, "%u,%u,%u", &first, &count, &steps);
     for (unsigned seed = first; seed < first + count; seed++) playAbout(seed, static_cast<int>(steps), wanted != nullptr);
+}
+
+// The robot above seldom gets here: two things called "Camera" are on the screen.
+TEST(nothing_a_finger_does_breaks_a_scene) {
+    for (unsigned seed = 1; seed <= 6; seed++) {
+        std::mt19937 random(seed);
+        const auto within = [&random](int from, int to) { return static_cast<float>(from + static_cast<int>(random() % static_cast<unsigned>(to - from))); };
+        User user;
+        std::string id;
+        timeline::Project project;
+        const auto star = edit::addClip(project, timeline::ShapeContent{}, 0, 5 * kSecond), camera = edit::addClip(project, timeline::CameraContent{}, 0, 5 * kSecond);
+        CHECK(user.device.store.create(project, id).ok());
+        user.app.openProject(id);
+        user.look();
+        const bool isCamera = seed % 2 == 0;
+        user.tap(isCamera ? "Camera" : "Rectangle");
+        if (isCamera) user.tap(Point{308, 815});
+        else user.tap("3D space");
+        CHECK(user.sees("Flow"));
+        for (int i = 0; i < 80; i++) {
+            const Point from{within(5, 387), within(60, 825)}, to{within(5, 387), within(60, 825)};
+            if (i % 4 == 0) user.tap(Point{from.x, within(450, 825)});
+            else if (i % 9 == 0) user.app.onPinch({from, to, within(20, 300) / 100, within(-20, 20)});
+            else user.swipe(from, to);
+            if (i % 9 == 0) user.app.onPinchEnd();
+            user.look();
+        }
+        user.app.onPause();
+        fakes::finish(user.app.background());
+        timeline::Project read;
+        CHECK(user.device.store.load(id, read).ok());
+        for (const timeline::ClipId clip : {star, camera}) {
+            if (read.clip(clip) == nullptr) continue;
+            for (const timeline::Animated* number : edit::poseOf(*read.clip(clip))) CHECK(std::isfinite(number->at(kSecond)) && std::fabs(number->at(kSecond)) <= 360);
+        }
+    }
 }

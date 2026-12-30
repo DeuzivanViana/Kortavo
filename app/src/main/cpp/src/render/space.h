@@ -22,6 +22,7 @@ struct Matrix {
 
     Vector place(const Vector& at) const;      // moved and turned
     Vector direction(const Vector& to) const;  // only turned
+    Vector undone(const Vector& to) const;     // only turned, back to where it came from
 
     bool operator==(const Matrix&) const = default;
 };
@@ -40,8 +41,23 @@ struct View {
 
     // From the eye to the screen of OpenGL, for a canvas of this shape.
     Matrix lensMatrix(float aspect) const;
+    Vector eye() const;  // where in the scene it is
+    bool isTurned() const { return matrix.direction({1, 1, 1}) != Vector{1, 1, 1}; }
 };
 View viewAt(const timeline::CameraContent& camera, Micros time);
+
+// Degrees, as those of a camera or of a layer.
+struct Aim {
+    float up = 0, aside = 0;
+};
+// How the camera has to look from where it is to see this place of the scene in the middle.
+Aim aimAt(const timeline::CameraContent& camera, Micros time, const Vector& place);
+struct Turned {
+    float rotation = 0, tiltX = 0, tiltY = 0;
+};
+Turned turnsOf(const Matrix& body);  // those of placementOf() that make it
+// How a layer has to be turned to be seen straight.
+Turned facing(const View& view);
 
 // Where a layer is for the eye.
 struct Placement {
@@ -51,6 +67,7 @@ struct Placement {
     float closeness = 1;  // how much larger or smaller than it says; 0 behind the eye
 
     Vector middle() const { return body.place({}); }
+    float rotation() const;  // on the canvas, without the tilts
 };
 // Turned like a layer without depth is: first the tilts, then around the middle.
 Placement placementOf(const View& view, float x, float y, float z, float rotation, float tiltX, float tiltY, bool isFlat);

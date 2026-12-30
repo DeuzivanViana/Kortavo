@@ -11,6 +11,7 @@ constexpr float kSame = 0.0005f;  // canvas heights
 constexpr float kEdgeOn = 0.01f;
 
 float radians(float degrees) { return degrees * std::numbers::pi_v<float> / 180; }
+float degrees(float radians) { return radians * 180 / std::numbers::pi_v<float>; }
 
 // Turns the axis `from` towards the axis `to`.
 Matrix turned(size_t from, size_t to, float degrees) {
@@ -37,11 +38,23 @@ int withTheEye(const Placement& flat, const Placement& other) {
     return (eye > 0) == (there > 0) ? 1 : -1;
 }
 
+// From the scene to the end of the arm, before the camera turns there.
+Matrix armOf(const timeline::CameraContent& camera, Micros time) {
+    return moved(0, 0, kEye - camera.z.at(time)) * turned(1, 2, camera.orbitX.at(time)) * turned(2, 0, camera.orbitY.at(time)) *
+           moved(-camera.x.at(time), -camera.y.at(time), -camera.depth.at(time));
+}
+
 }  // namespace
 
 Vector Matrix::direction(const Vector& v) const {
     Vector to{};
     for (size_t row = 0; row < 3; row++) to[row] = numbers[row] * v[0] + numbers[4 + row] * v[1] + numbers[8 + row] * v[2];
+    return to;
+}
+
+Vector Matrix::undone(const Vector& v) const {
+    Vector to{};
+    for (size_t column = 0; column < 3; column++) to[column] = numbers[column * 4] * v[0] + numbers[column * 4 + 1] * v[1] + numbers[column * 4 + 2] * v[2];
     return to;
 }
 
@@ -77,20 +90,46 @@ Matrix View::lensMatrix(float aspect) const {
     return matrix;
 }
 
+Vector View::eye() const { return matrix.undone({-matrix.numbers[12], -matrix.numbers[13], -matrix.numbers[14]}); }
+
 View viewAt(const timeline::CameraContent& camera, Micros time) {
     View view;
-    const Matrix turn = turned(0, 1, camera.roll.at(time)) * turned(1, 2, camera.orbitX.at(time)) * turned(2, 0, camera.orbitY.at(time));
-    view.matrix = moved(0, 0, kEye - camera.z.at(time)) * turn * moved(-camera.x.at(time), -camera.y.at(time), 0);
+    view.matrix = turned(0, 1, camera.roll.at(time)) * turned(2, 1, camera.lookX.at(time)) * turned(0, 2, camera.lookY.at(time)) * armOf(camera, time);
     view.lens = std::clamp(camera.lens.at(time), 0.05f, 50.0f);
     view.focus = camera.focus.at(time);
     view.soften = std::max(camera.soften.at(time), 0.0f);
     view.fog = std::max(camera.fog.at(time), 0.0f);
     view.fogColor = camera.fogColor;
     const float aside = radians(camera.lightTurn.at(time)), above = radians(camera.lightHeight.at(time));
-    view.light = turn.direction({std::sin(aside) * std::cos(above), -std::sin(above), -std::cos(aside) * std::cos(above)});
+    view.light = view.matrix.direction({std::sin(aside) * std::cos(above), -std::sin(above), -std::cos(aside) * std::cos(above)});
     view.ambience = std::clamp(camera.ambience.at(time), 0.0f, 1.0f);
     return view;
 }
+
+Aim aimAt(const timeline::CameraContent& camera, Micros time, const Vector& place) {
+    const Vector to = armOf(camera, time).place(place);
+    const float ahead = std::hypot(to[0], to[2]);
+    if (std::hypot(ahead, to[1]) < kNearest) return {camera.lookX.at(time), camera.lookY.at(time)};  // it is there
+    return {degrees(std::atan2(-to[1], ahead)), degrees(std::atan2(to[0], to[2]))};
+}
+
+Turned turnsOf(const Matrix& body) {
+    const auto at = [&body](size_t row, size_t column) { return body.numbers[column * 4 + row]; };
+    const float sine = std::clamp(at(2, 1), -1.0f, 1.0f);
+    // On its edge two of the turns are the same one.
+    if (std::fabs(sine) > 0.9999f) return {degrees(std::atan2(at(1, 0), at(0, 0))), degrees(std::asin(sine)), 0};
+    return {degrees(std::atan2(-at(0, 1), at(1, 1))), degrees(std::asin(sine)), degrees(std::atan2(at(2, 0), at(2, 2)))};
+}
+
+Turned facing(const View& view) {
+    Matrix back;  // from the eye to the scene, without the place
+    for (size_t row = 0; row < 3; row++) {
+        for (size_t column = 0; column < 3; column++) back.numbers[column * 4 + row] = view.matrix.numbers[row * 4 + column];
+    }
+    return turnsOf(back);
+}
+
+float Placement::rotation() const { return turnsOf(body).rotation; }
 
 Placement placementOf(const View& view, float x, float y, float z, float rotation, float tiltX, float tiltY, bool isFlat) {
     Placement placement;

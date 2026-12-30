@@ -2,6 +2,7 @@
 
 #include "check.h"
 #include "edit/camera_moves.h"
+#include "edit/together.h"
 #include "timeline/properties.h"
 #include "edit/cuts.h"
 #include "edit/drawing.h"
@@ -433,4 +434,37 @@ TEST(camera_moves_begin_and_end_with_the_clip) {
         }
         CHECK(moving > 0);
     }
+}
+
+TEST(a_pose_keeps_its_other_moments_when_one_changes) {
+    timeline::Clip clip;
+    clip.content = timeline::CameraContent{};
+    auto& camera = *clip.as<timeline::CameraContent>();
+    camera.x.addKey({0, 0, {}});
+    camera.x.addKey({2 * kSecond, 1, {}});
+    // Only the depth changes, at the end: at the beginning it is what it was.
+    edit::setTogether(edit::poseOf(clip), edit::placeOf(clip), std::array{1.0f, 0.0f, 3.0f}, 2 * kSecond);
+    CHECK_EQ(0.0f, camera.depth.at(0));
+    CHECK_EQ(3.0f, camera.depth.at(2 * kSecond));
+    CHECK(!camera.y.isAnimated());
+    edit::keyTogether(edit::poseOf(clip), kSecond, true);
+    CHECK_EQ(size_t{3}, edit::keyTimes(edit::poseOf(clip)).size());
+    edit::keyTogether(edit::poseOf(clip), kSecond, false);
+    CHECK_EQ(size_t{2}, edit::keyTimes(edit::poseOf(clip)).size());
+}
+
+TEST(a_way_that_flows_does_not_stop_at_its_keyframes) {
+    timeline::Clip clip;
+    clip.content = timeline::CameraContent{};
+    timeline::Animated& x = clip.as<timeline::CameraContent>()->x;
+    x.addKey({0, 0, {}});
+    x.addKey({kSecond, 1, {}});
+    x.addKey({3 * kSecond, 2, {}});
+    x.addKey({4 * kSecond, 2, {}});
+    const auto speed = [&x](Micros at) { return (x.at(at + kSecond / 50) - x.at(at)) * 50; };
+    CHECK(std::fabs(speed(kSecond)) < 0.1f);
+    edit::flow(edit::poseOf(clip));
+    CHECK(speed(kSecond) > 0.4f && std::fabs(speed(kSecond) - speed(kSecond - kSecond / 50)) < 0.1f);
+    CHECK(speed(0) < 0.1f);
+    for (Micros at = 0; at < 4 * kSecond; at += kSecond / 20) CHECK(x.at(at) >= -0.001f && x.at(at) <= 2.001f && speed(at) > -0.01f);
 }

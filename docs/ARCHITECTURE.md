@@ -72,6 +72,11 @@ gives each layer a `render::Placement`: where it is for the eye. It then sorts t
 effects work in space too. Without any of these there is no placement, and nothing changes. Bodies that follow each other are drawn
 into one `gl::Room`, with a depth buffer and smooth edges, and can go through each other.
 
+The camera hangs on an arm: `x`, `y` and `depth` are where the arm holds on, `orbitX` and `orbitY` turn it, `z` makes it shorter, and
+`lookX`, `lookY` and `roll` turn the camera at its end. Flying moves the place the arm holds on to, along the directions of the eye
+(`Matrix::undone`) or of the scene. `render::sceneAt` tells where everything stands, for `ui::SceneMap`, which shows it from outside.
+Numbers that make one pose get their keyframes together (`edit/together.h`), so that a change of one moment leaves the others alone.
+
 Pictures stay on the graphics chip all the way on a phone: the decoder writes into a hardware buffer, the compositor reads it as a
 texture, and the encoder's input is what it paints on.
 

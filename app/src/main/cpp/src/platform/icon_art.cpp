@@ -97,6 +97,7 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Snapshot: return R"(<path d="M4 9A2.5 2.5 0 0 1 6.5 6.5H8L9.5 4.5H14.5L16 6.5H17.5A2.5 2.5 0 0 1 20 9V16.5A2.5 2.5 0 0 1 17.5 19H6.5A2.5 2.5 0 0 1 4 16.5Z"/><circle cx="12" cy="12.6" r="3.4"/>)";
         case Icon::Import: return R"(<path d="M12 4V15M7.5 10.8L12 15.2L16.5 10.8M4.5 14V17.5A2.5 2.5 0 0 0 7 20H17A2.5 2.5 0 0 0 19.5 17.5V14"/>)";
         case Icon::Body: return R"(<path d="M12 3.2L19.8 7.6V16.4L12 20.8L4.2 16.4V7.6ZM4.2 7.6L12 12L19.8 7.6M12 12V20.8"/>)";
+        case Icon::Scene: return R"(<path d="M12 13V3.5M12 13L20.5 17.5M12 13L3.5 17.5M10.2 5.4L12 3.5L13.8 5.4M18 18.1L20.5 17.5L19.7 15M6 18.1L3.5 17.5L4.3 15"/>)";
         case Icon::Camera: return R"(<rect x="3" y="7" width="12.5" height="10.5" rx="2.5"/><path d="M15.5 11L21 7.8V16.7L15.5 13.5"/><circle cx="9.2" cy="12.2" r="2.2"/>)";
         case Icon::Listen: return R"(<path d="M4 10.5V13.5M8 7.5V16.5M12 4.5V19.5M16 8V16M20 10.5V13.5"/>)";
     }

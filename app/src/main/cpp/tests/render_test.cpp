@@ -437,3 +437,59 @@ TEST(what_is_out_of_focus_gets_soft) {
     s.project.clip(s.a)->look.transform.z = 1.5f;
     CHECK(layerAt(planFrame(s.project, 0), 0).blur > 0.5f);
 }
+
+namespace {
+
+bool near(const Vector& a, const Vector& b) { return std::fabs(a[0] - b[0]) < 0.002f && std::fabs(a[1] - b[1]) < 0.002f && std::fabs(a[2] - b[2]) < 0.002f; }
+
+}  // namespace
+
+TEST(the_camera_flies_along_its_own_directions_and_looks_from_where_it_is) {
+    timeline::CameraContent camera;
+    CHECK(near(viewAt(camera, 0).eye(), {0, 0, -kEye}));
+    camera.lookY = 90;  // to the right
+    const View right = viewAt(camera, 0);
+    CHECK(near(right.eye(), {0, 0, -kEye}));  // turning does not move it
+    CHECK(near(right.matrix.undone({0, 0, 1}), {1, 0, 0}));
+    CHECK(placementOf(right, 2, 0, -kEye, 0, 0, 0, true).closeness > 0);
+    camera.lookY = 0;
+    camera.lookX = 60;
+    CHECK(viewAt(camera, 0).matrix.undone({0, 0, 1})[1] < -0.8f);  // up
+    camera.depth = 1;
+    camera.x = -0.5f;
+    CHECK(near(viewAt(camera, 0).eye(), {-0.5f, 0, 1 - kEye}));
+}
+
+TEST(the_camera_aims_and_layers_face_it_from_anywhere) {
+    timeline::CameraContent camera;
+    camera.x = 0.4f;
+    camera.y = -0.3f;
+    camera.depth = 0.7f;
+    camera.orbitX = 25;
+    camera.orbitY = -130;
+    camera.roll = 15;
+    const Vector place{-0.8f, 0.5f, 1.2f};
+    const Aim aim = aimAt(camera, 0, place);
+    camera.lookX = aim.up;
+    camera.lookY = aim.aside;
+    const View view = viewAt(camera, 0);
+    const Vector seen = view.matrix.place(place);
+    CHECK(std::fabs(seen[0]) < 0.002f && std::fabs(seen[1]) < 0.002f && seen[2] > 0);
+    const Turned turned = facing(view);
+    CHECK(std::fabs(placementOf({}, 0, 0, 0, 40, 20, -30, true).rotation() - 40) < 0.01f);  // the tilts do not count
+    const Placement straight = placementOf(view, place[0], place[1], place[2], turned.rotation, turned.tiltX, turned.tiltY, true);
+    CHECK(near(straight.body.direction({1, 0, 0}), {1, 0, 0}) && near(straight.body.direction({0, 1, 0}), {0, 1, 0}));
+}
+
+TEST(a_scene_has_the_camera_and_the_layers_that_stand_in_it) {
+    samples::ThreeClips s;
+    const timeline::ClipId star = edit::addClip(s.project, makeShape("star", {}), 0, kSecond), logo = edit::addClip(s.project, makeShape("star", {}), 0, kSecond);
+    s.project.clip(star)->look.transform.z = 2;
+    s.project.clip(logo)->look.transform.onScreen = true;
+    CHECK(sceneAt(s.project, 0).camera == timeline::ClipId::None);
+    const timeline::ClipId camera = addCamera(s.project, {});
+    const Scene scene = sceneAt(s.project, 0);
+    CHECK(scene.camera == camera);
+    CHECK_EQ(size_t{2}, scene.stands.size());
+    CHECK(scene.stands.size() == 2 && scene.stands[1].clip == star && near(scene.stands[1].body.place({}), {0, 0, 2}));
+}

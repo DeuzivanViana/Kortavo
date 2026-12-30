@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "edit/together.h"
 #include "render/scopes.h"
 
 namespace kortavo::ui {
@@ -302,9 +303,11 @@ void PreviewView::transform(const std::function<void(timeline::Transform&, Micro
     const Micros local = session_.localTime(*clip);
     if (!change) {  // a finger came down
         const timeline::Transform& t = clip->look.transform;
-        start_ = {t.x.at(local), t.y.at(local), t.scale.at(local), t.rotation.at(local), {}, 1};
+        start_ = {t.x.at(local), t.y.at(local), t.scale.at(local), t.rotation.at(local), {}, 1, 0, std::nullopt};
         // Seen through a camera, what is near goes faster than what is far.
         if (const render::Outline* outline = outlineOf(clip->id)) start_.closeness = std::max(outline->closeness, 0.05f);
+        start_.z = t.z.at(local);
+        if (!t.onScreen) start_.view = render::sceneAt(session_.project(), session_.playhead()).view;
         return;
     }
     session_.drag([&, id = clip->id](timeline::Project& project) {
@@ -315,6 +318,16 @@ void PreviewView::transform(const std::function<void(timeline::Transform&, Micro
 
 void PreviewView::move(Point delta) {
     const float whole = movie_.h * start_.closeness;
+    if (start_.view && start_.view->isTurned()) {
+        const render::Vector way = start_.view->matrix.undone({delta.x / whole, delta.y / whole, 0});
+        return session_.drag([&, id = session_.selection()](timeline::Project& project) {
+            timeline::Clip* clip = project.clip(id);
+            if (clip == nullptr) return Status::success();
+            const edit::Numbers place = edit::placeOf(*clip);
+            edit::setTogether(place, place, std::array{start_.x + way[0], start_.y + way[1], start_.z + way[2]}, session_.localTime(*clip));
+            return Status::success();
+        });
+    }
     float x = start_.x + delta.x / whole, y = start_.y + delta.y / whole;
     const bool middleX = std::abs(x) < kStickMove, middleY = std::abs(y) < kStickMove;
     if ((middleX && !guideX_) || (middleY && !guideY_)) session_.tools().tick();

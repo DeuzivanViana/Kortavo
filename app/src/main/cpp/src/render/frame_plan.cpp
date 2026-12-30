@@ -315,16 +315,17 @@ const Clip* transitionAt(const Track& main, Micros time) {
 
 struct Space {
     View view;
+    timeline::ClipId camera = timeline::ClipId::None;
     bool hasDepth = false;  // without it everything lies on the canvas, as it always did
 };
 
 Space spaceAt(const std::vector<Track>& tracks, Micros time) {
-    Space space{viewAt({}, 0), false};
+    Space space{viewAt({}, 0)};
     for (const Track& track : tracks) {
         const Clip* clip = track.hidden ? nullptr : timeline::clipAt(track, time);
         if (clip == nullptr) continue;
         if (const auto* camera = clip->as<timeline::CameraContent>()) {
-            space = {viewAt(*camera, time - clip->start), true};
+            space = {viewAt(*camera, time - clip->start), clip->id, true};
         } else {
             space.hasDepth |= clip->as<timeline::ModelContent>() != nullptr || clip->look.transform.z.at(time - clip->start) != 0;
         }
@@ -398,6 +399,14 @@ FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, M
     return plan;
 }
 
+// About as large as it gets when it is drawn.
+void measureText(const TextSource& text, float& width, float& height) {
+    constexpr float kLetter = 0.55f;  // of the height of a line
+    const float all = static_cast<float>(characterCount(text.text)) * kLetter * text.style.size;
+    width = std::min(all, text.maxWidth);
+    height = std::ceil(all / std::max(text.maxWidth, 0.01f)) * text.style.size * text.style.lineSpacing;
+}
+
 // Every layer of a plan, and those inside of groups.
 void forEachLayer(const FramePlan& plan, const std::function<void(const Layer&)>& visit) {
     const auto see = [&visit](const Layer& layer) {
@@ -416,6 +425,28 @@ void forEachLayer(const FramePlan& plan, const std::function<void(const Layer&)>
 }  // namespace
 
 FramePlan planFrame(const Project& project, Micros time) { return planTracks(project, project.tracks, time); }
+
+Scene sceneAt(const Project& project, Micros time) {
+    const Space space = spaceAt(project.tracks, time);
+    Scene scene{space.view, space.camera, {}};
+    View outside;
+    outside.matrix = {};
+    for (const Track& track : project.tracks) {
+        if (track.hidden || track.kind == TrackKind::Audio || track.kind == TrackKind::Effect || track.kind == TrackKind::Caption) continue;
+        const Clip* clip = timeline::clipAt(track, time);
+        if (clip == nullptr || clip->look.transform.onScreen) continue;
+        const Micros local = time - clip->start;
+        const Layer layer = layerOf(project, *clip, local, track.kind == TrackKind::Main);
+        const auto* model = std::get_if<ModelSource>(&layer.source);
+        Stand stand{clip->id, placementOf(outside, layer.x, layer.y, clip->look.transform.z.at(local), layer.rotation, layer.tiltX, layer.tiltY, model == nullptr).body, layer.width, layer.height, model == nullptr ? 0 : model->size[2]};
+        if (const auto* text = std::get_if<TextSource>(&layer.source)) measureText(*text, stand.width, stand.height);
+        stand.width *= layer.scale;
+        stand.height *= layer.scale;
+        stand.thickness *= layer.scale;
+        scene.stands.push_back(stand);
+    }
+    return scene;
+}
 
 std::vector<NeededFrame> neededFrames(const FramePlan& plan) {
     std::vector<NeededFrame> needed;

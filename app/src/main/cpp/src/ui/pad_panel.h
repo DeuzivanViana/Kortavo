@@ -27,8 +27,10 @@ public:
 protected:
     void drawPadLayout(Painter& p, Rect rect, std::span<const PadWay> ways);
 
-private:
+    // One number: its name, the value to type, and the diamond.
     void drawValue(Painter& p, Rect rect, const timeline::Property& property);
+
+private:
     void drawPad(Painter& p, const Rect& rect, const PadWay& way);
     void drag(const PadWay& way, Point at, Point delta, Point middle, float unit);
     float valueOf(std::string_view id) const { return timeline::property(id).of(clip())->at(local()); }

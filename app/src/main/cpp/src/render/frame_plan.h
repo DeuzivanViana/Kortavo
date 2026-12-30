@@ -132,6 +132,19 @@ struct FramePlan {
 
 FramePlan planFrame(const timeline::Project& project, Micros time);
 
+// Where a layer stands in the scene, for who looks at the scene from outside.
+struct Stand {
+    timeline::ClipId clip = timeline::ClipId::None;
+    Matrix body;                                  // from its own middle
+    float width = 0, height = 0, thickness = 0;  // in canvas heights
+};
+struct Scene {
+    View view;
+    timeline::ClipId camera = timeline::ClipId::None;  // none: everybody looks from in front
+    std::vector<Stand> stands;                         // without captions and what stays on the screen
+};
+Scene sceneAt(const timeline::Project& project, Micros time);
+
 // The files a frame needs, with the times in them: to ask the decoders before drawing.
 struct NeededFrame {
     timeline::ClipId clip;

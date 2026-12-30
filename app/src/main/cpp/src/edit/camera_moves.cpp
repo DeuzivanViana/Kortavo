@@ -1,6 +1,8 @@
 #include "edit/camera_moves.h"
 
+#include <cmath>
 #include <initializer_list>
+#include <numbers>
 
 namespace kortavo::edit {
 namespace {
@@ -47,6 +49,27 @@ constexpr CameraMove kMoves[] = {
              const float back = kFar * static_cast<float>(i) / kSteps;
              c.z.addKey({time * i / kSteps, -back, timeline::easingNamed("linear")});
              c.lens.addKey({time * i / kSteps, (kEye + back) / kEye, timeline::easingNamed("linear")});
+         }
+     }},
+    {"Slide aside", [](CameraContent& c, Micros time) { go(c.x, time, {{0, -0.6f}, {1, 0.6f}}); }},
+    {"Rise", [](CameraContent& c, Micros time) { go(c.y, time, {{0, 0.7f}, {1, 0}}); }},
+    {"Look around", [](CameraContent& c, Micros time) { go(c.lookY, time, {{0, -35}, {0.5, 35}, {1, 0}}); }},
+    {"Whip", [](CameraContent& c, Micros time) { go(c.lookY, time, {{0, -90}, {0.25, 0}}, "snap"); }},
+    {"Spiral", [](CameraContent& c, Micros time) {
+         go(c.orbitY, time, {{0, -180}, {1, 0}});
+         go(c.orbitX, time, {{0, 50}, {1, 0}});
+         go(c.z, time, {{0, -2}, {1, 0}});
+     }},
+    // On a straight way past the middle, always looking at it.
+    {"Fly past", [](CameraContent& c, Micros time) {
+         constexpr float kEye = 1.5f, kAside = 1.4f;
+         constexpr int kSteps = 8;
+         c.x = Animated(-kAside);
+         c.lookY = Animated(0);
+         for (int i = 0; i <= kSteps; i++) {
+             const float x = kAside * (2 * static_cast<float>(i) / kSteps - 1);
+             c.x.addKey({time * i / kSteps, x, timeline::easingNamed("linear")});
+             c.lookY.addKey({time * i / kSteps, std::atan2(-x, kEye) * 180 / std::numbers::pi_v<float>, timeline::easingNamed("linear")});
          }
      }},
     {"In the hand", [](CameraContent& c, Micros time) {

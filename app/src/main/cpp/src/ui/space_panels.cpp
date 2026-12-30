@@ -1,16 +1,11 @@
-#include <array>
-
-#include "edit/camera_moves.h"
 #include "edit/operations.h"
 #include "model/forms.h"
-#include "ui/pad_panel.h"
 #include "ui/panels.h"
 #include "ui/tool_bar.h"
 
 namespace kortavo::ui::panels {
 namespace {
 
-using timeline::CameraContent;
 using timeline::Clip;
 using timeline::ModelContent;
 
@@ -95,74 +90,9 @@ private:
     float length_ = 0;
 };
 
-// ---------------------------------------------------------------- the camera
-
-constexpr std::array<PadWay, 5> kCameraWays{{{PadWay::Kind::Tilt, "Orbit", "Drag to go around", {"orbit-y", "orbit-x"}, 180},
-                                             {PadWay::Kind::Move, "Move", "Drag to look elsewhere", {"camera-x", "camera-y"}},
-                                             {PadWay::Kind::Slide, "Forward", "Drag up to go in", {"camera-z", ""}, 3},
-                                             {PadWay::Kind::Size, "Zoom", "Drag right to zoom in", {"lens", ""}},
-                                             {PadWay::Kind::Turn, "Roll", "Drag around the middle", {"roll", ""}}}};
-
-class CameraPanel final : public PadPanel {
-public:
-    using PadPanel::PadPanel;
-
-    std::string_view title() const override { return "Camera"; }
-    float height() const override { return 306; }
-    bool stillFits() const override { return ClipPanel::stillFits() && clip().as<CameraContent>() != nullptr; }
-
-    void draw(Painter& p, Rect rect) override {
-        static constexpr std::array<std::string_view, 5> kTabs{"Place", "Moves", "Focus", "Fog", "Light"};
-        p.chips(rect.cutTop(p.u(34)), kTabs, tab_, tabs_, [this](int i) {
-            tab_ = i;
-            rows_ = {};
-        });
-        rect.cutTop(p.u(6));
-        if (tab_ == 0) return drawPadLayout(p, rect, kCameraWays);
-        if (tab_ == 1) return drawMoves(p, rect);
-        Column rows(p, rect, rows_, length_);
-        const auto all = [&](std::initializer_list<std::string_view> ids) {
-            for (const std::string_view id : ids) animate(p, rows, id);
-        };
-        if (tab_ == 2) all({"soften", "focus", "lens"});
-        if (tab_ == 3) {
-            all({"fog"});
-            drawColors(p, rows.row(44), clip().as<CameraContent>()->fogColor, colors_, [this](Color to) { apply([to](Clip& c) { c.as<CameraContent>()->fogColor = to; }); });
-        }
-        if (tab_ == 4) all({"light-turn", "light-height", "ambience"});
-    }
-
-private:
-    void drawMoves(Painter& p, Rect rect) {
-        p.button(rect.cutBottom(p.u(38)), "Stand still", [this] { apply([](Clip& c) {
-            const Color fog = c.as<CameraContent>()->fogColor;
-            c.content = CameraContent{.fogColor = fog};
-        }); });
-        rect.cutBottom(p.u(6));
-        Column rows(p, rect, rows_, length_);
-        const std::span<const edit::CameraMove> moves = edit::cameraMoves();
-        for (size_t i = 0; i < moves.size(); i += 2) {
-            Rect row = rows.row(46).inset(0, p.u(3));
-            const float half = (row.w - p.u(8)) / 2;
-            for (size_t j = i; j < std::min(i + 2, moves.size()); j++) {
-                p.button(j == i ? row.cutLeft(half) : row.cutRight(half), moves[j].label, [this, move = moves[j].apply] {
-                    apply([move](Clip& c) { move(*c.as<CameraContent>(), c.duration); });
-                    session().seek(clip().start);
-                    session().play();
-                });
-            }
-        }
-    }
-
-    int tab_ = 0;
-    Scroll tabs_, rows_, colors_;
-    float length_ = 0;
-};
-
 }  // namespace
 
 PanelPtr bodies(Desk& desk) { return std::make_unique<BodiesPanel>(desk); }
 PanelPtr body(Desk& desk) { return std::make_unique<BodyPanel>(desk); }
-PanelPtr camera(Desk& desk) { return std::make_unique<CameraPanel>(desk); }
 
 }  // namespace kortavo::ui::panels

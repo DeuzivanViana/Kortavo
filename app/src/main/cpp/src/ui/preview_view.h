@@ -78,6 +78,9 @@ private:
         float x = 0, y = 0, scale = 1, rotation = 0;
         Point middle;
         float closeness = 1;
+        // Seen from aside, what follows the finger also goes into the depth.
+        float z = 0;
+        std::optional<render::View> view;
     };
     Start start_;
     bool held_ = false;  // on a locked layer: nothing moves

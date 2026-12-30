@@ -43,7 +43,8 @@ PanelPtr pen(Desk& desk);     // point after point: pen_panel.cpp
 // ---------------------------------------------------------------- what has depth: space_panels.cpp
 PanelPtr bodies(Desk& desk);  // to choose from
 PanelPtr body(Desk& desk);    // the selected one
-PanelPtr camera(Desk& desk);  // the selected one
+PanelPtr camera(Desk& desk);  // the selected one: camera_panel.cpp
+PanelPtr scene(Desk& desk);   // where the selected clip stands: scene_panel.cpp
 
 // ---------------------------------------------------------------- the points of a path: point_panel.cpp
 // Of the selected shape or text, which becomes a path first when it is none.

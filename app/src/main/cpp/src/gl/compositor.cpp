@@ -207,7 +207,7 @@ void Compositor::drawLayer(const Layer& given, Target& target) {
     if (!picture) return;
     const float width = picture->seenWidth > 0 ? picture->seenWidth : picture->width, height = picture->seenHeight > 0 ? picture->seenHeight : picture->height;
     render::Outline outline{given.clip, given.x, given.y, width * given.scale, height * given.scale, given.rotation};
-    if (const auto& placement = given.placement) outline = {given.clip, placement->x, placement->y, outline.width * placement->closeness, outline.height * placement->closeness, given.rotation, placement->closeness};
+    if (const auto& placement = given.placement) outline = {given.clip, placement->x, placement->y, outline.width * placement->closeness, outline.height * placement->closeness, placement->rotation(), placement->closeness};
     outlines_.push_back(outline);
     // A body was drawn where it is already, on a picture as large as the canvas.
     const bool isBody = std::holds_alternative<render::ModelSource>(given.source);
@@ -550,7 +550,7 @@ size_t Compositor::carryOutBodies(const std::vector<render::Step>& steps, size_t
     for (const Layer* layer : together) {
         const render::Vector& size = std::get<render::ModelSource>(layer->source).size;
         const render::Placement& at = *layer->placement;
-        outlines_.push_back({layer->clip, at.x, at.y, size[0] * layer->scale * at.closeness, size[1] * layer->scale * at.closeness, layer->rotation, at.closeness});
+        outlines_.push_back({layer->clip, at.x, at.y, size[0] * layer->scale * at.closeness, size[1] * layer->scale * at.closeness, at.rotation(), at.closeness});
     }
     const auto drawn = drawBodies(together);
     canvas_->bind();

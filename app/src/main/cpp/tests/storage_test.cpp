@@ -335,6 +335,9 @@ TEST(bodies_and_cameras_are_saved_with_their_files) {
     timeline::CameraContent camera;
     camera.orbitY.addKey({0, -20, {}});
     camera.orbitY.addKey({kSecond, 20, {}});
+    camera.depth = 1.5f;
+    camera.lookX = -10;
+    camera.lookY.addKey({0, 30, {}});
     edit::addClip(project, camera, 0, kSecond);
     here.removeUnusedMedia(id, project);
     CHECK(files::exists(car) && files::exists(skin));

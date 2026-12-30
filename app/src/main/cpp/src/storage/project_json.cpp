@@ -146,7 +146,7 @@ void describe(V& v, Is<ModelContent> auto& m) {
 
 template <typename V>
 void describe(V& v, Is<CameraContent> auto& c) {
-    v("x", c.x); v("y", c.y); v("z", c.z); v("orbitX", c.orbitX); v("orbitY", c.orbitY); v("roll", c.roll); v("lens", c.lens);
+    v("x", c.x); v("y", c.y); v("depth", c.depth); v("z", c.z); v("orbitX", c.orbitX); v("orbitY", c.orbitY); v("lookX", c.lookX); v("lookY", c.lookY); v("roll", c.roll); v("lens", c.lens);
     v("focus", c.focus); v("soften", c.soften); v("fog", c.fog); v("fogColor", c.fogColor);
     v("lightTurn", c.lightTurn); v("lightHeight", c.lightHeight); v("ambience", c.ambience);
 }

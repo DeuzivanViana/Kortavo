@@ -54,8 +54,9 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   Captions show as many words at a time as you like, from one to a whole phrase, and can be cut again later. SRT and WebVTT files go in and
   out.
 - **3D scenes**: every clip has a depth, and eight forms or your own GLB, OBJ and STL files stand among them, in a color or with a
-  photo or a video on their faces. A camera with keyframes orbits, flies through, zooms, rolls, puts things out of focus, and
-  has fog and a light. Eight camera moves are ready to use.
+  photo or a video on their faces. A camera with keyframes flies along X, Y and Z or along its own axes, looks
+  around, orbits, zooms, rolls, puts things out of focus, and has fog and a light. A map of the scene from above, from the side and
+  from the front shows its way, and there the camera and every clip are moved by hand. Fourteen camera moves are ready to use.
 - **Auto beat**: finds the tempo of the music, marks every beat, bar or strong hit, and cuts or fits your clips to the marks.
 - **Captions from speech**: whisper.cpp writes them on the phone itself, word by word. It tells Portuguese from English by
   listening, also when both are spoken in one movie, and can add an English translation. Any other language goes through the clipboard: copy the lines, translate them where you like,

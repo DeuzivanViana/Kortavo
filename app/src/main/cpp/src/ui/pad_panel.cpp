@@ -149,7 +149,10 @@ void PadPanel::drag(const PadWay& way, Point at, Point delta, Point middle, floa
         const auto set = [&](std::string_view id, float value) {
             if (id.empty()) return;
             const timeline::Property& property = timeline::property(id);
-            property.of(changed)->set(time, std::clamp(value, property.from, property.to));
+            timeline::Animated& number = *property.of(changed);
+            // In a scene things may already stand further away than the pad goes.
+            const float now = number.at(time);
+            number.set(time, std::clamp(value, std::min(property.from, now), std::max(property.to, now)));
         };
         set(way.ids[0], to.x);
         set(way.ids[1], to.y);

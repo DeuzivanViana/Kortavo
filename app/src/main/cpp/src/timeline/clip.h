@@ -140,11 +140,14 @@ struct ModelContent {
     bool operator==(const ModelContent&) const = default;
 };
 
-// Everything is seen through it while it lasts. At first it stands so that clips look as they do without one.
+// Everything is seen through it while it lasts. At first it stands so that clips look as they do without one. It hangs
+// on an arm: the arm goes from a place in the scene to the camera, and the camera can look elsewhere from its end.
 struct CameraContent {
-    Animated x = 0, y = 0;  // of what it looks at, in canvas heights
-    Animated z = 0;         // how far it went forward
-    Animated orbitX = 0, orbitY = 0, roll = 0;  // degrees, around what it looks at
+    Animated x = 0, y = 0, depth = 0;  // of the place the arm holds on to, in canvas heights
+    Animated z = 0;                    // how much shorter the arm is
+    Animated orbitX = 0, orbitY = 0;   // degrees, of the arm around that place
+    Animated lookX = 0, lookY = 0;     // degrees up and to the right, of the camera at the end of the arm
+    Animated roll = 0;
     Animated lens = 1;      // over 1: nearer without going there
     Animated focus = 1.5f, soften = 0;  // the distance that is sharp, and how soft the rest gets
     Animated fog = 0;
