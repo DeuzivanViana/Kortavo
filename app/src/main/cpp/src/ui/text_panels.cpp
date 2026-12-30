@@ -47,7 +47,7 @@ public:
         switch (tab_) {
             case Tab::Write: field_.draw(p, rect, "Type here"); break;
             case Tab::Ready:
-                drawTiles(p, rect, host().samples(), engine::SampleKind::TextPreset, tilesOf(render::textPresets()), "-", false, scroll_, [this](const std::string& id) { useReady(id); });
+                drawTiles(p, rect, host().samples(), engine::SampleKind::TextPreset, readyTiles(), "-", false, scroll_, [this](const std::string& id) { useReady(id); });
                 break;
             case Tab::Style: drawStyle(p, rect); break;
             case Tab::Font:
@@ -157,18 +157,28 @@ private:
         drawColors(p, row, current, scroll, [this, change](Color to) { set([&](TextContent& text) { change(text.style, to); }); });
     }
 
+    // In captions first those about the word being said.
+    std::vector<Tile> readyTiles() const {
+        std::vector<Tile> tiles;
+        for (const bool spoken : {isCaption(), !isCaption()}) {
+            for (const render::TextPresetEntry& entry : render::textPresets()) {
+                if (render::isSpokenLook(entry) == spoken) tiles.push_back({entry.id, entry.label});
+            }
+        }
+        return tiles;
+    }
+
     void drawKaraoke(Painter& p, Rect rect) {
-        static constexpr std::array<std::string_view, 5> kNames{"Off", "Color", "Box", "One by one", "Grow"};  // as timeline::Karaoke
-        p.label(rect.cutTop(p.u(26)), "Show the word being said", Font::Body, color::muted);
-        p.chips(rect.cutTop(p.u(34)), kNames, static_cast<int>(content().karaoke), modes_, [this](int i) { set([i](TextContent& text) { text.karaoke = static_cast<timeline::Karaoke>(i); }); });
-        rect.cutTop(p.u(6));
         drawColors(p, rect.cutTop(p.u(46)), style().highlight, letters_, [this](Color to) { set([to](TextContent& text) { text.style.highlight = to; }); });
-        if (content().words.empty()) p.paragraph(rect, "The time is shared among the words by their length. Captions made from the sound have exact times.", Font::Small, color::faint);
+        if (content().words.empty()) p.paragraph(rect.cutBottom(p.u(32)), "The time is shared among the words by their length. Captions made from the sound have exact times.", Font::Small, color::faint);
+        drawTiles(p, rect, host().samples(), engine::SampleKind::Spoken, tilesOf(render::spokenWays()), render::spokenWay(content().karaoke).id, false, scroll_, [this](const std::string& id) {
+            set([&](TextContent& text) { text.karaoke = render::findSpokenWay(id)->karaoke; });
+        });
     }
 
     TextField field_;
     Tab tab_;
-    Scroll tabs_, scroll_, letters_, second_, outline_, glow_, shadow_, box_, modes_;
+    Scroll tabs_, scroll_, letters_, second_, outline_, glow_, shadow_, box_;
     float length_ = 0;
 };
 

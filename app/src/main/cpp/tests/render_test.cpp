@@ -161,7 +161,31 @@ TEST(captions_know_the_word_being_said) {
     CHECK_EQ(1, std::get<TextSource>(layerAt(planFrame(project, kSecond + 1), 0).source).spokenWord);
 }
 
+TEST(every_way_to_show_the_word_being_said_has_its_entry) {
+    for (size_t i = 0; i < spokenWays().size(); i++) {
+        CHECK_EQ(i, static_cast<size_t>(spokenWays()[i].karaoke));
+        CHECK(findSpokenWay(spokenWays()[i].id) == &spokenWays()[i]);
+    }
+    CHECK(static_cast<size_t>(std::count_if(textPresets().begin(), textPresets().end(), isSpokenLook)) >= 50);
+}
+
+TEST(a_word_fills_letter_by_letter_and_only_the_one_being_said_moves) {
+    timeline::Project project;
+    timeline::TextContent text{"four words", {}, timeline::Karaoke::Sweep, {{"four", 0, kSecond}, {"words", kSecond, 2 * kSecond}}};
+    edit::addClip(project, text, 0, 3 * kSecond);
+    const auto sourceAt = [&](Micros time) { return std::get<TextSource>(layerAt(planFrame(project, time), 0).source); };
+    CHECK_EQ(size_t{2}, sourceAt(kSecond * 4 / 10).spokenLetters);
+    CHECK_EQ(size_t{4}, sourceAt(kSecond * 95 / 100).spokenLetters);
+    text.karaoke = timeline::Karaoke::Jump;
+    timeline::Project other;
+    edit::addClip(other, text, 0, 3 * kSecond);
+    const std::vector<Pose> words = layerAt(planFrame(other, kSecond * 15 / 10), 0).words;
+    CHECK_EQ(size_t{2}, words.size());
+    CHECK(words[0].y == 0 && words[1].y < 0);
+}
+
 TEST(names_of_the_catalog_are_unique) {
+    CHECK(idsAreUnique(textPresets()) && idsAreUnique(spokenWays()));
     CHECK(idsAreUnique(effects()) && idsAreUnique(transitions()) && idsAreUnique(filters()));
     CHECK(idsAreUnique(entrances()) && idsAreUnique(loops()) && idsAreUnique(shapes()) && idsAreUnique(patterns()) && idsAreUnique(fonts()));
     CHECK(findEffect("no such effect") == nullptr);

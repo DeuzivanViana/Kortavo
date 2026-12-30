@@ -58,7 +58,10 @@ struct TextStyle {
 };
 
 // How captions show which word is being said. They need word times; without them the time is shared by length.
-enum class Karaoke { None, Color, Box, OneByOne, Grow };
+// render/spoken.cpp says what each is.
+enum class Karaoke {
+    None, Color, Box, OneByOne, Grow, Underline, Frame, Glow, Trail, Spotlight, Sweep, Swipe, Pill, Jump, Tilt, Turn, Stamp, Stretch, PillJump, BoxTilt
+};
 
 struct TimedWord {
     std::string text;

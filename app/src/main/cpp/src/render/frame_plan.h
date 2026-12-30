@@ -33,6 +33,7 @@ struct TextSource {
     timeline::TextStyle style;
     timeline::Karaoke karaoke = timeline::Karaoke::None;
     int spokenWord = -1;                    // the one being said, counted from 0
+    size_t spokenLetters = 0;               // of it, how many were said: only for Karaoke::Sweep
     size_t characters = std::string::npos;  // how many are written already
     float maxWidth = 1;                     // in canvas heights, where lines break
     int detail = 1;                         // how much larger than needed at scale 1, to stay sharp

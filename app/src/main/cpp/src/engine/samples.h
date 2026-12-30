@@ -15,7 +15,9 @@
 
 namespace kortavo::engine {
 
-enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, Font, TextPreset, Body, Entrance, Loop };
+enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, Font, TextPreset, Body, Entrance, Loop, Spoken };
+// Whether a picture that stands still would not show what it is.
+constexpr bool isFilm(SampleKind kind) { return kind == SampleKind::Entrance || kind == SampleKind::Loop || kind == SampleKind::TextPreset || kind == SampleKind::Spoken; }
 
 // Small pictures that show what each entry of the catalogs does, painted by the same code as the movie, on a thread of
 // their own.

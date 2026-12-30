@@ -39,7 +39,7 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
 - **Points**: any text or shape turns into an outline to form by hand: move, add and take away points, bend curves with
   their handles, round single corners, cut holes with more contours, and let the form change from keyframe to keyframe.
   Ready shapes get their points where one would put them by hand, the same on both sides. Points can stick to a grid, the middle and each other, and be locked against slips.
-- **Texts and captions**: 35 ready looks, 27 fonts, two colors, glow, outline, shadow, box, words that light up as they are said.
+- **Texts and captions**: 93 ready looks, 27 fonts, two colors, glow, outline, shadow, box, words that light up as they are said.
   Captions show as many words at a time as you like, from one to a whole phrase, and can be cut again later. SRT and WebVTT files go in and
   out.
 - **3D scenes**: every clip has a depth, and eight forms or your own GLB, OBJ and STL files stand among them, in a color or with a

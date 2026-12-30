@@ -177,6 +177,17 @@ struct TextPresetEntry {
 };
 std::span<const TextPresetEntry> textPresets();
 const TextPresetEntry* findTextPreset(std::string_view id);
+bool isSpokenLook(const TextPresetEntry& entry);  // one that is about the word being said
+
+// How the word being said stands out: spoken.cpp. text_artist.cpp draws what is not a movement.
+struct SpokenEntry {
+    std::string_view id, label;
+    timeline::Karaoke karaoke;
+    void (*pose)(float swell, float room, const Place& place, Pose& pose);  // null: the word stays in its place
+};
+std::span<const SpokenEntry> spokenWays();
+const SpokenEntry* findSpokenWay(std::string_view id);
+const SpokenEntry& spokenWay(timeline::Karaoke karaoke);
 
 // ---------------------------------------------------------------- names only; who draws them knows the rest
 

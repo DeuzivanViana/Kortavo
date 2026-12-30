@@ -190,7 +190,7 @@ constexpr int lastOf(Fill) { return static_cast<int>(Fill::Radial); }
 constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Star); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
-constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::Grow); }
+constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::BoxTilt); }
 constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Model); }
 constexpr int lastOf(TrackKind) { return static_cast<int>(TrackKind::Audio); }
 

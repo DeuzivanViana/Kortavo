@@ -1,5 +1,10 @@
+#include <algorithm>
+#include <iterator>
+#include <vector>
+
 #include "render/catalog.h"
 #include "render/find_entry.h"
+#include "render/spoken_looks.h"
 
 namespace kortavo::render {
 namespace {
@@ -226,7 +231,17 @@ constexpr TextPresetEntry kPresets[] = {
 
 }  // namespace
 
-std::span<const TextPresetEntry> textPresets() { return kPresets; }
+std::span<const TextPresetEntry> textPresets() {
+    static const std::vector<TextPresetEntry> all = [] {
+        std::vector<TextPresetEntry> both(std::begin(kPresets), std::end(kPresets));
+        both.insert(both.end(), spokenLooks().begin(), spokenLooks().end());
+        return both;
+    }();
+    return all;
+}
+bool isSpokenLook(const TextPresetEntry& entry) {
+    return std::any_of(spokenLooks().begin(), spokenLooks().end(), [&](const TextPresetEntry& look) { return look.id == entry.id; });
+}
 const TextPresetEntry* findTextPreset(std::string_view id) { return findEntry(textPresets(), id); }
 
 }  // namespace kortavo::render

@@ -82,7 +82,7 @@ int momentAt(double seconds, size_t number, bool isLoop, bool backwards) {
 
 void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Tile>& tiles, std::string_view current, bool none, Scroll& scroll,
                const std::function<void(const std::string&)>& pick, bool backwards) {
-    const bool isLoop = kind == engine::SampleKind::Loop, moves = isLoop || kind == engine::SampleKind::Entrance;
+    const bool isLoop = kind == engine::SampleKind::Loop, moves = engine::isFilm(kind);
     if (moves) p.lookAgainIn(kPictureTime);
     std::vector<Tile> all;
     if (none) all.push_back({"", "None"});

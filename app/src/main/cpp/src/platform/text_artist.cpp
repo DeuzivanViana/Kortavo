@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
 
 #include "base/text.h"
 
@@ -14,6 +15,8 @@ using timeline::Karaoke;
 
 constexpr size_t kMostRecent = 64;
 constexpr int kLargestSide = 4096;
+constexpr float kSpokenGlow = 0.32f;  // around the word being said, as a part of the size
+constexpr float kDimmed = 0.38f;      // the opacity of the words beside it
 
 SDL_Color toSdl(Color color) { return {color.r, color.g, color.b, color.a}; }
 
@@ -39,7 +42,8 @@ void stamp(Pixels& picture, const SDL_Surface* surface, int left, int top, const
     }
 }
 
-void fillBox(Pixels& picture, float left, float top, float width, float height, float radius, Color color) {
+// `line`: only the edge, this wide; 0: all of it.
+void fillBox(Pixels& picture, float left, float top, float width, float height, float radius, Color color, float line = 0) {
     const uint8_t shade[3] = {color.r, color.g, color.b};
     const float middleX = left + width / 2, middleY = top + height / 2;
     radius = std::min({radius, width / 2, height / 2});
@@ -48,8 +52,50 @@ void fillBox(Pixels& picture, float left, float top, float width, float height, 
             const float dx = std::fabs(static_cast<float>(x) + 0.5f - middleX) - width / 2 + radius;
             const float dy = std::fabs(static_cast<float>(y) + 0.5f - middleY) - height / 2 + radius;
             const float distance = std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) + std::min(std::max(dx, dy), 0.0f) - radius;
-            blend(picture.at(x, y), shade, static_cast<unsigned>(std::clamp(0.5f - distance, 0.0f, 1.0f) * static_cast<float>(color.a)));
+            const float outside = line > 0 ? std::fabs(distance + line / 2) - line / 2 : distance;
+            blend(picture.at(x, y), shade, static_cast<unsigned>(std::clamp(0.5f - outside, 0.0f, 1.0f) * static_cast<float>(color.a)));
         }
+    }
+}
+
+bool isOnPill(Karaoke karaoke) { return karaoke == Karaoke::Pill || karaoke == Karaoke::PillJump; }
+
+// What lies under the word being said, whose letters take `width` and `height` from `left` and `top`.
+void mark(Pixels& picture, Karaoke karaoke, float left, float top, float width, float height, float size, Color color) {
+    const float room = size * 0.14f;
+    switch (karaoke) {
+        case Karaoke::Box:
+        case Karaoke::BoxTilt: return fillBox(picture, left - room, top - room / 2, width + room * 2, height + room, size * 0.2f, color);
+        case Karaoke::Pill:
+        case Karaoke::PillJump: return fillBox(picture, left - room * 1.6f, top - room / 4, width + room * 3.2f, height + room / 2, height, color);
+        case Karaoke::Frame: return fillBox(picture, left - room, top - room / 2, width + room * 2, height + room, size * 0.16f, color, size * 0.07f);
+        case Karaoke::Underline: return fillBox(picture, left, top + height * 0.9f, width, size * 0.11f, size, color);
+        case Karaoke::Swipe: return fillBox(picture, left - room * 0.7f, top + height * 0.46f, width + room * 1.4f, height * 0.42f, size * 0.05f, color.withAlpha(0.9f));
+        default: return;
+    }
+}
+
+// Letters that are read on this color.
+Color inkOn(Color ground) { return ground.r * 299 + ground.g * 587 + ground.b * 114 > 140'000 ? Color::fromHex(0x121212) : Color::fromHex(0xFFFFFF); }
+
+// The color of a word that does not have that of the style. `after`: how many words after the one being said.
+std::optional<Color> colorOf(int after, const render::TextSource& source) {
+    const Color highlight = source.style.highlight;
+    if (source.spokenWord < 0) return std::nullopt;
+    if (source.karaoke == Karaoke::Trail) return after <= 0 ? std::optional(highlight) : std::nullopt;
+    if (after != 0) return std::nullopt;
+    switch (source.karaoke) {
+        case Karaoke::Color:
+        case Karaoke::Grow:
+        case Karaoke::Spotlight:
+        case Karaoke::Jump:
+        case Karaoke::Tilt:
+        case Karaoke::Turn:
+        case Karaoke::Stamp:
+        case Karaoke::Stretch: return highlight;
+        case Karaoke::Pill:
+        case Karaoke::PillJump: return inkOn(highlight);
+        default: return std::nullopt;
     }
 }
 
@@ -165,7 +211,7 @@ TextArtist::Page TextArtist::pageOf(const render::TextSource& source, int canvas
     page.lines = layOut(source, page.face, source.maxWidth * static_cast<float>(canvasHeight * source.detail));
     page.outline = static_cast<int>(std::lround(style.outline * page.size));
     page.shadow = style.shadow * page.size;
-    page.glow = std::ceil(style.glow * page.size);
+    page.glow = std::ceil(std::max(style.glow, source.karaoke == Karaoke::Glow ? kSpokenGlow : 0.0f) * page.size);
     page.pad = std::ceil(page.size * 0.3f) + static_cast<float>(page.outline) + page.shadow + page.glow;
     page.letters = static_cast<float>(TTF_GetFontHeight(font));
     page.lineHeight = page.letters * style.lineSpacing;
@@ -243,12 +289,12 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
         }
     };
 
-    if (source.karaoke == Karaoke::Box) {
-        forEachWord([&](const Word& word, float left, float top) {
-            const float room = size * 0.14f;
-            if (word.number == source.spokenWord) fillBox(picture, left - room, top - room / 2, word.width + room * 2, letters + room, size * 0.2f, style.highlight);
-        });
-    }
+    const auto isSpoken = [&](const Word& word) { return word.number == source.spokenWord; };
+    forEachWord([&](const Word& word, float left, float top) {
+        if (isSpoken(word)) mark(picture, source.karaoke, left, top, word.width, letters, size, style.highlight);
+    });
+    // Under a word on a pill there is nothing: neither needs help to be read.
+    const auto stands = [&](const Word& word) { return !(isSpoken(word) && isOnPill(source.karaoke)); };
     FontBook::Face around = face;
     around.outline = outline;
     const auto toPixel = [](float value) { return static_cast<int>(std::lround(value)); };
@@ -257,24 +303,40 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
         forEachWord([&](const Word& word, float left, float top) {
             stamp(shapes, book_.render(around, word.text, toSdl(style.glowColor)).get(), toPixel(left) - outline, toPixel(top) - outline, nullptr);
         });
-        shine(picture, shapes, page.glow, style.glowColor);
+        if (style.glow > 0) shine(picture, shapes, std::ceil(style.glow * size), style.glowColor);
+        if (source.karaoke == Karaoke::Glow) {
+            Pixels one = Pixels::blank(page.width, page.height);
+            forEachWord([&](const Word& word, float left, float top) {
+                if (isSpoken(word)) stamp(one, book_.render(around, word.text, toSdl(style.highlight)).get(), toPixel(left) - outline, toPixel(top) - outline, nullptr);
+            });
+            shine(picture, one, page.glow, style.highlight);
+        }
     }
     if (shadow > 0) {
         forEachWord([&](const Word& word, float left, float top) {
+            if (!stands(word)) return;
             stamp(picture, book_.render(around, word.text, toSdl(Color{})).get(), toPixel(left + shadow) - outline, toPixel(top + shadow) - outline, &style.shadowColor);
         });
     }
     if (outline > 0) {
         forEachWord([&](const Word& word, float left, float top) {
+            if (!stands(word)) return;
             stamp(picture, book_.render(around, word.text, toSdl(style.outlineColor)).get(), toPixel(left) - outline, toPixel(top) - outline, &style.outlineColor);
         });
     }
     forEachWord([&](const Word& word, float left, float top) {
-        const bool spoken = word.number == source.spokenWord && (source.karaoke == Karaoke::Color || source.karaoke == Karaoke::Grow);
-        const bool blends = style.second.a > 0 && !spoken;
-        const SurfaceHandle letters = book_.render(face, word.text, toSdl(spoken ? style.highlight : blends ? Color::fromHex(0xFFFFFF) : style.color));
+        const std::optional<Color> own = colorOf(word.number - source.spokenWord, source);
+        const bool blends = style.second.a > 0 && !own;
+        const SurfaceHandle letters = book_.render(face, word.text, toSdl(own ? *own : blends ? Color::fromHex(0xFFFFFF) : style.color));
         if (blends) shade(letters.get(), style.color, style.second);
-        stamp(picture, letters.get(), toPixel(left), toPixel(top), nullptr);
+        // Said later: there, but faint.
+        const Color dimmed = style.color.withAlpha(kDimmed);
+        if (source.karaoke == Karaoke::Spotlight && !isSpoken(word)) stamp(picture, letters.get(), toPixel(left), toPixel(top), &dimmed);
+        else stamp(picture, letters.get(), toPixel(left), toPixel(top), nullptr);
+        if (source.karaoke != Karaoke::Sweep || !isSpoken(word) || source.spokenLetters == 0) return;
+        size_t end = 0;
+        for (size_t n = 0; n < source.spokenLetters && end < word.text.size(); n++) end = nextCharacter(word.text, end);
+        stamp(picture, book_.render(face, std::string_view(word.text).substr(0, end), toSdl(style.highlight)).get(), toPixel(left), toPixel(top), nullptr);
     });
     return picture;
 }

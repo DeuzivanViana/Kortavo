@@ -10,9 +10,10 @@ constexpr float kMoment = 0.4f;  // of what moves
 constexpr Micros kShapeMoment = kSecond * 7 / 10;
 constexpr size_t kMostFilms = 40;
 constexpr std::chrono::seconds kStaysAtLeast{3};
-constexpr Micros kLoopTime = 2 * kSecond;
+constexpr Micros kLoopTime = 2 * kSecond, kWordTime = kSecond * 45 / 100;
+constexpr float kSaidSize = 0.225f;
 
-bool moves(SampleKind kind) { return kind == SampleKind::Entrance || kind == SampleKind::Loop; }
+
 
 bool needsBase(SampleKind kind) { return kind == SampleKind::Filter || kind == SampleKind::Effect || kind == SampleKind::Transition; }
 
@@ -53,34 +54,59 @@ render::Layer baseLayer(const OnePicture& picture) {
     return layer;
 }
 
-// A small movie of a text that moves this way.
-render::FramePlan planOfMovement(SampleKind kind, const std::string& id, int moment) {
+// A small movie of only a text.
+render::FramePlan planOfText(timeline::TextContent text, timeline::Motion motion, Micros time) {
     timeline::Project project;
     project.canvas.ratioWidth = project.canvas.ratioHeight = 1;
     project.canvas.background = kGround;
+    timeline::Clip clip;
+    clip.id = project.newId<timeline::ClipId>();
+    clip.duration = 4 * kSecond;
+    clip.content = std::move(text);
+    clip.look.motion = std::move(motion);
+    timeline::Track track;
+    track.id = project.newId<timeline::TrackId>();
+    track.kind = timeline::TrackKind::Overlay;
+    track.clips.push_back(std::move(clip));
+    project.tracks.push_back(std::move(track));
+    return render::planFrame(project, time);
+}
+
+render::FramePlan planOfMovement(SampleKind kind, const std::string& id, int moment) {
     timeline::TextContent text;
     text.text = "Your\ntext";
     text.style.font = "poppins";
     text.style.size = 0.27f;
     text.style.color = kInk;
     text.style.lineSpacing = 0.95f;
-    timeline::Clip clip;
-    clip.id = project.newId<timeline::ClipId>();
-    clip.duration = 4 * kSecond;
-    clip.content = text;
     const bool comes = kind == SampleKind::Entrance;
-    (comes ? clip.look.motion.in : clip.look.motion.loop) = id;
-    clip.look.motion.inTime = kSecond;
-    timeline::Track track;
-    track.id = project.newId<timeline::TrackId>();
-    track.kind = timeline::TrackKind::Overlay;
-    track.clips.push_back(std::move(clip));
-    project.tracks.push_back(std::move(track));
-    return render::planFrame(project, comes ? kSecond * moment / (Samples::kMoments - 1) : kLoopTime * moment / Samples::kMoments);
+    timeline::Motion motion;
+    (comes ? motion.in : motion.loop) = id;
+    motion.inTime = kSecond;
+    return planOfText(std::move(text), std::move(motion), comes ? kSecond * moment / (Samples::kMoments - 1) : kLoopTime * moment / Samples::kMoments);
+}
+
+// Three words said one after the other, in a ready look or in a plain one.
+render::FramePlan planOfSaying(SampleKind kind, const std::string& id, int moment) {
+    timeline::TextContent text;
+    timeline::Motion motion;
+    if (kind == SampleKind::TextPreset) {
+        render::findTextPreset(id)->apply(text, motion);
+    } else {
+        text.style.font = "poppins";
+        text.style.color = kInk;
+        text.karaoke = render::findSpokenWay(id)->karaoke;
+    }
+    text.style.size = kSaidSize;
+    text.style.lineSpacing = 1.05f;
+    text.text = "Say it\nloud";
+    text.words = {{"Say", 0, kWordTime}, {"it", kWordTime, 2 * kWordTime}, {"loud", 2 * kWordTime, 4 * kSecond}};
+    return planOfText(std::move(text), std::move(motion), 3 * kWordTime * moment / (Samples::kMoments - 1));
 }
 
 render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, const OnePicture& picture) {
-    if (moves(kind)) return planOfMovement(kind, id, moment);
+    if (kind == SampleKind::TextPreset || kind == SampleKind::Spoken) return planOfSaying(kind, id, moment);
+    if (isFilm(kind)) return planOfMovement(kind, id, moment);
     render::FramePlan plan;
     plan.background = kGround;
     switch (kind) {
@@ -123,22 +149,6 @@ render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, co
             break;
         }
         case SampleKind::Backdrop: plan.steps.push_back(render::DrawLayer{patternLayer(id)}); break;
-        case SampleKind::TextPreset: {
-            timeline::TextContent content;
-            timeline::Motion motion;
-            render::findTextPreset(id)->apply(content, motion);
-            render::TextSource text;
-            text.text = "Ab Cd";
-            text.style = content.style;
-            text.style.size = 0.25f;
-            text.karaoke = content.karaoke == timeline::Karaoke::OneByOne ? timeline::Karaoke::None : content.karaoke;
-            text.spokenWord = 1;
-            text.maxWidth = 0.9f;
-            render::Layer layer;
-            layer.source = text;
-            plan.steps.push_back(render::DrawLayer{layer});
-            break;
-        }
         case SampleKind::Font: {
             render::TextSource text;
             text.text = "Ag";
@@ -152,7 +162,9 @@ render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, co
             break;
         }
         case SampleKind::Entrance:
-        case SampleKind::Loop: break;  // above
+        case SampleKind::Loop:
+        case SampleKind::TextPreset:
+        case SampleKind::Spoken: break;  // above
     }
     return plan;
 }
@@ -211,7 +223,7 @@ Samples::Key Samples::nextWish() {
 void Samples::forgetFilms() {
     std::vector<std::map<Key, Slot>::iterator> films;
     for (auto slot = done_.begin(); slot != done_.end(); ++slot) {
-        if (moves(slot->first.kind)) films.push_back(slot);
+        if (isFilm(slot->first.kind)) films.push_back(slot);
     }
     if (films.size() <= kMostFilms) return;
     std::sort(films.begin(), films.end(), [](const auto& a, const auto& b) { return a->second.used < b->second.used; });
@@ -238,7 +250,7 @@ void Samples::work() {
         if (changed) picture = OnePicture(base);
         if (!painter) painter = graphics_.makeOffscreen();
         auto film = std::make_shared<Film>();
-        for (int moment = 0; painter && moment < (moves(key.kind) ? kMoments : 1) && !ends_; moment++) {
+        for (int moment = 0; painter && moment < (isFilm(key.kind) ? kMoments : 1) && !ends_; moment++) {
             film->push_back(std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, moment, picture), picture, kSide, kSide)));
         }
         lock.lock();
