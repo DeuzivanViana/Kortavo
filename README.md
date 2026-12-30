@@ -109,9 +109,9 @@ with JDK 17 or newer and the Android SDK (`ANDROID_HOME` set, its licenses accep
 There is one APK each for arm64-v8a, armeabi-v7a and x86_64, and `universal` with all three. The first build needs the internet: Gradle
 installs the NDK and CMake, and CMake downloads the libraries NativeForge uses and checks their SHA-256.
 
-Android updates an app only with one signed by the same key. To use yours, copy `keystore.properties.example` to `keystore.properties` and
-fill it in; without it, the APKs are signed with the debug key of the computer. NativeForge saves a key of yours in **Export**, **Signing key**,
-**Back up**; its own device key cannot leave the phone.
+Android updates an app only with one signed by the same key. The release key is in the secrets of the repository, so the APKs that GitHub
+builds have it. On a computer they are signed with its debug key, unless a `keystore.properties` in the root, which Git ignores, names
+another with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
 
 ### On GitHub
 

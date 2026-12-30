@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Your own signing key: copy keystore.properties.example to keystore.properties and fill it in.
+// The signing key: .github/workflows/apk.yml writes keystore.properties from the secrets of the repository.
 val keystore = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
 }
