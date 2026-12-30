@@ -43,7 +43,7 @@ public:
     // Shows another moment without going there, such as the edge being trimmed; nothing ends it.
     void lookAt(std::optional<Micros> time) { look_ = time; }
     Micros shownTime() const { return look_.value_or(playhead_); }
-    bool playing() const { return player_.playing(); }
+    bool playing() const { return starts_ || player_.playing(); }
     void play();
     void pause();
 
@@ -110,6 +110,8 @@ private:
     // Runs a change of what is being edited on the whole project.
     Status apply(timeline::Project& whole, const edit::Editor::Change& change) const;
     void look();  // into the group again, after a change
+    // Plays as soon as the picture is there. Otherwise the sound would run ahead, and the picture would rush after it.
+    void startWhenReady();
 
     Tools& tools_;
     std::string id_;
@@ -120,6 +122,8 @@ private:
     Saver saver_;
     Micros playhead_ = 0;
     std::optional<Micros> look_;
+    bool starts_ = false;             // play() was called, and the picture is not there yet
+    Clock::time_point startsAt_;      // then it plays without
     timeline::ClipId selection_ = timeline::ClipId::None;
     bool choosing_ = false;
     std::vector<timeline::ClipId> chosen_;

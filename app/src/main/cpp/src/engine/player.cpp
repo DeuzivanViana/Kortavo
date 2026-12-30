@@ -12,7 +12,8 @@ constexpr size_t kBlock = 1024;                              // pairs mixed at o
 constexpr size_t kRing = media::kSampleRate * 2 / 5 * 2;     // two fifths of a second: edits are heard soon, and slow phones keep up
 constexpr size_t kCushion = 2 * kBlock * 2;                  // in samples: so much must be there before sound begins
 constexpr size_t kFade = 192;                                // pairs: 4 ms
-constexpr Micros kTolerance = kSecond / 25;                  // the clock is moved only when it is this wrong
+constexpr Micros kWrong = kSecond / 4;                       // a clock this wrong is set, one less wrong is led to it
+constexpr int kLead = 16;                                    // by one part of so many, each time the loudspeaker asks
 constexpr auto kLinger = std::chrono::milliseconds(400);     // the loudspeaker stays open after a pause
 
 void fadeIn(float* samples, size_t frames) {
@@ -53,7 +54,7 @@ void Player::play(Micros from) {
         run_++;
         readAt_ = filled_ = 0;
         flows_ = false;
-        mixedTo_ = heardTo_ = clockTime_ = from;
+        mixedTo_ = heardTo_ = clockTime_ = shown_ = from;
         clockRuns_ = false;
         playing_ = true;
     }
@@ -79,7 +80,7 @@ Micros Player::position() const {
 
 Micros Player::positionNow() const {
     if (!clockRuns_) return clockTime_;
-    return clockTime_ + std::max<Micros>(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - clockStart_).count(), 0);
+    return shown_ = std::max(shown_, clockTime_ + std::max<Micros>(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - clockStart_).count(), 0));
 }
 
 // ---------------------------------------------------------------- the mixing thread
@@ -156,7 +157,7 @@ void Player::take(float* samples, size_t frames) {
         if (!playing_) filled_ = 0;
         std::fill(samples + count * 2, samples + frames * 2, 0.0f);
         if (playing_) {
-            if (count > 0) correctClock(heardTo_ - output_.latency());
+            if (count > 0 || clockRuns_) correctClock(heardTo_ - output_.latency());
             heardTo_ += media::samplesToTime(static_cast<int64_t>(count));
         }
     }
@@ -178,9 +179,10 @@ void Player::correctClock(Micros heard) {
         // Starts a latency late, as the sound does.
         clockStart_ = now + std::chrono::microseconds(output_.latency());
         clockRuns_ = true;
-    } else if (std::llabs(shown - heard) > kTolerance) {
-        clockTime_ = heard;
-        clockStart_ = now;
+    } else {
+        // It asks for much at once and then for nothing, so a single look says little.
+        const Micros off = heard - shown;
+        clockTime_ += std::llabs(off) > kWrong ? off : off / kLead;
     }
 }
 

@@ -307,3 +307,92 @@ TEST(an_export_tells_the_screen_where_it_is) {
     CHECK(state.frames == movie.project.duration() * 10 / kSecond && state.frame == state.frames);
     CHECK(state.picture != nullptr && state.picture->height == 320);
 }
+
+namespace {
+
+// Plays a video as the preview does: a new time with every frame of the screen. Tells what was seen, and when.
+struct Seen {
+    std::vector<Micros> times;
+    Micros longestStill = 0;
+};
+Seen playFrom(engine::PreviewFrames& frames, const timeline::Project& project, timeline::ClipId clip, Micros from, Micros length, const std::function<Micros(int)>& jitter) {
+    Seen seen;
+    const auto begin = std::chrono::steady_clock::now();
+    Micros changed = 0;
+    frames.setPlaying(true);
+    for (int i = 0;; i++) {
+        const Micros gone = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - begin).count();
+        if (gone > length) break;
+        frames.request(project, render::planFrame(project, from + gone + jitter(i)), {});
+        const auto frame = frames.frame(clip, timeline::AssetId::None, 0);
+        if (frame && (seen.times.empty() || seen.times.back() != frame->time)) {
+            seen.times.push_back(frame->time);
+            changed = gone;
+        }
+        seen.longestStill = std::max(seen.longestStill, gone - changed);
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+    }
+    frames.setPlaying(false);
+    return seen;
+}
+
+timeline::Project longVideo(timeline::ClipId& clip) {
+    timeline::Project project;
+    clip = edit::insertIntoMain(project, edit::addAsset(project, samples::video("video.mp4", 60 * kSecond)), 0);
+    return project;
+}
+
+}  // namespace
+
+TEST(a_clock_that_trembles_does_not_send_the_decoder_back) {
+    samples::FakeLibrary library;
+    library.phone = samples::PhoneDecoder::Traits{.between = 300, .takes = std::chrono::milliseconds(3), .seekTakes = std::chrono::milliseconds(30)};
+    timeline::ClipId clip{};
+    const timeline::Project project = longVideo(clip);
+    engine::PreviewFrames frames(library, {});
+    CHECK(lookAt(frames, project, 9 * kSecond, clip) != nullptr);
+    const int before = library.seeks;
+    const Seen seen = playFrom(frames, project, clip, 9 * kSecond, kSecond, [](int i) { return i % 3 == 0 ? -60'000 : 0; });
+    CHECK_EQ(before, library.seeks.load());
+    CHECK(std::is_sorted(seen.times.begin(), seen.times.end()));
+    CHECK(seen.times.size() > 15);
+}
+
+TEST(playing_from_another_place_never_runs_in_circles) {
+    // Ten seconds between two sync points, and a decoder hardly faster than the movie.
+    for (const Micros to : {4 * kSecond, 19 * kSecond}) {
+        samples::FakeLibrary library;
+        library.phone = samples::PhoneDecoder::Traits{.between = 300, .takes = std::chrono::milliseconds(6), .seekTakes = std::chrono::milliseconds(60)};
+        timeline::ClipId clip{};
+        const timeline::Project project = longVideo(clip);
+        engine::PreviewFrames frames(library, {});
+        (void)playFrom(frames, project, clip, 12 * kSecond, kSecond / 2, [](int) { return 0; });
+        library.seeks = 0;
+        const Seen seen = playFrom(frames, project, clip, to, 2 * kSecond, [](int) { return 0; });
+        CHECK(library.seeks <= 2);
+        CHECK(seen.times.size() > 5);
+        // It goes back at most once, from the place before to where it begins anew, and then only on.
+        const auto back = std::is_sorted_until(seen.times.begin(), seen.times.end());
+        CHECK(std::is_sorted(back, seen.times.end()));
+        CHECK(seen.times.back() > to + kSecond);
+    }
+}
+
+TEST(a_finger_that_goes_back_sees_pictures_all_the_way) {
+    samples::FakeLibrary library;
+    library.phone = samples::PhoneDecoder::Traits{.between = 300, .takes = std::chrono::milliseconds(2), .seekTakes = std::chrono::milliseconds(20)};
+    timeline::ClipId clip{};
+    const timeline::Project project = longVideo(clip);
+    engine::PreviewFrames frames(library, {});
+    CHECK(lookAt(frames, project, 19 * kSecond, clip) != nullptr);
+    std::vector<Micros> off;
+    for (int i = 0; i < 180; i++) {
+        const Micros time = 19 * kSecond - i * kSecond / 30;
+        frames.request(project, render::planFrame(project, time), {});
+        off.push_back(std::llabs(frames.frame(clip, timeline::AssetId::None, 0)->time - time));
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+    }
+    CHECK(*std::max_element(off.begin(), off.end()) < 4 * kSecond);
+    const auto last = lookAt(frames, project, 13 * kSecond, clip);
+    CHECK(last && std::llabs(last->time - 13 * kSecond) <= kSecond / 30);
+}

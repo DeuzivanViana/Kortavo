@@ -12,6 +12,7 @@
 
 #include "base/files.h"
 #include "edit/operations.h"
+#include "media/frame_walk.h"
 #include "media/media_library.h"
 
 // Projects and files that tests share.
@@ -102,6 +103,74 @@ private:
     Micros at_ = 0;
 };
 
+// How a phone decodes: only from sync points on, one picture after the other, each of which takes its time.
+class PhoneDecoder final : public media::PictureDecoder {
+public:
+    struct Traits {
+        Micros every = kSecond / 30, begins = 0, length = 60 * kSecond;
+        int64_t between = 60;       // pictures from one sync point to the next
+        int64_t leftOut = 0;        // after a seek, pictures that do not come
+        std::chrono::microseconds takes{0}, seekTakes{0};
+    };
+    explicit PhoneDecoder(Traits traits) : traits_(traits) {}
+
+    std::atomic<int> seeks{0};
+    std::vector<Micros> shown;
+
+    std::optional<Picture> next() override {
+        std::this_thread::sleep_for(traits_.takes);
+        const Micros time = traits_.begins + at_ * traits_.every;
+        if (time >= traits_.length) return std::nullopt;
+        at_++;
+        return Picture{time, 0};
+    }
+    bool failed() const override { return false; }
+    media::FramePtr show(const Picture& picture) override {
+        shown.push_back(picture.time);
+        auto frame = std::make_shared<media::PixelFrame>(Pixels::blank(16, 9));
+        frame->time = picture.time;
+        return frame;
+    }
+    void drop(const Picture&) override {}
+    void seek(Micros time) override {
+        std::this_thread::sleep_for(traits_.seekTakes);
+        seeks++;
+        at_ = syncAt(time) + traits_.leftOut;
+    }
+    Micros syncBefore(Micros time) override { return traits_.begins + syncAt(time) * traits_.every; }
+
+private:
+    int64_t syncAt(Micros time) const {
+        const int64_t picture = std::max<Micros>(time - traits_.begins, 0) / traits_.every;
+        return picture - picture % traits_.between;
+    }
+
+    Traits traits_;
+    int64_t at_ = 0;
+};
+
+// A video as the phone reads it.
+class PhoneVideo final : public media::VideoReader {
+public:
+    PhoneVideo(PhoneDecoder::Traits traits, std::atomic<int>& seeks) : decoder_(traits), seeks_(seeks) {}
+    media::FramePtr frameAt(Micros time) override {
+        bool there = false;
+        return count(walk_.to(time, std::nullopt, there));
+    }
+    media::FramePtr frameBy(Micros time, std::chrono::milliseconds patience, bool& there) override { return count(walk_.to(time, std::chrono::steady_clock::now() + patience, there)); }
+    media::FramePtr frameNear(Micros time) override { return count(walk_.near(time)); }
+
+private:
+    media::FramePtr count(media::FramePtr frame) {
+        seeks_ += decoder_.seeks.exchange(0);
+        return frame;
+    }
+
+    PhoneDecoder decoder_;
+    media::FrameWalk walk_{decoder_};
+    std::atomic<int>& seeks_;
+};
+
 // "video.mp4" of "/a/b/video 2.mp4", a copy.
 inline std::string originalName(const std::string& path) {
     const std::string name = files::nameOf(path);
@@ -117,6 +186,8 @@ public:
     std::atomic<int> videosOpened{0}, refusals{0};  // refusals: how many times no decoder is free
     std::atomic<int> failures{0};                    // how many times a decoder stops in the middle of a video
     bool struggles = false;                          // decoders cannot keep up
+    std::optional<PhoneDecoder::Traits> phone;       // read as a phone does
+    std::atomic<int> seeks{0};                       // of those
     int slowMs = 0;                                  // a frame takes
     std::vector<std::string> paths;                  // of the videos opened
 
@@ -141,6 +212,7 @@ public:
             const std::lock_guard lock(mutex_);
             paths.push_back(path);
         }
+        if (phone) return std::make_unique<PhoneVideo>(*phone, seeks);
         if (struggles) return std::make_unique<StrugglingVideo>();
         return std::make_unique<CountingVideo>(slowMs, &failures);
     }

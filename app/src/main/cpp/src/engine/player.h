@@ -57,6 +57,7 @@ private:
     Micros mixedTo_ = 0, heardTo_ = 0;
     Micros clockTime_ = 0;  // the position at clockStart_
     Clock::time_point clockStart_, closeAt_;
+    mutable Micros shown_ = 0;  // the latest position told: time never goes back while it plays
     bool clockRuns_ = false, isOpen_ = false, ends_ = false;
     std::thread thread_;
 };

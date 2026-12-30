@@ -385,3 +385,56 @@ TEST(the_number_of_points_follows_the_form) {
     tip.dials[1] = 1;
     CHECK_EQ(size_t{3}, withPoints(desk, tip).path.front().nodes.size());
 }
+
+TEST(playing_waits_for_the_picture) {
+    Desk desk;
+    desk.import({kVideo}, ImportAs::Main);
+    desk.device.library.slowMs = 200;
+    studio::Session& session = *desk.session;
+    session.seek(kSecond / 2);
+    session.play();
+    CHECK(session.playing());
+    const auto begin = std::chrono::steady_clock::now();
+    const auto gone = [&] { return std::chrono::steady_clock::now() - begin; };
+    while (gone() < std::chrono::milliseconds(120)) {
+        session.update();
+        CHECK_EQ(kSecond / 2, session.playhead());
+    }
+    while (session.playhead() == kSecond / 2 && gone() < std::chrono::seconds(5)) {
+        session.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(session.playhead() > kSecond / 2);
+    CHECK(gone() < std::chrono::milliseconds(1400));
+
+    // Who changes their mind meanwhile stays where they are.
+    session.seek(kSecond);
+    CHECK(!session.playing());
+    session.play();
+    session.pause();
+    CHECK(!session.playing());
+    session.update();
+    CHECK_EQ(kSecond, session.playhead());
+}
+
+TEST(playing_goes_on_after_the_program_was_left) {
+    Desk desk;
+    desk.import({kVideo}, ImportAs::Main);
+    studio::Session& session = *desk.session;
+    for (int turn = 0; turn < 5; turn++) {
+        const Micros from = kSecond / 4 * (5 - turn);
+        session.seek(from);
+        session.play();
+        for (int i = 0; i < 2000 && session.playhead() <= from; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            session.update();
+        }
+        CHECK(session.playhead() > from);
+        if (turn % 2 == 0) session.play();  // twice is once
+        session.pause();
+        session.stage().leave();
+        const Micros left = session.playhead();
+        session.update();
+        CHECK_EQ(left, session.playhead());
+    }
+}

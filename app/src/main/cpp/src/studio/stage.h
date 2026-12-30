@@ -17,6 +17,8 @@ public:
 
     // Paints with what the decoders have so far, asking them for the rest, and returns the texture.
     unsigned paint(const timeline::Project& project, Micros time, int width, int height);
+    // Asks the decoders for a moment without painting it. True when they have it.
+    bool isReady(const timeline::Project& project, Micros time);
     // The last picture, made small.
     Pixels copy(int width, int height) { return painter_ ? painter_->copy(width, height) : Pixels{}; }
     // The last picture as a texture; 0 when there is none.

@@ -186,6 +186,7 @@ void TimelineView::noteTouches(Painter& p, const Rect& rect) {
 }
 
 void TimelineView::glide(Painter& p) {
+    if (session_.playing()) glide_ = 0;  // it was thrown, and then set to play
     if (glide_ == 0) return;
     const Micros before = session_.playhead();
     session_.seek(before + spanOf(glide_ * unit_ * p.elapsed));

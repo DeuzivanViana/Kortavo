@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <condition_variable>
 #include <functional>
 #include <map>
@@ -69,8 +68,7 @@ private:
         std::condition_variable changed_;
         Micros wish_ = -1, done_ = -1;    // done_: the last wish that was worked on
         bool moves_ = false;
-        bool rough_ = false;              // the newest is only on the way to it
-        std::atomic<bool> hurry_{false};  // what is being decoded is no longer wanted
+        bool rough_ = false;              // the decoder is only on the way to it
         media::FramePtr newest_;
         bool ends_ = false;
         std::thread thread_;

@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "audio/pcm_converter.h"
+#include "media/frame_walk.h"
 #include "platform/android_codec.h"
 #include "platform/image_files.h"
 #include "platform/platform_media.h"
@@ -22,8 +23,6 @@ using timeline::AssetKind;
 
 // Pictures in use at once: the preview shows one, the GPU still reads some, and one is on its way.
 constexpr int kImages = 8;
-constexpr Micros kTolerance = 2'000;               // times of frames are rounded in files
-constexpr Micros kWorthASeek = kSecond * 3 / 2;    // decoding this far is slower than looking for a sync point
 constexpr auto kImageWait = std::chrono::milliseconds(500);
 
 using ReaderPtr = std::shared_ptr<AImageReader>;
@@ -43,7 +42,7 @@ private:
     AHardwareBuffer* buffer_;
 };
 
-class CodecVideo final : public media::VideoReader {
+class CodecVideo final : public media::VideoReader, private media::PictureDecoder {
 public:
     static std::unique_ptr<CodecVideo> open(const std::string& path, const Asset& asset, int rotation) {
         const Android8* const android = Android8::get();
@@ -60,102 +59,57 @@ public:
 
     media::FramePtr frameAt(Micros time) override {
         bool there = false;
-        return go(time, std::nullopt, there);
+        return walk_.to(time, std::nullopt, there);
     }
 
     media::FramePtr frameBy(Micros time, std::chrono::milliseconds patience, bool& there) override {
-        return go(time, std::chrono::steady_clock::now() + patience, there);
+        return walk_.to(time, std::chrono::steady_clock::now() + patience, there);
     }
 
-    void stopWhen(const std::atomic<bool>* stop) override { stop_ = stop; }
-
-    // The picture a decoder can begin with. Those after it need all before them.
-    media::FramePtr frameNear(Micros time) override {
-        if (!lost_ && frame_ && time >= frame_->time && time <= position_ + kWorthASeek) return frameAt(time);
-        seek(time);
-        TrackDecoder::Output output;
-        return decoder_->next(output) && show(output) ? frame_ : nullptr;
-    }
+    media::FramePtr frameNear(Micros time) override { return walk_.near(time); }
 
 private:
     CodecVideo(ReaderPtr reader, int width, int height, int rotation) : reader_(std::move(reader)), width_(width), height_(height), rotation_(rotation) {}
 
-    // Up to `time`, or as far as it gets until `until`.
-    media::FramePtr go(Micros time, std::optional<std::chrono::steady_clock::time_point> until, bool& there) {
-        there = true;
-        const Micros upTo = time + kTolerance;
-        if (frame_ && frame_->time <= upTo && (ended_ || (following_ && following_->info.presentationTimeUs > upTo))) return frame_;
-        // Far ahead, a seek helps only when there is a sync point in between. Without one it would go back, and a decoder
-        // that cannot keep up with a long way between two of them would show the first one again and again.
-        const bool isFar = upTo > position_ + kWorthASeek && decoder_->syncBefore(time) > position_;
-        if (lost_ || isFar || (frame_ && upTo < frame_->time)) seek(time);
-
-        // Goes through the frames up to `time` and shows only the last of them; the one after it is kept for the next call.
-        std::optional<TrackDecoder::Output> last;
-        while (!following_ || following_->info.presentationTimeUs <= upTo) {
-            if (stop_ != nullptr && *stop_) {
-                if (last) decoder_->release(*last, false);
-                lost_ = true;
-                return nullptr;
-            }
-            if (following_) {
-                if (last) decoder_->release(*last, false);
-                last = std::exchange(following_, std::nullopt);
-                if (until && std::chrono::steady_clock::now() > *until) {
-                    there = false;
-                    return show(*last) ? frame_ : nullptr;
-                }
-            }
-            TrackDecoder::Output output;
-            if (!decoder_->next(output)) {
-                // The last picture would stand still for as long as the movie plays.
-                if (decoder_->failed()) return nullptr;
-                ended_ = true;
-                break;
-            }
-            position_ = output.info.presentationTimeUs;
-            following_ = output;
-        }
-        // Before the first frame, that one is shown.
-        if (!last && !frame_) last = std::exchange(following_, std::nullopt);
-        if (last && !show(*last)) return nullptr;
-        return frame_;
+    std::optional<Picture> next() override {
+        TrackDecoder::Output output;
+        if (!decoder_->next(output)) return std::nullopt;
+        return Picture{output.info.presentationTimeUs, output.index};
+    }
+    bool failed() const override { return decoder_->failed(); }
+    void drop(const Picture& picture) override { release(picture, false); }
+    void seek(Micros time) override { decoder_->seek(time); }
+    Micros syncBefore(Micros time) override { return decoder_->syncBefore(time); }
+    void release(const Picture& picture, bool render) {
+        TrackDecoder::Output output;
+        output.index = picture.id;
+        decoder_->release(output, render);
     }
 
-    void seek(Micros time) {
-        following_.reset();
-        ended_ = lost_ = false;
-        frame_.reset();
-        decoder_->seek(time);
-        position_ = time;
-    }
-
-    // False when the picture does not come, and then none will.
-    bool show(const TrackDecoder::Output& output) {
-        decoder_->release(output, true);
+    media::FramePtr show(const Picture& picture) override {
+        release(picture, true);
         AImage* image = nullptr;
         const auto until = std::chrono::steady_clock::now() + kImageWait;
         while (AImageReader_acquireNextImage(reader_.get(), &image) != AMEDIA_OK) {
-            if (std::chrono::steady_clock::now() > until) return false;
+            if (std::chrono::steady_clock::now() > until) return nullptr;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         const Android8& android = *Android8::get();
         AHardwareBuffer* buffer = nullptr;
         if (android.hardwareBufferOf(image, &buffer) != AMEDIA_OK || buffer == nullptr) {
             AImage_delete(image);
-            return false;
+            return nullptr;
         }
         auto frame = std::make_shared<HardwareFrame>(reader_, image, buffer);
         frame->width = width_;
         frame->height = height_;
         frame->rotation = rotation_;
-        frame->time = output.info.presentationTimeUs;
+        frame->time = picture.time;
         AHardwareBuffer_Desc about{};
         android.describe(buffer, &about);
         frame->usedWidth = usedPart(width_, static_cast<int>(about.width));
         frame->usedHeight = usedPart(height_, static_cast<int>(about.height));
-        frame_ = std::move(frame);
-        return true;
+        return frame;
     }
 
     static float usedPart(int picture, int buffer) { return buffer > picture ? static_cast<float>(picture) / static_cast<float>(buffer) : 1.0f; }
@@ -163,12 +117,7 @@ private:
     ReaderPtr reader_;
     int width_, height_, rotation_;
     std::unique_ptr<TrackDecoder> decoder_;  // goes before the reader it draws into
-    std::optional<TrackDecoder::Output> following_;
-    Micros position_ = 0;
-    bool ended_ = false;
-    bool lost_ = false;  // stopped halfway: only a seek helps
-    const std::atomic<bool>* stop_ = nullptr;
-    media::FramePtr frame_;
+    media::FrameWalk walk_{*this};
 };
 
 class CodecAudio final : public media::AudioReader {

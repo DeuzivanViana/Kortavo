@@ -1,8 +1,10 @@
 #include <cmath>
 #include <numbers>
+#include <random>
 
 #include "audio/pcm_converter.h"
 #include "check.h"
+#include "samples.h"
 #include "media/exif.h"
 #include "media/media_library.h"
 
@@ -102,4 +104,32 @@ TEST(the_middle_channel_is_heard_on_both_sides) {
     converter.convert(in.data(), 100, out);
     CHECK(out[100] > 0.3f);
     CHECK_EQ(out[100], out[101]);
+}
+
+TEST(a_walk_through_a_video_finds_every_picture) {
+    for (const samples::PhoneDecoder::Traits traits : {samples::PhoneDecoder::Traits{}, samples::PhoneDecoder::Traits{.begins = 70'000}, samples::PhoneDecoder::Traits{.leftOut = 3}}) {
+        samples::PhoneDecoder decoder(traits);
+        media::FrameWalk walk(decoder);
+        std::mt19937 random(5);
+        for (int i = 0; i < 400; i++) {
+            const Micros time = static_cast<Micros>(random() % 59'000'000);
+            for (int turn = 0; turn < 2; turn++) {
+                const auto patience = turn == 0 ? std::optional<media::FrameWalk::Clock::time_point>() : std::optional(media::FrameWalk::Clock::now());
+                bool there = false;
+                media::FramePtr frame;
+                int calls = 0;
+                for (; !there && calls < 200; calls++) frame = walk.to(time, patience, there);
+                CHECK(there && frame);
+                // The one before `time`, or the first there is.
+                const Micros most = (traits.leftOut + 1) * traits.every + traits.begins;
+                CHECK(frame && std::llabs(frame->time - time) <= most);
+            }
+        }
+        const int before = decoder.seeks;
+        for (int i = 0; i < 10; i++) {
+            bool there = false;
+            while (walk.to(i * 100, media::FrameWalk::Clock::now(), there) && !there) {}
+        }
+        CHECK(decoder.seeks <= before + 1);  // nothing lies before the first one
+    }
 }

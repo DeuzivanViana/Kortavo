@@ -1,6 +1,7 @@
 #include "studio/session.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "edit/operations.h"
 #include "render/catalog.h"
@@ -8,6 +9,7 @@
 namespace kortavo::studio {
 namespace {
 
+constexpr auto kWaitForPicture = std::chrono::milliseconds(1500);
 constexpr auto kSaveAfter = std::chrono::milliseconds(1200);
 
 // Projects of earlier versions do not have all that effects can be set to.
@@ -45,17 +47,28 @@ void Session::play() {
     if (project().duration() == 0) return;
     look_.reset();
     if (playhead_ >= project().duration() - kSecond / 30) playhead_ = 0;
-    player_.play(playhead_);
-    stage_.setPlaying(true);
+    if (playing()) return;
+    starts_ = true;
+    startsAt_ = Clock::now() + kWaitForPicture;
     tools_.phone.keepAwake(true);
+    startWhenReady();
+}
+
+void Session::startWhenReady() {
+    const bool isReady = showsWhole() ? stage_.isReady(whole(), wholeTime(playhead_)) : stage_.isReady(project(), playhead_);
+    if (!isReady && Clock::now() < startsAt_) return;
+    starts_ = false;
+    stage_.setPlaying(true);
+    player_.play(playhead_);
 }
 
 void Session::pause() {
-    if (!player_.playing()) return;
+    if (!playing()) return;
+    tools_.phone.keepAwake(false);
+    if (std::exchange(starts_, false)) return;
     player_.pause();
     stage_.setPlaying(false);
     playhead_ = std::clamp<Micros>(player_.position(), 0, project().duration());
-    tools_.phone.keepAwake(false);
 }
 
 Micros Session::localTime(const timeline::Clip& clip) const { return std::clamp<Micros>(playhead_ - clip.start, 0, clip.duration); }
@@ -225,7 +238,9 @@ void Session::say(const Status& status) {
 }
 
 void Session::update() {
-    if (player_.playing()) {
+    if (starts_) {
+        startWhenReady();
+    } else if (player_.playing()) {
         playhead_ = std::max<Micros>(player_.position(), 0);
         if (playhead_ >= project().duration()) pause();
     }

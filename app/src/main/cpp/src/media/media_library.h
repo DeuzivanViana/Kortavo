@@ -25,11 +25,11 @@ constexpr int64_t timeToSamples(Micros time) { return time * kSampleRate / kSeco
 class VideoReader {
 public:
     virtual ~VideoReader() = default;
-    // The frame shown at `time`, waiting for the decoder. Fast when times go forward. Null when it was stopped, or when the
+    // The frame shown at `time`, waiting for the decoder. Fast when times go forward. Null when the
     // decoder has failed: then this reader is of no more use, and the file must be opened again.
     virtual FramePtr frameAt(Micros time) = 0;
-    // The same for who would rather see something: after about `patience` the frame that was reached by then, with `there`
-    // false. The next call goes on from it, so a decoder slower than the movie still shows it moving.
+    // The same for who would rather see something: after about `patience`, or when the decoder had to begin anew, the frame
+    // that was reached by then, with `there` false. The next call goes on from it.
     virtual FramePtr frameBy(Micros time, std::chrono::milliseconds patience, bool& there) {
         (void)patience;
         there = true;
@@ -38,8 +38,6 @@ public:
     // Some frame not long before `time` that comes soon, for a finger that moves on or a small picture. A call of
     // frameAt() for the same time goes on from there.
     virtual FramePtr frameNear(Micros time) { return frameAt(time); }
-    // While `stop` is true, which another thread may make it, a call may end early and without a frame.
-    virtual void stopWhen(const std::atomic<bool>* stop) { (void)stop; }
 };
 
 class AudioReader {

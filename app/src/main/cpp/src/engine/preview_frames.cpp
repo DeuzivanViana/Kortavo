@@ -9,7 +9,7 @@ namespace {
 
 constexpr size_t kMostIdle = 2;     // streams kept open though nothing shows them; phones have few decoders
 constexpr size_t kMostClosing = 2;  // with more on their way out, new ones wait
-constexpr Micros kJump = kSecond / 2;  // from here on, a rough picture comes before the right one
+constexpr Micros kJump = kSecond / 2;  // from here on, a rough picture comes before the right one; a movie that plays may be so late
 constexpr auto kPatience = std::chrono::milliseconds(120);  // then what a slow decoder has reached is shown
 constexpr int kTries = 6;
 constexpr auto kTryAgain = std::chrono::milliseconds(120);
@@ -35,7 +35,6 @@ void PreviewFrames::Stream::wish(Micros time, bool moves) {
         const std::lock_guard lock(mutex_);
         moves_ = moves;
         if (wish_ == time) return;
-        if (std::llabs(time - wish_) > kJump) hurry_ = true;
         wish_ = time;
     }
     changed_.notify_one();
@@ -65,9 +64,14 @@ void PreviewFrames::Stream::work(media::MediaLibrary& library, timeline::Asset f
         changed_.wait(lock, [this] { return ends_ || wish_ != done_ || rough_; });
         if (ends_) return;
         const Micros time = wish_;
-        const bool moves = moves_;
-        const bool jumps = done_ < 0 || std::llabs(time - done_) > kJump;
-        hurry_ = false;
+        const bool moves = moves_, jumps = !newest_ || std::llabs(time - newest_->time) > kJump;
+        const bool begins = !rough_;
+        // The clock follows the sound and may be a little back. A decoder would begin anew for that.
+        if (moves && !isImage && newest_ && reader && newest_->time > time && !jumps) {
+            done_ = time;
+            rough_ = false;
+            continue;
+        }
         lock.unlock();
 
         media::FramePtr frame;
@@ -76,27 +80,25 @@ void PreviewFrames::Stream::work(media::MediaLibrary& library, timeline::Asset f
             frame = library.loadImage(file.path);
         } else {
             // A phone may have no decoder left for a moment, while another program or clip gives one back.
-            if (!reader) {
-                reader = library.openVideo(file.path);
-                if (reader) reader->stopWhen(&hurry_);
-            }
-            if (reader) frame = jumps ? reader->frameNear(time) : moves ? reader->frameBy(time, kPatience, there) : reader->frameAt(time);
+            if (!reader) reader = library.openVideo(file.path);
+            if (reader) frame = reader->frameBy(time, kPatience, there);
         }
         // A decoder that has failed will not come back: phones take them away for other apps, and some just stop.
-        if (!frame && !hurry_) reader.reset();
+        if (!frame) reader.reset();
 
         lock.lock();
-        if (!frame && hurry_) {
-            done_ = -1;
-            continue;
-        }
         if (!frame && !isImage && ++tries < kTries) {
             changed_.wait_for(lock, kTryAgain, [this] { return ends_; });
             continue;
         }
         tries = 0;
         done_ = time;
-        rough_ = frame != nullptr && (jumps || !there) && !isImage;
+        rough_ = frame != nullptr && !there;
+        // On the way to it, only what brings the eye nearer is shown: a decoder that begins anew would jump back and forth.
+        // Where a finger rests, nobody wants to see the way at all: it would look as if the movie played on by itself.
+        const auto away = [this](const media::FramePtr& of) { return std::llabs(of->time - wish_); };
+        const bool helps = frame && (!newest_ || (away(frame) < away(newest_) && (moves || wish_ != time || (jumps && begins))));
+        if (frame && !there && !helps) continue;
         if (frame) std::swap(newest_, frame);
         lock.unlock();
         frame.reset();  // the old picture may take the decoder's lock, so not inside of ours

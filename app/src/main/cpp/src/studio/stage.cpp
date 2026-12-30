@@ -70,6 +70,11 @@ void Stage::rest() {
     frames_.forgetAll();
 }
 
+bool Stage::isReady(const timeline::Project& project, Micros time) {
+    frames_.request(project, render::planFrame(project, time), comingUp(project, time));
+    return frames_.settled();
+}
+
 unsigned Stage::paint(const timeline::Project& project, Micros time, int width, int height) {
     if (!painter_) painter_ = graphics_.makePainter();
     copies_.want(wantedBy(preferences_.get()));

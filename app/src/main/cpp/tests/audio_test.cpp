@@ -359,3 +359,37 @@ TEST(playing_never_clicks) {
     for (int i = 0; i < 100 && speaker.isOpen(); i++) wait();
     CHECK(!speaker.isOpen());
 }
+
+TEST(time_never_goes_back_while_it_plays) {
+    timeline::Project project;
+    edit::addMedia(project, edit::addAsset(project, samples::music(20 * kSecond)), 0);
+    samples::FakeLibrary library;
+    HandSpeaker speaker;
+    engine::Player player(library, speaker);
+    player.setProject(std::make_shared<timeline::Project>(project));
+    player.play(kSecond);
+    for (int i = 0; i < 100 && !speaker.isOpen(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    std::vector<float> heard;
+    const auto begin = std::chrono::steady_clock::now();
+    const auto gone = [&] { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - begin).count(); };
+    Micros before = 0, longest = 0, asked = 0;
+    while (gone() < kSecond) {
+        // Phones ask for several buffers at once, and then for none.
+        while (asked < gone()) {
+            for (int i = 0; i < 4; i++) speaker.ask(heard, 1024);
+            asked += media::samplesToTime(4 * 1024);
+        }
+        const Micros now = player.position();
+        CHECK(now >= before);
+        if (before > 0) longest = std::max(longest, now - before);
+        before = now;
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    CHECK(longest < kSecond / 10);
+    CHECK(std::llabs(before - 2 * kSecond) < kSecond / 5);
+    // A pause and another start may go anywhere.
+    player.pause();
+    player.play(0);
+    CHECK(player.position() < kSecond / 2);
+}
