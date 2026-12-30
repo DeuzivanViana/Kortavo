@@ -7,6 +7,23 @@ namespace {
 
 constexpr Micros kAhead = kSecond * 8 / 10;  // a phone needs about half of that to open a video
 
+std::vector<render::NeededFrame> comingUp(const timeline::Project& project, Micros time);
+
+bool isInside(const timeline::GroupContent& group, timeline::ClipId id) {
+    bool found = false;
+    timeline::forEachClip(group.tracks, [&](const timeline::Clip& clip) { found |= clip.id == id; });
+    return found;
+}
+
+void comingInside(const timeline::Project& project, const timeline::Clip& clip, const timeline::GroupContent& group, Micros time, std::vector<render::NeededFrame>& coming) {
+    timeline::Project inside;
+    inside.canvas = project.canvas;
+    inside.assets = project.assets;
+    inside.tracks = group.tracks;
+    const std::vector<render::NeededFrame> more = comingUp(inside, time - clip.start + group.start);
+    coming.insert(coming.end(), more.begin(), more.end());
+}
+
 // What the clips that begin soon show first, so that their decoders are ready.
 std::vector<render::NeededFrame> comingUp(const timeline::Project& project, Micros time) {
     std::vector<render::NeededFrame> coming;
@@ -18,9 +35,12 @@ std::vector<render::NeededFrame> comingUp(const timeline::Project& project, Micr
             const Micros early = before != nullptr && !before->transition.id.empty() ? before->transitionTime / 2 : 0;
             before = &clip;
             const Micros first = clip.start - early;
-            if (clip.as<timeline::MediaContent>() == nullptr || first <= time || first > time + kAhead) continue;
+            const auto* group = clip.as<timeline::GroupContent>();
+            if ((clip.as<timeline::MediaContent>() == nullptr && group == nullptr) || first > time + kAhead) continue;
+            if (group != nullptr && clip.covers(time)) comingInside(project, clip, *group, time, coming);
+            if (first <= time) continue;
             for (const render::NeededFrame& needed : render::neededFrames(render::planFrame(project, first))) {
-                if (needed.clip == clip.id) coming.push_back(needed);
+                if (needed.clip == clip.id || (group != nullptr && isInside(*group, needed.clip))) coming.push_back(needed);
             }
         }
     }

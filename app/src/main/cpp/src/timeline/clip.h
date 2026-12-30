@@ -151,7 +151,19 @@ struct CameraContent {
     bool operator==(const CameraContent&) const = default;
 };
 
-using Content = std::variant<MediaContent, TextContent, ShapeContent, BackdropContent, EffectContent, ModelContent, CameraContent>;
+struct Track;
+
+// Layers that act as one: a timeline of its own inside of a clip, drawn alone on an empty canvas. What is done to the
+// clip is done to the picture and the sound of all of them together.
+struct GroupContent {
+    std::string name;
+    std::vector<Track> tracks;  // as those of a project, the main one first; times count from the start of the group
+    Micros start = 0;           // where in there the clip begins
+
+    bool operator==(const GroupContent& other) const;
+};
+
+using Content = std::variant<MediaContent, TextContent, ShapeContent, BackdropContent, EffectContent, ModelContent, CameraContent, GroupContent>;
 
 // ---------------------------------------------------------------- the clip
 
@@ -184,6 +196,41 @@ struct Clip {
 
     bool operator==(const Clip&) const = default;
 };
+
+// ---------------------------------------------------------------- the track
+
+// In drawing order: each kind lies over the ones before it.
+enum class TrackKind { Main, Overlay, Effect, Text, Caption, Audio };
+
+struct Track {
+    TrackId id = TrackId::None;
+    TrackKind kind = TrackKind::Main;
+    std::vector<Clip> clips{};  // by start, never over each other
+    bool hidden = false, muted = false;
+    std::string language{};  // of captions, as in captions/languages.h; empty: nobody said
+
+    bool operator==(const Track&) const = default;
+};
+
+inline bool GroupContent::operator==(const GroupContent& other) const { return name == other.name && start == other.start && tracks == other.tracks; }
+
+// When the last clip ends.
+Micros durationOf(const std::vector<Track>& tracks);
+// The first clip of a track there.
+const Clip* clipAt(const Track& track, Micros time);
+// Groups in groups go no deeper.
+constexpr int kDeepestGroup = 6;
+
+// Every clip, and those inside of groups after their group.
+template <typename Tracks, typename Visit>
+void forEachClip(Tracks& tracks, const Visit& visit) {
+    for (auto& track : tracks) {
+        for (auto& clip : track.clips) {
+            visit(clip);
+            if (auto* group = clip.template as<GroupContent>()) forEachClip(group->tracks, visit);
+        }
+    }
+}
 
 // The time in the file for a time from the start of the clip, which may lie outside of it in a transition.
 Micros sourceTimeAt(const MediaContent& media, Micros local);

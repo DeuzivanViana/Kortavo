@@ -56,6 +56,14 @@ follows from that.
 3. The provider is the only difference between preview and export. `engine::PreviewFrames` never waits and gives the nearest picture
    it has. `engine::ExactFrames` waits for the right one. The export therefore looks like the preview, because it is the same code.
 
+## Groups
+
+A `timeline::GroupContent` is a clip that holds tracks of its own, so everything a clip can do, a group can. `render::planTracks`
+plans its inside like any other tracks, the compositor paints that plan on a see-through canvas and goes on with the picture,
+and the mixer does the same with its sound. To edit the inside, `edit::openGroup` gives it as a `timeline::Project`:
+`studio::Session::project()` is that project while the user is in there, and `whole()` is always the movie. No panel needs to
+know about groups. Every change goes back with `edit::closeGroup`, so undo and saving only ever see the whole.
+
 ## Depth
 
 `timeline::CameraContent` is a clip on an effect track. When there is one at a moment, or a body, or a clip with a depth, `planFrame`

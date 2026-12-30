@@ -6,6 +6,7 @@
 #include "audio/mixer.h"
 #include "audio/rhythm.h"
 #include "check.h"
+#include "edit/groups.h"
 #include "samples.h"
 
 using namespace kortavo;
@@ -199,4 +200,26 @@ TEST(no_beat_is_made_up) {
     const Rhythm rhythm = rhythmOf(120, 12, 0, false);
     CHECK(rhythm.tempo == 0 && rhythm.beats.empty() && rhythm.hits.size() <= 1);
     CHECK(RhythmFinder().found().hits.empty());
+}
+
+TEST(a_group_sounds_like_what_is_in_it_as_loud_as_it_is) {
+    timeline::Project project;
+    const auto song = edit::addMedia(project, edit::addAsset(project, samples::music(4 * kSecond)), kSecond);
+    timeline::ClipId group = timeline::ClipId::None;
+    CHECK(edit::makeGroup(project, {song}, "Music", &group).ok());
+    CHECK(project.trackOf(group)->kind == timeline::TrackKind::Audio);
+    project.clip(group)->sound.volume = 0.5f;
+    edit::trimStart(project, group, 2 * kSecond);
+    samples::FakeLibrary library;
+    Mixer mixer(library);
+    std::vector<float> second(media::kSampleRate * 2);
+    mixer.mix(project, kSecond, second.data(), media::kSampleRate);
+    CHECK_EQ(0.0f, loudest(second, 0, second.size()));  // cut off
+    mixer.mix(project, 2 * kSecond, second.data(), media::kSampleRate);
+    CHECK(std::fabs(loudest(second, 48000, 96000) - 0.25f) < 0.01f);
+    mixer.mix(project, 5 * kSecond, second.data(), media::kSampleRate);
+    CHECK_EQ(0.0f, loudest(second, 0, second.size()));
+    project.clip(group)->sound.muted = true;
+    mixer.mix(project, 2 * kSecond, second.data(), media::kSampleRate);
+    CHECK_EQ(0.0f, loudest(second, 0, second.size()));
 }

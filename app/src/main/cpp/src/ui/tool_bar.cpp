@@ -2,6 +2,7 @@
 
 #include <span>
 
+#include "edit/groups.h"
 #include "edit/operations.h"
 #include "studio/beats.h"
 #include "studio/importer.h"
@@ -39,6 +40,7 @@ struct Selected {
     bool isEffect() const { return clip.as<timeline::EffectContent>() != nullptr; }
     bool isBody() const { return clip.as<timeline::ModelContent>() != nullptr; }
     bool isCamera() const { return clip.as<timeline::CameraContent>() != nullptr; }
+    bool isGroup() const { return clip.as<timeline::GroupContent>() != nullptr; }
     bool isPicture() const { return track != TrackKind::Audio && !isEffect() && !isCamera(); }
     bool hasLook() const { return track != TrackKind::Audio && !isCamera(); }
 };
@@ -153,6 +155,56 @@ void toggleLink(Desk& desk) {
     session.say(session.project().linked ? "What lies over a main clip moves with it" : "Main clips now move alone");
 }
 
+// ---------------------------------------------------------------- groups
+
+void choose(Desk& desk) {
+    Session& session = desk.session();
+    const timeline::ClipId first = session.selection();
+    session.startChoosing(first == timeline::ClipId::None ? std::vector<timeline::ClipId>{} : std::vector{first});
+    session.say("Tap the layers that belong together");
+}
+
+void rename(Desk& desk) {
+    const Clip* clip = desk.session().selected();
+    const auto* group = clip == nullptr ? nullptr : clip->as<timeline::GroupContent>();
+    if (group == nullptr) return;
+    desk.host().ask(Dialog::prompt("Name of the group", group->name, "Rename", [&session = desk.session(), life = desk.session().life(), id = clip->id](const std::string& name) {
+        if (!life.expired() && !name.empty()) session.change([&](Project& project) { edit::renameGroup(project, id, name); });
+    }));
+}
+
+void makeGroup(Desk& desk) {
+    Session& session = desk.session();
+    const std::vector<timeline::ClipId> clips = session.chosen();
+    if (clips.empty()) return session.say("Tap the layers that belong together first");
+    timeline::ClipId made = timeline::ClipId::None;
+    if (!session.change(edit::Editor::Change([&](Project& project) { return edit::makeGroup(project, clips, edit::nextGroupName(session.whole()), &made); }))) return;
+    session.stopChoosing();
+    session.select(made);
+    const Clip& group = *session.selected();
+    if (timeline::durationOf(group.as<timeline::GroupContent>()->tracks) > group.duration) session.say("Some layers reach beyond the main clips: make the group longer to see all of them");
+    else session.say("Tap the group again to go into it");
+}
+
+void removeChosen(Desk& desk) {
+    Session& session = desk.session();
+    session.change([clips = session.chosen()](Project& project) {
+        for (const timeline::ClipId id : clips) edit::remove(project, id);
+    });
+    session.stopChoosing();
+}
+
+void chooseWhere(Desk& desk, bool atPlayhead) {
+    Session& session = desk.session();
+    std::vector<timeline::ClipId> clips;
+    for (const timeline::Track& track : session.project().tracks) {
+        for (const Clip& clip : track.clips) {
+            if (!atPlayhead || clip.covers(session.playhead())) clips.push_back(clip.id);
+        }
+    }
+    session.startChoosing(std::move(clips));
+}
+
 panels::PanelPtr writeText(Desk& desk) { return panels::text(desk, true); }
 panels::PanelPtr styleText(Desk& desk) { return panels::text(desk, false); }
 
@@ -175,13 +227,18 @@ constexpr Tool kProjectTools[] = {
     {Icon::Filter, "Filters", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, [](Clip& clip) { clip.look.filter = {"warm", 1}; }, panels::filter); }},
     {Icon::Adjust, "Adjust", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, nullptr, panels::adjust); }},
     {Icon::Background, "Backdrops", nullptr, openPanel<panels::backdrops>},
+    {Icon::Group, "Group", nullptr, choose},
     {Icon::Link, "Link", nullptr, toggleLink},
     {Icon::Settings, "Utilities", nullptr, openPanel<panels::utilities>},
 };
 
 // Delete is not here: it always stands at the right, wherever the others are scrolled to.
 constexpr Tool kClipTools[] = {
+    {Icon::Enter, "Open", [](const Selected& s) { return s.isGroup(); }, [](Desk& desk) { desk.session().enterGroup(desk.session().selection()); }},
+    {Icon::Edit, "Rename", [](const Selected& s) { return s.isGroup(); }, rename},
+    {Icon::Ungroup, "Ungroup", [](const Selected& s) { return s.isGroup(); }, apply<edit::ungroup>},
     {Icon::Split, "Split", nullptr, split},
+    {Icon::Group, "Group", nullptr, choose},
     {Icon::Edit, "Write", [](const Selected& s) { return s.isText(); }, openPanel<writeText>},
     {Icon::Style, "Style", [](const Selected& s) { return s.isText(); }, openPanel<styleText>},
     {Icon::Speed, "Speed", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->kind != timeline::AssetKind::Image; }, openPanel<panels::speed>},
@@ -203,7 +260,7 @@ constexpr Tool kClipTools[] = {
     {Icon::Transform, "Transform", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::transform>},
     {Icon::Crop, "Crop", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::crop>},
     {Icon::Mask, "Mask", [](const Selected& s) { return s.isPicture() && !s.isText() && !s.isBody(); }, openPanel<panels::mask>},
-    {Icon::Key, "Green screen", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::chromaKey>},
+    {Icon::Key, "Green screen", [](const Selected& s) { return (s.isMedia() || s.isGroup()) && s.isPicture(); }, openPanel<panels::chromaKey>},
     {Icon::Blend, "Blend", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::blend>},
     {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, [](Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Replacement); }},
     {Icon::Freeze, "Freeze", [](const Selected& s) { return s.isVideo(); }, freeze},
@@ -212,6 +269,14 @@ constexpr Tool kClipTools[] = {
     {Icon::Drop, "To main", [](const Selected& s) { return s.track == TrackKind::Overlay && s.isPicture(); }, apply<edit::dropToMain>},
     {Icon::Duplicate, "Duplicate", nullptr, duplicate},
     {Icon::EyeOff, "Track", [](const Selected& s) { return s.track != TrackKind::Main; }, toggleTrack},
+};
+
+// While several clips are chosen.
+constexpr Tool kChoiceTools[] = {
+    {Icon::Group, "Group", nullptr, makeGroup},
+    {Icon::Select, "All", nullptr, [](Desk& desk) { chooseWhere(desk, false); }},
+    {Icon::Split, "Here", nullptr, [](Desk& desk) { chooseWhere(desk, true); }},
+    {Icon::Delete, "Delete", nullptr, removeChosen},
 };
 
 }  // namespace
@@ -235,7 +300,9 @@ void ToolBar::draw(Painter& p, const Rect& rect) {
     p.canvas.fill(rect, color::background, 0);
 
     std::vector<const Tool*> tools;
-    if (clip == nullptr) {
+    if (session.choosing()) {
+        for (const Tool& tool : kChoiceTools) tools.push_back(&tool);
+    } else if (clip == nullptr) {
         for (const Tool& tool : kProjectTools) tools.push_back(&tool);
     } else {
         const Selected selected{session.project(), *clip, session.project().trackOf(clip->id)->kind};
@@ -245,7 +312,13 @@ void ToolBar::draw(Painter& p, const Rect& rect) {
     }
 
     Rect rest = rect;
-    if (clip != nullptr) {
+    if (session.choosing()) {
+        const Rect back = rest.cutLeft(p.u(38));
+        p.canvas.fill(back.inset(p.u(5), p.u(9)), color::raised, p.u(radius::small));
+        p.iconButton(back, Icon::Close, [this] { desk_.session().stopChoosing(); });
+        const std::string count = std::to_string(session.chosen().size()) + " chosen";
+        p.label(rest.cutRight(p.u(84)), count, Font::Body, color::muted, Side::Center);
+    } else if (clip != nullptr) {
         const Rect back = rest.cutLeft(p.u(38));
         p.canvas.fill(back.inset(p.u(5), p.u(9)), color::raised, p.u(radius::small));
         p.iconButton(back, Icon::Back, [this] { desk_.session().select(timeline::ClipId::None); });

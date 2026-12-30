@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <numbers>
 
 #include "base/text.h"
 #include "captions/cue_layout.h"
@@ -198,6 +200,8 @@ std::vector<EffectNow> effectsAt(const Clip& clip, Micros local) {
     return now;
 }
 
+FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, Micros time);
+
 // `local` may lie a little outside of the clip in a transition.
 Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMain) {
     const timeline::Look& look = clip.look;
@@ -262,6 +266,11 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
         layer.source = modelOf(project, *model, inside);
         layer.width = std::get<ModelSource>(layer.source).size[0];
         layer.height = std::get<ModelSource>(layer.source).size[1];
+    } else if (const auto* group = clip.as<timeline::GroupContent>()) {
+        const Micros last = std::max<Micros>(timeline::durationOf(group->tracks) - 1, 0);
+        layer.source = GroupSource{std::make_shared<const FramePlan>(planTracks(project, group->tracks, std::clamp<Micros>(group->start + local, 0, last)))};
+        layer.height = 1;
+        layer.width = canvas;
     }
     return layer;
 }
@@ -283,10 +292,10 @@ struct Space {
     bool hasDepth = false;  // without it everything lies on the canvas, as it always did
 };
 
-Space spaceAt(const Project& project, Micros time) {
+Space spaceAt(const std::vector<Track>& tracks, Micros time) {
     Space space{viewAt({}, 0), false};
-    for (const Track& track : project.tracks) {
-        const Clip* clip = track.hidden ? nullptr : project.clipAt(track, time);
+    for (const Track& track : tracks) {
+        const Clip* clip = track.hidden ? nullptr : timeline::clipAt(track, time);
         if (clip == nullptr) continue;
         if (const auto* camera = clip->as<timeline::CameraContent>()) {
             space = {viewAt(*camera, time - clip->start), true};
@@ -329,13 +338,12 @@ void sortByDepth(std::vector<Step>& steps) {
     }
 }
 
-void planMain(const Project& project, Micros time, const Space& space, FramePlan& plan) {
-    const Track& main = project.main();
+void planMain(const Project& project, const Track& main, Micros time, const Space& space, FramePlan& plan) {
     if (const Clip* from = transitionAt(main, time)) {
         const Clip& to = *(from + 1);
         const float progress = part(time - (from->end() - from->transitionTime / 2), from->transitionTime);
         plan.steps.push_back(DrawTransition{seenLayer(project, *from, time - from->start, TrackKind::Main, space), seenLayer(project, to, time - to.start, TrackKind::Main, space), from->transition.id, progress});
-    } else if (const Clip* clip = project.clipAt(main, time)) {
+    } else if (const Clip* clip = timeline::clipAt(main, time)) {
         plan.steps.push_back(DrawLayer{seenLayer(project, *clip, time - clip->start, TrackKind::Main, space)});
     }
 }
@@ -344,56 +352,92 @@ ApplyEffect effectOf(const Clip& clip, Micros local) {
     return {effectsAt(clip, local), at(clip.look.filter, local), at(clip.look.adjust, local), clip.look.transform.opacity.at(local), static_cast<float>(toSeconds(local))};
 }
 
-}  // namespace
-
-FramePlan planFrame(const Project& project, Micros time) {
+FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, Micros time) {
     FramePlan plan;
     plan.background = project.canvas.background;
-    const Space space = spaceAt(project, time);
+    const Space space = spaceAt(tracks, time);
     plan.view = space.view;
-    for (const Track& track : project.tracks) {
+    for (const Track& track : tracks) {
         if (track.hidden || track.kind == TrackKind::Audio) continue;
         if (track.kind == TrackKind::Main) {
-            planMain(project, time, space, plan);
-        } else if (const Clip* clip = project.clipAt(track, time)) {
+            planMain(project, track, time, space, plan);
+        } else if (const Clip* clip = timeline::clipAt(track, time)) {
             if (clip->as<timeline::CameraContent>() != nullptr) continue;
             if (track.kind == TrackKind::Effect) plan.steps.push_back(effectOf(*clip, time - clip->start));
             else plan.steps.push_back(DrawLayer{seenLayer(project, *clip, time - clip->start, track.kind, space)});
         }
     }
+    plan.isScene = !tracks.front().hidden && !plan.steps.empty() && timeline::clipAt(tracks.front(), time) != nullptr;
     if (space.hasDepth) sortByDepth(plan.steps);
     return plan;
 }
 
-std::vector<NeededFrame> neededFrames(const FramePlan& plan) {
-    std::vector<NeededFrame> needed;
-    const auto add = [&needed](const Layer& layer) {
-        if (const auto* media = std::get_if<MediaSource>(&layer.source)) needed.push_back({layer.clip, *media});
-        if (const auto* model = std::get_if<ModelSource>(&layer.source); model != nullptr && model->picture) needed.push_back({layer.clip, *model->picture});
+// Every layer of a plan, and those inside of groups.
+void forEachLayer(const FramePlan& plan, const std::function<void(const Layer&)>& visit) {
+    const auto see = [&visit](const Layer& layer) {
+        visit(layer);
+        if (const auto* group = std::get_if<GroupSource>(&layer.source)) forEachLayer(*group->plan, visit);
     };
     for (const Step& step : plan.steps) {
-        if (const auto* draw = std::get_if<DrawLayer>(&step)) add(draw->layer);
+        if (const auto* draw = std::get_if<DrawLayer>(&step)) see(draw->layer);
         if (const auto* transition = std::get_if<DrawTransition>(&step)) {
-            add(transition->from);
-            add(transition->to);
+            see(transition->from);
+            see(transition->to);
         }
     }
+}
+
+}  // namespace
+
+FramePlan planFrame(const Project& project, Micros time) { return planTracks(project, project.tracks, time); }
+
+std::vector<NeededFrame> neededFrames(const FramePlan& plan) {
+    std::vector<NeededFrame> needed;
+    forEachLayer(plan, [&needed](const Layer& layer) {
+        if (const auto* media = std::get_if<MediaSource>(&layer.source)) needed.push_back({layer.clip, *media});
+        if (const auto* model = std::get_if<ModelSource>(&layer.source); model != nullptr && model->picture) needed.push_back({layer.clip, *model->picture});
+    });
     return needed;
 }
 
 std::vector<timeline::AssetId> neededModels(const FramePlan& plan) {
     std::vector<timeline::AssetId> needed;
-    const auto add = [&needed](const Layer& layer) {
+    forEachLayer(plan, [&needed](const Layer& layer) {
         if (const auto* model = std::get_if<ModelSource>(&layer.source); model != nullptr && model->form.empty()) needed.push_back(model->asset);
-    };
-    for (const Step& step : plan.steps) {
-        if (const auto* draw = std::get_if<DrawLayer>(&step)) add(draw->layer);
-        if (const auto* transition = std::get_if<DrawTransition>(&step)) {
-            add(transition->from);
-            add(transition->to);
-        }
-    }
+    });
     return needed;
+}
+
+std::optional<FramePlan> planWithRoom(const FramePlan& plan, float canvasAspect, float times) {
+    constexpr float kSlack = 0.002f;
+    if (plan.isScene) return std::nullopt;
+    bool sticksOut = false;
+    FramePlan small = plan;
+    for (Step& step : small.steps) {
+        // Effects and depth are measured by the canvas, so they would not stay as they are.
+        auto* draw = std::get_if<DrawLayer>(&step);
+        if (draw == nullptr || draw->layer.placement || !draw->layer.effects.empty() || draw->layer.backdrop > 0) return std::nullopt;
+        Layer& layer = draw->layer;
+        float width = layer.width, height = layer.height;
+        if (const auto* text = std::get_if<TextSource>(&layer.source)) {
+            width = text->maxWidth;
+            height = 2 * text->style.size;
+        }
+        const float angle = layer.rotation * std::numbers::pi_v<float> / 180, across = std::fabs(std::cos(angle)), down = std::fabs(std::sin(angle));
+        const float halfWidth = (width * across + height * down) * layer.scale / 2, halfHeight = (width * down + height * across) * layer.scale / 2;
+        sticksOut |= std::fabs(layer.x) + halfWidth > canvasAspect / 2 + kSlack || std::fabs(layer.y) + halfHeight > 0.5f + kSlack;
+        layer.x /= times;
+        layer.y /= times;
+        layer.scale /= times;
+        layer.blur /= times;
+    }
+    return sticksOut ? std::optional(std::move(small)) : std::nullopt;
+}
+
+bool hasBodies(const FramePlan& plan) {
+    bool any = false;
+    forEachLayer(plan, [&any](const Layer& layer) { any |= std::holds_alternative<ModelSource>(layer.source); });
+    return any;
 }
 
 }  // namespace kortavo::render

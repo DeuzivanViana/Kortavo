@@ -34,12 +34,14 @@ private:
     void closePanel() override;
 
     void drawBar(Painter& p, Rect rect);
+    void drawGroupBar(Painter& p, Rect rect);
     void jumpButton(Painter& p, const Rect& rect, Icon icon, int direction);
     void drawTransport(Painter& p, Rect rect);
     void drawPanel(Painter& p, Rect rect);
     void leave();
     void togglePlay();
     void toggleKeyframe();
+    void enterGroup(timeline::ClipId group);
     void openTransition(timeline::ClipId clip);
     void showSettings() override;
     void closeSettings();

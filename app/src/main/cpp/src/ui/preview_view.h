@@ -22,6 +22,8 @@ public:
     // Where the movie was drawn last.
     const Rect& movie() const { return movie_; }
     void onGraphicsLost() { texture_ = 0; }
+    // Something else is to be shown, though the project is the same.
+    void repaint() { texture_ = 0; }
 
 private:
     using Moment = std::tuple<uint64_t, Micros, int, int>;  // of the project: its revision and the time

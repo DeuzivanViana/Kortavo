@@ -36,15 +36,33 @@ float gainAt(const Clip& clip, Micros local) {
 void Mixer::mix(const timeline::Project& project, Micros time, float* samples, size_t frames) {
     std::fill(samples, samples + frames * 2, 0.0f);
     for (auto& [id, voice] : voices_) voice.used = false;
-    const Micros end = time + media::samplesToTime(static_cast<int64_t>(frames));
-    for (const timeline::Track& track : project.tracks) {
-        if (track.muted) continue;
-        for (const Clip& clip : track.clips) {
-            if (clip.start < end && clip.end() > time && timeline::makesSound(project, clip)) add(project, clip, time, samples, frames);
-        }
-    }
+    mixTracks(project, project.tracks, time, {time, time + media::samplesToTime(static_cast<int64_t>(frames))}, nullptr, samples, frames);
     std::erase_if(voices_, [](const auto& entry) { return !entry.second.used; });
     std::transform(samples, samples + frames * 2, samples, limited);
+}
+
+Micros Mixer::Around::outside(Micros inside) const { return inside - group.as<timeline::GroupContent>()->start + group.start; }
+
+float Mixer::Around::gainAt(Micros inside) const {
+    const Micros at = outside(inside);
+    return audio::gainAt(group, at - group.start) * (next == nullptr ? 1.0f : next->gainAt(at));
+}
+
+void Mixer::mixTracks(const timeline::Project& project, const std::vector<timeline::Track>& tracks, Micros time, Span heard, const Around* around, float* samples, size_t frames) {
+    for (const timeline::Track& track : tracks) {
+        if (track.muted) continue;
+        for (const Clip& clip : track.clips) {
+            const Span part{std::max(heard.from, clip.start), std::min(heard.to, clip.end())};
+            if (part.from >= part.to || !timeline::makesSound(project, clip)) continue;
+            if (const auto* group = clip.as<timeline::GroupContent>()) {
+                const Around now{clip, around};
+                const Micros shift = group->start - clip.start;
+                mixTracks(project, group->tracks, time + shift, {part.from + shift, part.to + shift}, &now, samples, frames);
+            } else {
+                add(project, clip, time, part, around, samples, frames);
+            }
+        }
+    }
 }
 
 Mixer::Voice& Mixer::voiceFor(const timeline::Project& project, const Clip& clip, Micros time) {
@@ -60,13 +78,13 @@ Mixer::Voice& Mixer::voiceFor(const timeline::Project& project, const Clip& clip
     return voices_.emplace(clip.id, std::move(voice)).first->second;
 }
 
-void Mixer::add(const timeline::Project& project, const Clip& clip, Micros time, float* samples, size_t frames) {
+void Mixer::add(const timeline::Project& project, const Clip& clip, Micros time, Span heard, const Around* around, float* samples, size_t frames) {
     // The clip may begin or end inside of this block.
-    const auto skip = static_cast<size_t>(std::max<int64_t>(0, media::timeToSamples(clip.start - time)));
-    const size_t end = std::min(frames, static_cast<size_t>(std::max<int64_t>(0, media::timeToSamples(clip.end() - time))));
+    const auto skip = static_cast<size_t>(std::max<int64_t>(0, media::timeToSamples(heard.from - time)));
+    const size_t end = std::min(frames, static_cast<size_t>(std::max<int64_t>(0, media::timeToSamples(heard.to - time))));
     if (skip >= end) return;
     const size_t count = end - skip;
-    const Micros from = std::max(time, clip.start);
+    const Micros from = std::max(time, heard.from);
     Voice& voice = voiceFor(project, clip, from);
     voice.used = true;
     voice.next = from + media::samplesToTime(static_cast<int64_t>(count));
@@ -75,10 +93,11 @@ void Mixer::add(const timeline::Project& project, const Clip& clip, Micros time,
     scratch_.resize(count * 2);
     voice.stretcher.read([&voice](float* out, size_t wanted) { return voice.reader->read(out, wanted); }, scratch_.data(), count);
     float* out = samples + skip * 2;
-    float gain = gainAt(clip, from - clip.start);
+    const auto gainOf = [&](Micros at) { return gainAt(clip, at - clip.start) * (around == nullptr ? 1.0f : around->gainAt(at)); };
+    float gain = gainOf(from);
     for (size_t at = 0; at < count; at += kGainStep) {
         const size_t step = std::min(kGainStep, count - at);
-        const float next = gainAt(clip, from - clip.start + media::samplesToTime(static_cast<int64_t>(at + step)));
+        const float next = gainOf(from + media::samplesToTime(static_cast<int64_t>(at + step)));
         for (size_t i = 0; i < step; i++) {
             const float now = gain + (next - gain) * static_cast<float>(i) / static_cast<float>(step);
             out[(at + i) * 2] += scratch_[(at + i) * 2] * now;

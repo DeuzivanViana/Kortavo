@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -58,7 +59,14 @@ struct ModelSource {
     float shine = 0;
 };
 
-using Source = std::variant<MediaSource, TextSource, ShapeSource, PatternSource, ModelSource>;
+struct FramePlan;
+
+// The layers of a group, drawn by themselves first.
+struct GroupSource {
+    std::shared_ptr<const FramePlan> plan;
+};
+
+using Source = std::variant<MediaSource, TextSource, ShapeSource, PatternSource, ModelSource, GroupSource>;
 
 // ---------------------------------------------------------------- what is done with it
 // An effect of the stack in this moment.
@@ -116,6 +124,7 @@ using Step = std::variant<DrawLayer, DrawTransition, ApplyEffect>;
 struct FramePlan {
     Color background;
     View view;  // for the layers that have a placement
+    bool isScene = false;  // the main track shows something, so the canvas is the frame of it all
     std::vector<Step> steps;
 };
 
@@ -128,5 +137,10 @@ struct NeededFrame {
 };
 std::vector<NeededFrame> neededFrames(const FramePlan& plan);
 std::vector<timeline::AssetId> neededModels(const FramePlan& plan);
+bool hasBodies(const FramePlan& plan);
+
+// A group of loose layers may reach over the edges of its canvas and is not cut off there: the same plan with everything
+// `times` as small, for a canvas that much larger. Nothing when all of it lies inside, or when it is a scene of its own.
+std::optional<FramePlan> planWithRoom(const FramePlan& plan, float canvasAspect, float times);
 
 }  // namespace kortavo::render

@@ -102,7 +102,8 @@ void PreviewView::paint(Painter& p) {
     // Asked before painting: a picture that comes in between is painted with the next frame.
     const bool settled = stage.settled();
     if (texture_ == 0 || now != painted_ || !complete_) {
-        texture_ = stage.paint(session_.project(), std::get<1>(now), std::get<2>(now), std::get<3>(now));
+        const bool whole = session_.showsWhole();
+        texture_ = stage.paint(whole ? session_.whole() : session_.project(), whole ? session_.wholeTime(std::get<1>(now)) : std::get<1>(now), std::get<2>(now), std::get<3>(now));
         complete_ = settled && now == painted_;
         painted_ = now;
         measured_ = false;

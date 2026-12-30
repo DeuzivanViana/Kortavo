@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "edit/groups.h"
 #include "timeline/properties.h"
 
 namespace kortavo::edit {
@@ -84,23 +85,10 @@ void dropEffectsAfter(Clip& clip, Micros local) {
     }
 }
 
-// Cuts `local` off the start of a clip, which stays where it is.
-void dropStart(Clip& clip, Micros local) {
-    if (auto* media = clip.as<MediaContent>()) media->sourceStart = std::max<Micros>(0, timeline::sourceTimeAt(*media, local));
-    timeline::forEachAnimated(clip, [local](timeline::Animated& property) { property = property.from(local); });
-    dropEffectsBefore(clip, local);
-    if (auto* text = clip.as<TextContent>()) {
-        for (TimedWord& word : text->words) {
-            word.start = std::max<Micros>(word.start - local, 0);
-            word.end = std::max<Micros>(word.end - local, 0);
-        }
-    }
-    clip.duration -= local;
-}
-
 // How far the start of a clip can go back, as a (negative) time in the clip: to where its file begins.
 Micros earliestStart(const Project& project, const Clip& clip) {
     if (!timeline::longestFor(project, clip)) return clip.duration - kLongestPicture;  // no file, hardly a limit
+    if (const auto* group = clip.as<timeline::GroupContent>()) return -group->start;
     const auto* media = clip.as<MediaContent>();
     return -static_cast<Micros>(static_cast<double>(media->sourceStart) / media->speed);
 }
@@ -151,6 +139,20 @@ ClipId addClip(Project& project, timeline::Content content, Micros at, Micros du
 
 // ---------------------------------------------------------------- cutting
 
+void dropStart(Clip& clip, Micros local) {
+    if (auto* group = clip.as<timeline::GroupContent>()) group->start = std::max<Micros>(0, group->start + local);
+    if (auto* media = clip.as<MediaContent>()) media->sourceStart = std::max<Micros>(0, timeline::sourceTimeAt(*media, local));
+    timeline::forEachAnimated(clip, [local](timeline::Animated& property) { property = property.from(local); });
+    dropEffectsBefore(clip, local);
+    if (auto* text = clip.as<TextContent>()) {
+        for (TimedWord& word : text->words) {
+            word.start = std::max<Micros>(word.start - local, 0);
+            word.end = std::max<Micros>(word.end - local, 0);
+        }
+    }
+    clip.duration -= local;
+}
+
 Status split(Project& project, ClipId id, Micros at, ClipId* right) {
     Clip* clip = project.clip(id);
     if (clip == nullptr) return Status::failure("Select a clip to split");
@@ -159,6 +161,7 @@ Status split(Project& project, ClipId id, Micros at, ClipId* right) {
 
     Clip second = *clip;
     second.id = project.newId<ClipId>();
+    renumber(project, second);
     second.start = at;
     dropStart(second, local);
     second.look.motion.in.clear();
@@ -198,6 +201,7 @@ void remove(Project& project, ClipId id) {
 ClipId duplicate(Project& project, ClipId id) {
     Clip copy = *project.clip(id);
     copy.id = project.newId<ClipId>();
+    renumber(project, copy);
     const ClipId copyId = copy.id;
     if (isMain(project, id)) {
         changeMain(project, [&](Track& main) {

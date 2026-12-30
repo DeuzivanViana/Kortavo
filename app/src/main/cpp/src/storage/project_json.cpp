@@ -150,6 +150,9 @@ void describe(V& v, Is<CameraContent> auto& c) {
 }
 
 template <typename V>
+void describe(V& v, Is<GroupContent> auto& g) { v("name", g.name); v("start", g.start); v("tracks", g.tracks); }
+
+template <typename V>
 void describe(V& v, Is<Sound> auto& s) { v("volume", s.volume); v("fadeIn", s.fadeIn); v("fadeOut", s.fadeOut); v("muted", s.muted); v("beats", s.beats); }
 
 template <typename V>
@@ -181,7 +184,7 @@ template <typename T> struct IsVector : std::false_type {};
 template <typename T> struct IsVector<std::vector<T>> : std::true_type {};
 
 // The order of Content's kinds; the names are what the file has.
-constexpr const char* kContentNames[] = {"media", "text", "shape", "backdrop", "effect", "model", "camera"};
+constexpr const char* kContentNames[] = {"media", "text", "shape", "backdrop", "effect", "model", "camera", "group"};
 static_assert(std::size(kContentNames) == std::variant_size_v<Content>);
 
 // The last value of each enum that a file may hold: anything over it is not one.
@@ -295,10 +298,19 @@ void readFirstEffect(const Json& json, Look& look) {
     if (!first.id.empty()) look.effects.push_back({.id = first.id, .on = true, .amount = first.amount});
 }
 
+// How deep in groups the reader is: a file made by hand could go down for ever.
+thread_local int groupsAround = 0;
+
 template <size_t I = 0>
 void readContent(const Json& json, const std::string& kind, Content& content) {
     if constexpr (I < std::variant_size_v<Content>) {
-        if (kind == kContentNames[I]) Reader::read(json, content.emplace<I>());
+        if (kind == kContentNames[I]) {
+            const bool isGroup = std::is_same_v<std::variant_alternative_t<I, Content>, GroupContent>;
+            if (isGroup && groupsAround >= kDeepestGroup) return;
+            groupsAround += isGroup ? 1 : 0;
+            Reader::read(json, content.emplace<I>());
+            groupsAround -= isGroup ? 1 : 0;
+        }
         else readContent<I + 1>(json, kind, content);
     }
 }
@@ -391,55 +403,87 @@ bool fitsTrack(const Clip& clip, TrackKind kind) {
         case TrackKind::Overlay: return clip.as<EffectContent>() == nullptr && clip.as<CameraContent>() == nullptr && clip.as<TextContent>() == nullptr;
         case TrackKind::Effect: return clip.as<EffectContent>() != nullptr || clip.as<CameraContent>() != nullptr;
         case TrackKind::Text:
-        case TrackKind::Caption: return clip.as<TextContent>() != nullptr;
-        case TrackKind::Audio: return clip.as<MediaContent>() != nullptr;
+        case TrackKind::Caption: return clip.as<TextContent>() != nullptr || (kind == TrackKind::Text && clip.as<GroupContent>() != nullptr);
+        case TrackKind::Audio: return clip.as<MediaContent>() != nullptr || clip.as<GroupContent>() != nullptr;
     }
     return false;
+}
+
+// Ids must be unique, and new ones larger than all.
+class Ids {
+public:
+    explicit Ids(Project& project) : project_(project) {
+        uint32_t most = std::min(project.nextId, kLargestId);
+        for (const Asset& asset : project.assets) most = std::max(most, static_cast<uint32_t>(asset.id) + 1);
+        look(project.tracks, most);
+        project.nextId = most;
+    }
+
+    template <typename Id>
+    void makeUnique(Id& id) {
+        if (static_cast<uint32_t>(id) == 0 || !seen_.insert(static_cast<uint32_t>(id)).second) id = project_.newId<Id>();
+    }
+
+private:
+    static void look(const std::vector<Track>& tracks, uint32_t& most) {
+        for (const Track& track : tracks) {
+            most = std::max(most, static_cast<uint32_t>(track.id) + 1);
+            for (const Clip& clip : track.clips) {
+                most = std::max(most, static_cast<uint32_t>(clip.id) + 1);
+                if (const auto* group = clip.as<GroupContent>()) look(group->tracks, most);
+            }
+        }
+    }
+
+    Project& project_;
+    std::set<uint32_t> seen_;
+};
+
+void repair(const Project& project, std::vector<Track>& tracks, Ids& ids);
+
+void repair(const Project& project, Clip& clip, Ids& ids) {
+    if (auto* shape = clip.as<ShapeContent>()) {
+        if (shape->drawn.size() > kMostDrawn) shape->drawn.resize(kMostDrawn);
+        std::erase_if(shape->path, [nodes = size_t{0}](const Contour& contour) mutable { return contour.nodes.size() < 2 || (nodes += contour.nodes.size()) > kMostNodes; });
+    }
+    if (auto* group = clip.as<GroupContent>()) {
+        group->name = validUtf8(group->name);
+        group->start = std::clamp<Micros>(group->start, 0, kLongest);
+        repair(project, group->tracks, ids);
+    }
+    if (clip.look.effects.size() > kMostEffects) clip.look.effects.resize(kMostEffects);
+    for (EffectUse& use : clip.look.effects) {
+        use.from = std::clamp<Micros>(use.from, 0, kLongest);
+        use.to = std::clamp<Micros>(use.to, 0, kLongest);
+    }
+    if (auto* text = clip.as<TextContent>()) text->text = validUtf8(text->text);
+}
+
+void repair(const Project& project, std::vector<Track>& tracks, Ids& ids) {
+    std::stable_sort(tracks.begin(), tracks.end(), [](const Track& a, const Track& b) { return a.kind < b.kind; });
+    if (tracks.empty() || tracks.front().kind != TrackKind::Main) tracks.insert(tracks.begin(), Track{});
+    for (Track& track : tracks) {
+        ids.makeUnique(track.id);
+        std::erase_if(track.clips, [&](const Clip& clip) { return !isUsable(project, clip) || !fitsTrack(clip, track.kind); });
+        std::stable_sort(track.clips.begin(), track.clips.end(), [](const Clip& a, const Clip& b) { return a.start < b.start; });
+        Micros end = 0;
+        for (Clip& clip : track.clips) {
+            ids.makeUnique(clip.id);
+            clip.start = track.kind == TrackKind::Main ? end : std::max(clip.start, end);
+            end = clip.end();
+            repair(project, clip, ids);
+        }
+    }
 }
 
 void repair(Project& project) {
     project.canvas.ratioWidth = std::clamp(project.canvas.ratioWidth, 1, 100);
     project.canvas.ratioHeight = std::clamp(project.canvas.ratioHeight, 1, 100);
-    std::stable_sort(project.tracks.begin(), project.tracks.end(), [](const Track& a, const Track& b) { return a.kind < b.kind; });
-    if (project.tracks.empty() || project.tracks.front().kind != TrackKind::Main) project.tracks.insert(project.tracks.begin(), Track{});
-
     std::erase_if(project.markers, [](Micros time) { return time < 0; });
     std::sort(project.markers.begin(), project.markers.end());
     project.markers.erase(std::unique(project.markers.begin(), project.markers.end()), project.markers.end());
-
-    // Ids must be unique, and new ones larger than all.
-    std::set<uint32_t> ids;
-    uint32_t most = std::min(project.nextId, kLargestId);
-    for (const Asset& asset : project.assets) most = std::max(most, static_cast<uint32_t>(asset.id) + 1);
-    for (const Track& track : project.tracks) {
-        most = std::max(most, static_cast<uint32_t>(track.id) + 1);
-        for (const Clip& clip : track.clips) most = std::max(most, static_cast<uint32_t>(clip.id) + 1);
-    }
-    project.nextId = most;
-    const auto unique = [&](auto& id) {
-        if (static_cast<uint32_t>(id) == 0 || !ids.insert(static_cast<uint32_t>(id)).second) id = project.newId<std::remove_reference_t<decltype(id)>>();
-    };
-    for (Track& track : project.tracks) {
-        unique(track.id);
-        std::erase_if(track.clips, [&](const Clip& clip) { return !isUsable(project, clip) || !fitsTrack(clip, track.kind); });
-        std::stable_sort(track.clips.begin(), track.clips.end(), [](const Clip& a, const Clip& b) { return a.start < b.start; });
-        Micros end = 0;
-        for (Clip& clip : track.clips) {
-            unique(clip.id);
-            clip.start = track.kind == TrackKind::Main ? end : std::max(clip.start, end);
-            end = clip.end();
-            if (auto* shape = clip.as<ShapeContent>(); shape != nullptr && shape->drawn.size() > kMostDrawn) shape->drawn.resize(kMostDrawn);
-            if (auto* shape = clip.as<ShapeContent>()) {
-                std::erase_if(shape->path, [nodes = size_t{0}](const Contour& contour) mutable { return contour.nodes.size() < 2 || (nodes += contour.nodes.size()) > kMostNodes; });
-            }
-            if (clip.look.effects.size() > kMostEffects) clip.look.effects.resize(kMostEffects);
-            for (EffectUse& use : clip.look.effects) {
-                use.from = std::clamp<Micros>(use.from, 0, kLongest);
-                use.to = std::clamp<Micros>(use.to, 0, kLongest);
-            }
-            if (auto* text = clip.as<TextContent>()) text->text = validUtf8(text->text);
-        }
-    }
+    Ids ids(project);
+    repair(project, project.tracks, ids);
 }
 
 }  // namespace

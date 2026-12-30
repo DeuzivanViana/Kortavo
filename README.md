@@ -36,9 +36,12 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   exits, for the clip, its words or its letters, and 12 movements that go on, each shown moving before you choose it.
 - **Vector shapes**: 19 outlines and your own drawing, with fill, gradient, line, dashes, glow, tilt, a line that draws
   itself, and copies in a row or a circle. All of it moves.
+- **Groups**: put layers together and they move, turn, fade, take effects, masks and keyframes as one. Go into a group to edit its
+  layers, with only them or the whole movie on the preview, name it, put groups into groups, and take one apart again.
 - **Points**: any text or shape turns into an outline to form by hand: move, add and take away points, bend curves with
   their handles, round single corners, cut holes with more contours, and let the form change from keyframe to keyframe.
   Ready shapes get their points where one would put them by hand, the same on both sides. Points can stick to a grid, the middle and each other, and be locked against slips.
+  A new shape can be made point by point, with the finger or with a cursor moved on a pad, or drawn freely.
 - **Texts and captions**: 93 ready looks, 27 fonts, two colors, glow, outline, shadow, box, words that light up as they are said.
   Captions show as many words at a time as you like, from one to a whole phrase, and can be cut again later. SRT and WebVTT files go in and
   out.

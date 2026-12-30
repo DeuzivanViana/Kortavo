@@ -28,19 +28,6 @@ struct Asset {
     bool operator==(const Asset&) const = default;
 };
 
-// In drawing order: each kind lies over the ones before it.
-enum class TrackKind { Main, Overlay, Effect, Text, Caption, Audio };
-
-struct Track {
-    TrackId id = TrackId::None;
-    TrackKind kind = TrackKind::Main;
-    std::vector<Clip> clips{};  // by start, never over each other
-    bool hidden = false, muted = false;
-    std::string language{};  // of captions, as in captions/languages.h; empty: nobody said
-
-    bool operator==(const Track&) const = default;
-};
-
 struct Canvas {
     int ratioWidth = 9, ratioHeight = 16;
     Color background{0, 0, 0};
@@ -68,12 +55,13 @@ struct Project {
     Track& main() { return tracks.front(); }
     const Track& main() const { return tracks.front(); }
 
+    // One on these tracks, not inside of a group.
     const Clip* clip(ClipId id) const;
     Clip* clip(ClipId id);
     const Track* trackOf(ClipId id) const;
     Track* trackOf(ClipId id);
     // The first clip of a track there.
-    const Clip* clipAt(const Track& track, Micros time) const;
+    const Clip* clipAt(const Track& track, Micros time) const { return timeline::clipAt(track, time); }
 
     template <typename Id>
     Id newId() { return static_cast<Id>(nextId++); }
@@ -84,7 +72,7 @@ struct Project {
 // The files that clips show or play, and those they were made of.
 std::set<AssetId> usedAssets(const Project& project);
 
-// The longest a clip can be from where it begins in its file; nothing for what has no end, such as pictures.
+// The longest a clip can be from where it begins in its file or its group; nothing for what has no end, such as pictures.
 std::optional<Micros> longestFor(const Project& project, const Clip& clip);
 bool makesSound(const Project& project, const Clip& clip);
 

@@ -58,6 +58,16 @@ void follow(Project& project, const std::vector<Anchor>& anchors) {
 TrackKind naturalTrack(const Project& project, const Clip& clip) {
     if (clip.as<timeline::TextContent>() != nullptr) return TrackKind::Text;
     if (clip.as<timeline::EffectContent>() != nullptr || clip.as<timeline::CameraContent>() != nullptr) return TrackKind::Effect;
+    if (const auto* group = clip.as<timeline::GroupContent>()) {
+        // Where the highest of what is in it would be.
+        TrackKind most = TrackKind::Audio;
+        for (const Track& track : group->tracks) {
+            if (track.clips.empty() || track.kind == TrackKind::Audio) continue;
+            if (track.kind == TrackKind::Text || track.kind == TrackKind::Caption) return TrackKind::Text;
+            most = TrackKind::Overlay;
+        }
+        return most;
+    }
     if (const auto* media = clip.as<timeline::MediaContent>()) {
         const timeline::Asset* asset = project.asset(media->asset);
         if (asset != nullptr && asset->kind == AssetKind::Audio) return TrackKind::Audio;

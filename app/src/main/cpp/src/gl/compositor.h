@@ -47,6 +47,8 @@ private:
         float seenWidth = 0, seenHeight = 0;  // without the room around it, for the frame a finger takes hold of; 0: the same
     };
 
+    void carryOutAll(const std::vector<render::Step>& steps);
+    void clearToGround(Target& target) const;
     void carryOut(const render::DrawLayer& step) { drawLayer(step.layer, *canvas_); }
     void carryOut(const render::DrawTransition& step);
     void carryOut(const render::ApplyEffect& step);
@@ -80,6 +82,7 @@ private:
     Picture movedPieces(const render::Layer& layer, const render::TextSource& source);
     std::optional<Picture> shapePicture(const render::Layer& layer, const render::ShapeSource& source);
     TargetPool::Lent drawShape(const render::ShapeSource& source, float density);
+    std::optional<Picture> groupPicture(const render::Layer& layer, const render::GroupSource& source);
     std::optional<Picture> patternPicture(const render::Layer& layer, const render::PatternSource& source);
     bool import(const media::Frame& frame, Kept& kept);
 
@@ -104,7 +107,7 @@ private:
     std::deque<std::vector<media::FramePtr>> reading_;  // frames the GPU may still read
     TargetPool::Lent canvas_;
     media::FrameProvider* frames_ = nullptr;
-    Color background_;
+    Color background_;  // see-through inside of a group
     int width_ = 0, height_ = 0;
     std::vector<render::Outline> outlines_;
 };

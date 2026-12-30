@@ -75,6 +75,9 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Music: return R"(<path d="M9 17.5V6L19 4V15.5"/><circle cx="6.6" cy="17.5" r="2.4"/><circle cx="16.6" cy="15.5" r="2.4"/>)";
         case Icon::Text: return R"(<path d="M5 7.5V5H19V7.5M12 5V19M9 19H15"/>)";
         case Icon::Sticker: return R"(<path d="M20 12.5V8A4 4 0 0 0 16 4H8A4 4 0 0 0 4 8V16A4 4 0 0 0 8 20H12.5ZM20 12.5H16.5A4 4 0 0 0 12.5 16.5V20"/>)";
+        case Icon::Group: return R"(<path d="M3.5 7V5A1.5 1.5 0 0 1 5 3.5H7M17 3.5H19A1.5 1.5 0 0 1 20.5 5V7M20.5 17V19A1.5 1.5 0 0 1 19 20.5H17M7 20.5H5A1.5 1.5 0 0 1 3.5 19V17"/><rect x="7" y="7" width="7" height="7" rx="1.6"/><path d="M16.5 10.2A1.6 1.6 0 0 1 17 11.5V15.4A1.6 1.6 0 0 1 15.4 17H11.5A1.6 1.6 0 0 1 10.2 16.5"/>)";
+        case Icon::Ungroup: return R"(<rect x="3.5" y="3.5" width="9" height="9" rx="2"/><path stroke-dasharray="2.6 2.4" d="M15 11.5H18.5A2 2 0 0 1 20.5 13.5V18.5A2 2 0 0 1 18.5 20.5H13.5A2 2 0 0 1 11.5 18.5V15"/>)";
+        case Icon::Enter: return R"(<path d="M10 4.5H17.5A2 2 0 0 1 19.5 6.5V17.5A2 2 0 0 1 17.5 19.5H10M3.5 12H14M10.5 8.2L14.3 12L10.5 15.8"/>)";
         case Icon::Overlay: return R"(<rect x="3.5" y="4.5" width="17" height="15" rx="2.8"/><rect fill="#fff" x="11.5" y="11.5" width="6" height="5" rx="1.2"/>)";
         case Icon::Caption: return R"(<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M7 12H10M13 12H17M7 15.5H14M16.4 15.5H17"/>)";
         case Icon::Effect: return R"(<circle cx="12" cy="12" r="3.6"/><path d="M12 3V5.2M12 18.8V21M3 12H5.2M18.8 12H21M5.6 5.6L7.2 7.2M16.8 16.8L18.4 18.4M18.4 5.6L16.8 7.2M7.2 16.8L5.6 18.4"/>)";

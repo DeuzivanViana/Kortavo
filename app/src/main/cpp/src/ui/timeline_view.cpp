@@ -58,6 +58,11 @@ std::string nameOf(const timeline::Project& project, const Clip& clip) {
             return asset == nullptr ? "Missing file" : asset->name;
         }
         std::string operator()(const timeline::CameraContent&) const { return "Camera"; }
+        std::string operator()(const timeline::GroupContent& group) const {
+            size_t layers = 0;
+            for (const Track& track : group.tracks) layers += track.clips.size();
+            return group.name + "  \u00B7  " + std::to_string(layers) + (layers == 1 ? " layer" : " layers");
+        }
         std::string operator()(const timeline::EffectContent&) const {
             std::string names;
             for (const timeline::EffectUse& use : clip.look.effects) {
@@ -166,7 +171,7 @@ void TimelineView::drawPlayhead(Painter& p, const Rect& rect) {
 void TimelineView::noteTouches(Painter& p, const Rect& rect) {
     p.onTap(rect, [this] {
         glide_ = 0;
-        session_.select(ClipId::None);
+        if (!session_.choosing()) session_.select(ClipId::None);
     });
     p.onDrag(rect,
              {.begin = [this](Point) {
@@ -355,6 +360,8 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
         }
         if (track.hidden || (track.muted && track.kind == TrackKind::Audio)) p.canvas.fill(rect, color::dim, 0);
     }
+    if (clip.as<timeline::GroupContent>() != nullptr) p.canvas.outline(rect.inset(p.u(1), p.u(1)), color::key, p.u(radius::small), p.u(1.2f));
+    if (session_.choosing()) return drawChoice(p, rect, clip.id);
     p.onTap(rect, [this, id = clip.id] {
         glide_ = 0;
         const bool again = session_.selection() == id;
@@ -377,6 +384,24 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
                         guide_.reset();
                         session_.release();
                     }});
+}
+
+// While several are chosen a tap takes a clip in or out, and none is moved.
+void TimelineView::drawChoice(Painter& p, const Rect& rect, ClipId id) {
+    const bool on = session_.isChosen(id);
+    if (on) p.canvas.outline(rect, color::accent, p.u(radius::small), p.u(2));
+    else p.canvas.fill(rect, color::dim, p.u(radius::small));
+    const float side = p.u(15);
+    const Rect mark{std::max(rect.x, area_.x + p.u(kNames)) + p.u(5), rect.bottom() - side - p.u(4), side, side};
+    if (mark.right() < rect.right()) {
+        p.canvas.fill(mark, on ? color::accent : color::dim, side / 2);
+        p.canvas.outline(mark, color::onPicture, side / 2, p.u(1));
+        if (on) p.icon(mark, Icon::Check, color::onAccent, 11);
+    }
+    p.onTap(rect, [this, id] {
+        glide_ = 0;
+        session_.toggleChosen(id);
+    });
 }
 
 void TimelineView::drawPictures(Painter& p, const Rect& rect, const Clip& clip, const timeline::Asset& asset) {

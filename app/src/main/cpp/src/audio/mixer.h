@@ -29,8 +29,22 @@ private:
         bool used = true;
     };
 
+    // The group a clip is in: the part of its time that is heard, and how loud that is.
+    struct Around {
+        const timeline::Clip& group;
+        const Around* next;  // the group this one is in
+
+        Micros outside(Micros inside) const;
+        float gainAt(Micros inside) const;
+    };
+    struct Span {
+        Micros from, to;
+    };
+
+    // `time`, `heard` and what `around` gets count from the start of these tracks.
+    void mixTracks(const timeline::Project& project, const std::vector<timeline::Track>& tracks, Micros time, Span heard, const Around* around, float* samples, size_t frames);
     Voice& voiceFor(const timeline::Project& project, const timeline::Clip& clip, Micros time);
-    void add(const timeline::Project& project, const timeline::Clip& clip, Micros time, float* samples, size_t frames);
+    void add(const timeline::Project& project, const timeline::Clip& clip, Micros time, Span heard, const Around* around, float* samples, size_t frames);
 
     media::MediaLibrary& library_;
     std::map<timeline::ClipId, Voice> voices_;

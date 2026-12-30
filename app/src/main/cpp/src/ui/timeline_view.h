@@ -62,6 +62,7 @@ private:
     void drawNames(Painter& p, const Rect& rect, const std::vector<Lane>& lanes);
     void drawTracks(Painter& p, const Rect& rect);
     void drawClip(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Track& track);
+    void drawChoice(Painter& p, const Rect& rect, timeline::ClipId id);
     void drawPictures(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset);
     void drawWaveform(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset, Color color);
     void drawKeyframes(Painter& p, const Rect& rect, const timeline::Clip& clip);

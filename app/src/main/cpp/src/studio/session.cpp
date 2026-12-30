@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "edit/operations.h"
 #include "render/catalog.h"
 
 namespace kortavo::studio {
@@ -11,11 +12,9 @@ constexpr auto kSaveAfter = std::chrono::milliseconds(1200);
 
 // Projects of earlier versions do not have all that effects can be set to.
 timeline::Project complete(timeline::Project project) {
-    for (timeline::Track& track : project.tracks) {
-        for (timeline::Clip& clip : track.clips) {
-            for (timeline::EffectUse& use : clip.look.effects) render::setStarts(use);
-        }
-    }
+    timeline::forEachClip(project.tracks, [](timeline::Clip& clip) {
+        for (timeline::EffectUse& use : clip.look.effects) render::setStarts(use);
+    });
     return project;
 }
 
@@ -67,13 +66,107 @@ void Session::changed() {
     if (editor_.revision() == seenRevision_) return;
     seenRevision_ = editor_.revision();
     lastChange_ = Clock::now();
+    look();
+}
+
+void Session::look() {
+    // An undo may have taken the group away.
+    while (!path_.empty()) {
+        if (inside_ = edit::openGroup(whole(), path_); inside_) break;
+        path_.pop_back();
+    }
+    if (path_.empty()) inside_.reset();
     player_.setProject(std::make_shared<timeline::Project>(project()));
     if (project().clip(selection_) == nullptr) selection_ = timeline::ClipId::None;
+    std::erase_if(chosen_, [this](timeline::ClipId id) { return project().clip(id) == nullptr; });
     if (!player_.playing()) playhead_ = std::min(playhead_, project().duration());
 }
 
+// ---------------------------------------------------------------- several clips, and groups
+
+void Session::startChoosing(std::vector<timeline::ClipId> first) {
+    pause();
+    choosing_ = true;
+    chosen_ = std::move(first);
+    selection_ = timeline::ClipId::None;
+}
+
+void Session::stopChoosing() {
+    choosing_ = false;
+    chosen_.clear();
+}
+
+bool Session::isChosen(timeline::ClipId clip) const { return std::find(chosen_.begin(), chosen_.end(), clip) != chosen_.end(); }
+
+void Session::toggleChosen(timeline::ClipId clip) {
+    if (std::erase(chosen_, clip) == 0) chosen_.push_back(clip);
+}
+
+void Session::enterGroup(timeline::ClipId group) {
+    const timeline::Clip* clip = project().clip(group);
+    if (clip == nullptr || clip->as<timeline::GroupContent>() == nullptr) return;
+    release();
+    pause();
+    stopChoosing();
+    look_.reset();
+    const Micros time = edit::timeInside(*clip, std::clamp<Micros>(playhead_, clip->start, clip->end() - 1));
+    path_.push_back(group);
+    selection_ = timeline::ClipId::None;
+    playhead_ = time;
+    visits_ += 1'000'000'000;  // never a number that was there before
+    look();
+}
+
+void Session::leaveGroup() {
+    if (path_.empty()) return;
+    release();
+    pause();
+    stopChoosing();
+    look_.reset();
+    const timeline::ClipId group = path_.back();
+    const bool isEmpty = project().duration() == 0;
+    const Micros time = playhead_;
+    path_.pop_back();
+    visits_ += 1'000'000'000;
+    look();
+    if (const timeline::Clip* clip = project().clip(group)) playhead_ = std::clamp<Micros>(edit::timeOutside(*clip, time), 0, project().duration());
+    selection_ = group;
+    if (isEmpty) change([group](timeline::Project& project) { edit::remove(project, group); });
+}
+
+std::vector<const timeline::Clip*> Session::groups() const {
+    std::vector<const timeline::Clip*> groups;
+    const std::vector<timeline::Track>* tracks = &whole().tracks;
+    for (const timeline::ClipId id : path_) {
+        const size_t before = groups.size();
+        for (const timeline::Track& track : *tracks) {
+            for (const timeline::Clip& clip : track.clips) {
+                if (clip.id == id) groups.push_back(&clip);
+            }
+        }
+        if (groups.size() == before) break;
+        tracks = &groups.back()->as<timeline::GroupContent>()->tracks;
+    }
+    return groups;
+}
+
+Micros Session::wholeTime(Micros inside) const {
+    const std::vector<const timeline::Clip*> way = groups();
+    for (auto group = way.rbegin(); group != way.rend(); ++group) inside = std::clamp<Micros>(edit::timeOutside(**group, inside), (*group)->start, (*group)->end() - 1);
+    return std::max<Micros>(inside, 0);
+}
+
+Status Session::apply(timeline::Project& whole, const edit::Editor::Change& change) const {
+    if (path_.empty()) return change(whole);
+    std::optional<timeline::Project> inside = edit::openGroup(whole, path_);
+    if (!inside) return Status::failure("This group is gone");
+    if (Status status = change(*inside); !status.ok()) return status;
+    edit::closeGroup(whole, path_, std::move(*inside));
+    return Status::success();
+}
+
 bool Session::change(const edit::Editor::Change& change) {
-    const Status status = editor_.change(change);
+    const Status status = editor_.change([&](timeline::Project& project) { return apply(project, change); });
     changed();
     say(status);
     return status.ok();
@@ -94,8 +187,10 @@ void Session::tweak(const std::string& what, const std::function<void(timeline::
 
 void Session::tweakProject(const std::string& what, const std::function<void(timeline::Project&)>& change) {
     const Status status = editor_.adjust(what + ' ' + std::to_string(static_cast<uint32_t>(selection_)), [&](timeline::Project& project) {
-        change(project);
-        return Status::success();
+        return apply(project, [&](timeline::Project& inside) {
+            change(inside);
+            return Status::success();
+        });
     });
     changed();
     say(status);
@@ -103,7 +198,7 @@ void Session::tweakProject(const std::string& what, const std::function<void(tim
 
 void Session::drag(const edit::Editor::Change& change) {
     // A place where a clip cannot go is no news to a finger that is still moving.
-    if (const Status status = editor_.drag(change); status.ok()) changed();
+    if (const Status status = editor_.drag([&](timeline::Project& project) { return apply(project, change); }); status.ok()) changed();
 }
 
 void Session::release() {
@@ -136,7 +231,7 @@ void Session::update() {
     }
     if (editor_.revision() != savedRevision_ && Clock::now() - lastChange_ > kSaveAfter) {
         savedRevision_ = editor_.revision();
-        saver_.save(project());
+        saver_.save(whole());
     }
     say(saver_.takeProblem());
 }
@@ -144,7 +239,7 @@ void Session::update() {
 void Session::save() {
     if (editor_.revision() != savedRevision_) {
         savedRevision_ = editor_.revision();
-        saver_.save(project());
+        saver_.save(whole());
     }
     saver_.finish();
     say(saver_.takeProblem());

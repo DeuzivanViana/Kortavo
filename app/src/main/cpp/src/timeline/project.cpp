@@ -11,13 +11,15 @@ Micros sourceLength(const MediaContent& media, Micros duration) {
 
 Micros sourceTimeAt(const MediaContent& media, Micros local) { return media.sourceStart + sourceLength(media, local); }
 
-Micros Project::duration() const {
+Micros durationOf(const std::vector<Track>& tracks) {
     Micros end = 0;
     for (const Track& track : tracks) {
         if (!track.clips.empty()) end = std::max(end, track.clips.back().end());
     }
     return end;
 }
+
+Micros Project::duration() const { return durationOf(tracks); }
 
 const Asset* Project::asset(AssetId id) const {
     const auto found = std::find_if(assets.begin(), assets.end(), [id](const Asset& asset) { return asset.id == id; });
@@ -45,7 +47,7 @@ const Track* Project::trackOf(ClipId id) const {
 
 Track* Project::trackOf(ClipId id) { return const_cast<Track*>(std::as_const(*this).trackOf(id)); }
 
-const Clip* Project::clipAt(const Track& track, Micros time) const {
+const Clip* clipAt(const Track& track, Micros time) {
     const auto found = std::find_if(track.clips.begin(), track.clips.end(), [time](const Clip& clip) { return clip.covers(time); });
     return found == track.clips.end() ? nullptr : &*found;
 }
@@ -58,19 +60,21 @@ std::set<AssetId> usedAssets(const Project& project) {
         used.insert(id);
         if (project.asset(asset->reversedOf) != nullptr) used.insert(asset->reversedOf);  // to turn it around again
     };
-    for (const Track& track : project.tracks) {
-        for (const Clip& clip : track.clips) {
-            if (const auto* media = clip.as<MediaContent>()) use(media->asset);
-            if (const auto* model = clip.as<ModelContent>()) {
-                use(model->asset);
-                use(model->picture);
-            }
+    forEachClip(project.tracks, [&](const Clip& clip) {
+        if (const auto* media = clip.as<MediaContent>()) use(media->asset);
+        if (const auto* model = clip.as<ModelContent>()) {
+            use(model->asset);
+            use(model->picture);
         }
-    }
+    });
     return used;
 }
 
 std::optional<Micros> longestFor(const Project& project, const Clip& clip) {
+    if (const auto* group = clip.as<GroupContent>()) {
+        const Micros all = durationOf(group->tracks);
+        return all == 0 ? std::nullopt : std::optional(all - group->start);
+    }
     const auto* media = clip.as<MediaContent>();
     if (media == nullptr || media->frozen) return std::nullopt;
     const Asset* asset = project.asset(media->asset);
@@ -79,6 +83,11 @@ std::optional<Micros> longestFor(const Project& project, const Clip& clip) {
 }
 
 bool makesSound(const Project& project, const Clip& clip) {
+    if (const auto* group = clip.as<GroupContent>()) {
+        return !clip.sound.muted && std::any_of(group->tracks.begin(), group->tracks.end(), [&](const Track& track) {
+            return !track.muted && std::any_of(track.clips.begin(), track.clips.end(), [&](const Clip& inside) { return makesSound(project, inside); });
+        });
+    }
     const auto* media = clip.as<MediaContent>();
     if (media == nullptr || media->frozen || clip.sound.muted) return false;
     const Asset* asset = project.asset(media->asset);

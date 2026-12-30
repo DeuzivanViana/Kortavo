@@ -112,14 +112,8 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
     canvas_ = pool_.take(width, height);
-    canvas_->clear(unit(background_.r), unit(background_.g), unit(background_.b), 1);
-    for (size_t i = 0; i < plan.steps.size();) {
-        if (const size_t next = carryOutBodies(plan.steps, i); next > i) {
-            i = next;
-            continue;
-        }
-        std::visit([this](const auto& what) { carryOut(what); }, plan.steps[i++]);
-    }
+    clearToGround(*canvas_);
+    carryOutAll(plan.steps);
 
     std::erase_if(kept_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(keptShapes_, [](const auto& entry) { return !entry.second.used; });
@@ -151,11 +145,26 @@ Pixels Compositor::copy(int width, int height) {
 
 // ---------------------------------------------------------------- steps
 
+void Compositor::carryOutAll(const std::vector<render::Step>& steps) {
+    for (size_t i = 0; i < steps.size();) {
+        if (const size_t next = carryOutBodies(steps, i); next > i) {
+            i = next;
+            continue;
+        }
+        std::visit([this](const auto& what) { carryOut(what); }, steps[i++]);
+    }
+}
+
+void Compositor::clearToGround(Target& target) const {
+    const float whole = unit(background_.a);
+    target.clear(unit(background_.r) * whole, unit(background_.g) * whole, unit(background_.b) * whole, whole);
+}
+
 void Compositor::carryOut(const render::DrawTransition& step) {
     const auto before = pool_.take(width_, height_), after = pool_.take(width_, height_);
     const std::pair<const Layer*, Target*> sides[] = {{&step.from, before.get()}, {&step.to, after.get()}};
     for (const auto& [layer, target] : sides) {
-        target->clear(unit(background_.r), unit(background_.g), unit(background_.b), 1);
+        clearToGround(*target);
         drawLayer(*layer, *target);
     }
     canvas_->bind();
@@ -175,6 +184,7 @@ void Compositor::carryOut(const render::ApplyEffect& step) {
         const auto copy = pool_.take(width_, height_);
         copy->clear(0, 0, 0, 0);
         drawCopy(canvas_->texture(), 1, Blend::Normal);
+        if (step.opacity >= 1) clearToGround(*canvas_);  // what is see-through would lie over itself
         drawPicture(all, {copy->texture(), aspect(), 1, nullptr, 0, 0}, step.opacity, *canvas_, Blend::Normal);
     }
     if (step.effects.empty()) return;
@@ -184,8 +194,9 @@ void Compositor::carryOut(const render::ApplyEffect& step) {
     const auto changed = withEffects(step.effects, std::move(before), {});
     // Where an effect leaves nothing, the background is seen, not what was there before.
     const auto whole = pool_.take(width_, height_);
-    whole->clear(unit(background_.r), unit(background_.g), unit(background_.b), 1);
+    clearToGround(*whole);
     drawCopy(changed->texture(), 1, Blend::Normal);
+    if (step.opacity >= 1) clearToGround(*canvas_);
     canvas_->bind();
     drawCopy(whole->texture(), step.opacity, Blend::Normal);
 }
@@ -306,7 +317,8 @@ std::optional<Compositor::Picture> Compositor::pictureOf(const Layer& layer) {
             auto target = drawBodies({&alone, 1});
             const GLuint texture = target->texture();
             return Picture{texture, aspect(), 1, std::move(target), source.size[0], source.size[1]};
-        } else return patternPicture(layer, source);
+        } else if constexpr (std::is_same_v<Kind, render::GroupSource>) return groupPicture(layer, source);
+        else return patternPicture(layer, source);
     }, layer.source);
 }
 
@@ -485,6 +497,44 @@ std::optional<Compositor::Picture> Compositor::patternPicture(const Layer& layer
     program.set("second", unit(source.second.r), unit(source.second.g), unit(source.second.b)).draw();
     const GLuint texture = target->texture();
     return Picture{texture, layer.width, layer.height, std::move(target), 0, 0};
+}
+
+// The same work on another canvas, which is empty and see-through. Fingers take hold of the group, not of what is in it.
+std::optional<Compositor::Picture> Compositor::groupPicture(const Layer& layer, const render::GroupSource& source) {
+    constexpr float kEnlarged = 1.2f;  // up to which nobody sees that it was drawn smaller
+    constexpr int kLargest = 4096;
+    TargetPool::Lent canvas = std::move(canvas_);
+    std::vector<render::Outline> outlines = std::move(outlines_);
+    outlines_.clear();
+    const render::View view = view_;
+    const Color background = std::exchange(background_, Color{0, 0, 0, 0});
+    const int width = width_, height = height_;
+    // Bodies stand in a room that has the size of the canvas.
+    const auto enlarge = [&] {
+        if (std::max(width_, height_) * 2 > kLargest || render::hasBodies(*source.plan)) return false;
+        width_ *= 2;
+        height_ *= 2;
+        return true;
+    };
+    // A mask and a crop are measured by the canvas.
+    std::optional<render::FramePlan> withRoom;
+    if (layer.mask.shape == timeline::MaskShape::None && layer.crop == timeline::Crop{}) withRoom = render::planWithRoom(*source.plan, aspect(), 2);
+    if (withRoom && !enlarge()) withRoom.reset();
+    if (layer.scale * finer(layer) > kEnlarged) (void)enlarge();  // seen large, it is drawn finer
+    const render::FramePlan& plan = withRoom ? *withRoom : *source.plan;
+    const float room = withRoom ? 2.0f : 1.0f;
+    canvas_ = pool_.take(width_, height_);
+    canvas_->clear(0, 0, 0, 0);
+    view_ = plan.view;
+    carryOutAll(plan.steps);
+    TargetPool::Lent drawn = std::exchange(canvas_, std::move(canvas));
+    width_ = width;
+    height_ = height;
+    background_ = background;
+    view_ = view;
+    outlines_ = std::move(outlines);
+    const GLuint texture = drawn->texture();
+    return Picture{texture, layer.width * room, layer.height * room, std::move(drawn), layer.width, layer.height};
 }
 
 // ---------------------------------------------------------------- bodies

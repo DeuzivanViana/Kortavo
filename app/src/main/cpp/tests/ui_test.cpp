@@ -632,3 +632,22 @@ TEST(a_shape_is_made_point_by_point) {
     user.tap("Done");
     CHECK(user.sees("Edit points"));
 }
+
+TEST(layers_are_put_into_a_group_and_edited_inside) {
+    User user;
+    user.beginProject();
+    user.tap("Shapes");
+    user.tap("Star");
+    user.app.onKey(Key::Back);
+    user.look();
+    user.tap("Group");
+    CHECK(user.sees("1 chosen"));
+    user.tap("Group");
+    CHECK(user.sees("Ungroup"));
+    user.tap("Open");
+    CHECK(user.sees("Group 1") && user.sees("Done") && !user.sees("Export"));
+    user.tap("Done");
+    CHECK(user.sees("Export") && user.sees("Ungroup"));
+    user.tap("Ungroup");
+    CHECK(!user.sees("Ungroup"));
+}

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "edit/editor.h"
+#include "edit/groups.h"
 #include "engine/asset_previews.h"
 #include "engine/player.h"
 #include "studio/saver.h"
@@ -25,8 +26,11 @@ public:
 
     Tools& tools() { return tools_; }
     const std::string& id() const { return id_; }
-    const timeline::Project& project() const { return editor_.project(); }
-    uint64_t revision() const { return editor_.revision(); }
+    // What is being edited: all of it, or what is in the group that was entered, as a project of its own.
+    const timeline::Project& project() const { return inside_ ? *inside_ : editor_.project(); }
+    const timeline::Project& whole() const { return editor_.project(); }
+    // Grows with every change, and with every way into a group and out of it.
+    uint64_t revision() const { return editor_.revision() + visits_; }
     Stage& stage() { return stage_; }
     engine::AssetPreviews& previews() { return previews_; }
 
@@ -49,6 +53,26 @@ public:
     const timeline::Clip* selected() const { return project().clip(selection_); }
     // The playhead from the start of the clip, inside of it.
     Micros localTime(const timeline::Clip& clip) const;
+
+    // Several clips that are being chosen, to do something with all of them.
+    bool choosing() const { return choosing_; }
+    const std::vector<timeline::ClipId>& chosen() const { return chosen_; }
+    void startChoosing(std::vector<timeline::ClipId> first);
+    void stopChoosing();
+    void toggleChosen(timeline::ClipId clip);
+    bool isChosen(timeline::ClipId clip) const;
+
+    // ---------------------------------------------------------------- groups
+    void enterGroup(timeline::ClipId group);
+    void leaveGroup();
+    bool inGroup() const { return !path_.empty(); }
+    // Those that were entered, the outermost first.
+    std::vector<const timeline::Clip*> groups() const;
+    // Whether the preview shows the whole movie while a group is edited, or only what is in it.
+    bool showsWhole() const { return showsWhole_ && inGroup(); }
+    void showWhole(bool on) { showsWhole_ = on; }
+    // The playhead in the whole project.
+    Micros wholeTime(Micros inside) const;
 
     // ---------------------------------------------------------------- editing
     // A change that ends at once. What went wrong is told to the user.
@@ -83,6 +107,9 @@ private:
     using Clock = std::chrono::steady_clock;
 
     void changed();
+    // Runs a change of what is being edited on the whole project.
+    Status apply(timeline::Project& whole, const edit::Editor::Change& change) const;
+    void look();  // into the group again, after a change
 
     Tools& tools_;
     std::string id_;
@@ -94,6 +121,12 @@ private:
     Micros playhead_ = 0;
     std::optional<Micros> look_;
     timeline::ClipId selection_ = timeline::ClipId::None;
+    bool choosing_ = false;
+    std::vector<timeline::ClipId> chosen_;
+    edit::GroupPath path_;                    // the groups that were entered
+    std::optional<timeline::Project> inside_;  // what is in the last of them
+    uint64_t visits_ = 0;
+    bool showsWhole_ = false;
     std::string message_;
     std::vector<timeline::EffectUse> copiedEffects_;
     uint64_t savedRevision_, seenRevision_;

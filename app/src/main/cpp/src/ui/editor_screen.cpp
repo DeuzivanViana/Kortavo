@@ -35,6 +35,7 @@ EditorScreen::EditorScreen(Host& host, std::string id, timeline::Project project
                                [this] {
                                    const timeline::Clip* clip = session_.selected();
                                    if (clip != nullptr && clip->as<timeline::TextContent>() != nullptr) open(panels::text(*this, true));
+                                   if (clip != nullptr && clip->as<timeline::GroupContent>() != nullptr) enterGroup(clip->id);
                                }}),
       tools_(*this) {}
 
@@ -52,7 +53,7 @@ void EditorScreen::onPause() {
     session_.save();
     if (host_.worker().busy() || export_) return;  // that goes on, and needs the decoders
     // Android may end a program that is out of sight without another word, so all is done before that.
-    studio::makeCover(host_.tools(), host_.background(), session_.id(), session_.project());
+    studio::makeCover(host_.tools(), host_.background(), session_.id(), session_.whole());
     host_.background().settle(kCoverWait);
     session_.stage().rest();  // other apps may need the decoders
 }
@@ -66,7 +67,7 @@ void EditorScreen::leave() {
     closePanel();
     session_.pause();
     session_.save();
-    studio::makeCover(host_.tools(), host_.background(), session_.id(), session_.project());
+    studio::makeCover(host_.tools(), host_.background(), session_.id(), session_.whole());
     host_.goHome();
 }
 
@@ -102,7 +103,9 @@ bool EditorScreen::onKey(Key key) {
         case Key::Back:
             if (panel_) closePanel();
             else if (wide_) wide_ = false;
+            else if (session_.choosing()) session_.stopChoosing();
             else if (session_.selected() != nullptr) session_.select(timeline::ClipId::None);
+            else if (session_.inGroup()) session_.leaveGroup();
             else leave();
             break;
         case Key::Space:
@@ -143,6 +146,11 @@ void EditorScreen::toggleKeyframe() {
         if (sound) switchKey(changed.sound.volume, local, on);
         else for (const auto member : kKeyed) switchKey(changed.look.transform.*member, local, on);
     });
+}
+
+void EditorScreen::enterGroup(timeline::ClipId group) {
+    closePanel();
+    session_.enterGroup(group);
 }
 
 void EditorScreen::openTransition(timeline::ClipId clip) {
@@ -199,8 +207,8 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     const float below = panel_ ? std::max(p.u(panel_->height()), typing ? 0.0f : p.u(kTimeline + size::toolbar)) : p.u(kTimeline + size::toolbar);
     Rect work = landscape ? rest.cutRight(rest.w * 0.5f) : rest.cutBottom(std::min(below, rest.h * 0.62f));
     drawTransport(p, rest.cutBottom(p.u(kTransport)));
-    preview_.draw(p, rest, panel_ && panel_->looksClosely() ? PreviewView::Use::CloseUp : PreviewView::Use::Arrange);
-    if (panel_ && !session_.playing()) {
+    preview_.draw(p, rest, session_.showsWhole() ? PreviewView::Use::Watch : panel_ && panel_->looksClosely() ? PreviewView::Use::CloseUp : PreviewView::Use::Arrange);
+    if (panel_ && !session_.playing() && !session_.showsWhole()) {
         const Painter::Clipped clipped = p.clip(rest);
         panel_->drawOver(p, preview_.movie());
     }
@@ -213,7 +221,31 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     if (session_.playing()) p.keepMoving();
 }
 
+// Inside of a group: the way back out, and what the preview shows.
+void EditorScreen::drawGroupBar(Painter& p, Rect rect) {
+    const auto leave = [this] {
+        closePanel();
+        session_.leaveGroup();
+    };
+    p.iconButton(rect.cutLeft(p.u(size::bar)), Icon::Back, leave);
+    rect.cutRight(p.u(8));
+    p.button(rect.cutRight(p.u(66)).inset(0, p.u(8)), "Done", leave, ButtonStyle::Accent);
+    p.iconButton(rect.cutRight(p.u(42)), session_.showsWhole() ? Icon::Eye : Icon::EyeOff, [this] {
+        session_.showWhole(!session_.showsWhole());
+        preview_.repaint();
+        session_.say(session_.showsWhole() ? "The preview shows the whole movie" : "The preview shows only this group");
+    }, session_.showsWhole() ? color::accent : color::text);
+    std::string way = session_.project().name.empty() ? "Project" : session_.project().name;
+    const std::vector<const timeline::Clip*> groups = session_.groups();
+    if (groups.empty()) return;
+    for (size_t i = 0; i + 1 < groups.size(); i++) way += "  \u203A  " + groups[i]->as<timeline::GroupContent>()->name;
+    Rect text = rect.inset(0, p.u(7));
+    p.label(text.cutTop(text.h * 0.42f), way, Font::Small, color::muted);
+    p.label(text, groups.back()->as<timeline::GroupContent>()->name, Font::Body);
+}
+
 void EditorScreen::drawBar(Painter& p, Rect rect) {
+    if (session_.inGroup()) return drawGroupBar(p, rect);
     p.iconButton(rect.cutLeft(p.u(size::bar)), Icon::Back, [this] { leave(); });
     rect.cutRight(p.u(8));
     p.button(rect.cutRight(p.u(66)).inset(0, p.u(8)), "Export", [this] {

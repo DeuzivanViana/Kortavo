@@ -23,6 +23,8 @@ ClipId insertContentIntoMain(Project& project, timeline::Content content, Micros
 // Cuts a clip in two; the right half is the new one.
 Status split(Project& project, ClipId id, Micros at, ClipId* right = nullptr);
 void remove(Project& project, ClipId id);
+// Cuts `local` off the start of a clip that is on no track; it stays where it is.
+void dropStart(Clip& clip, Micros local);
 ClipId duplicate(Project& project, ClipId id);
 struct Span {
     Micros from, to;

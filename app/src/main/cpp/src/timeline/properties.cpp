@@ -52,7 +52,7 @@ constexpr Property kProperties[] = {
     {"tilt-y", "Tilt aside", -180, 180, 0, Unit::Degrees, place<&Transform::tiltY>},
     {"z", "Depth", -5, 5, 0, Unit::Signed, place<&Transform::z>},
     {"blur", "Blur", 0, 1, 0, Unit::Percent, place<&Transform::blur>},
-    {"volume", "Volume", 0, 2, 1, Unit::Percent, [](Clip& clip) { return clip.as<MediaContent>() == nullptr ? nullptr : &clip.sound.volume; }},
+    {"volume", "Volume", 0, 2, 1, Unit::Percent, [](Clip& clip) { return clip.as<MediaContent>() == nullptr && clip.as<GroupContent>() == nullptr ? nullptr : &clip.sound.volume; }},
 
     {"filter", "Filter", 0, 1, 0, Unit::Percent, [](Clip& clip) { return &clip.look.filter.amount; }, [](const Clip& clip) { return !clip.look.filter.id.empty(); }},
 
