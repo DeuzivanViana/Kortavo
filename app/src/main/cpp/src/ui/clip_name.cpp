@@ -18,7 +18,10 @@ std::string nameOf(const timeline::Project& project, const timeline::Clip& clip)
             const auto* entry = render::findOutline(shape.outline);
             return entry == nullptr ? "Shape" : std::string(entry->label);
         }
-        std::string operator()(const timeline::BackdropContent&) const { return "Backdrop"; }
+        std::string operator()(const timeline::BackdropContent& backdrop) const {
+            const auto* pattern = render::findPattern(backdrop.pattern);
+            return pattern == nullptr ? "Background" : std::string(pattern->label);
+        }
         std::string operator()(const timeline::ModelContent& model) const {
             if (const auto* form = model::findForm(model.form)) return std::string(form->label);
             const timeline::Asset* asset = project.asset(model.asset);

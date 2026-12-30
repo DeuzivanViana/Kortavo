@@ -20,6 +20,8 @@ public:
 
     virtual std::string_view title() const = 0;
     virtual float height() const { return 250; }  // in units, with the title
+    // Before each frame.
+    virtual void update() {}
     virtual void draw(Painter& p, Rect rect) = 0;
     // False when what it is about is gone, and it closes.
     virtual bool stillFits() const { return true; }
@@ -94,12 +96,16 @@ private:
     float top_, y_;
 };
 
+constexpr float kPictureTime = 0.07f;  // seconds of each picture of what moves
+
 struct Tile {
     std::string_view id, label;
 };
 // Which moment of what moves is shown now. An entrance stays when it has arrived, for longer than it moved; going is
 // coming backwards. Those beside each other begin one after another: all at once would look like a flash.
 int momentAt(double seconds, size_t number, bool isLoop, bool backwards);
+// The same of a backdrop, which goes there and back.
+int swingAt(double seconds);
 // Entries of a catalog as pictures in a grid, "None" first when `none`.
 void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Tile>& tiles, std::string_view current, bool none, Scroll& scroll,
                const std::function<void(const std::string&)>& pick, bool backwards = false);

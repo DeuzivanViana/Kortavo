@@ -243,8 +243,8 @@ panels::PanelPtr styleText(Desk& desk) { return panels::text(desk, false); }
 constexpr Tool kProjectTools[] = {
     {Icon::Edit, "Edit", nullptr, selectUnderPlayhead},
     {Icon::Ratio, "Format", nullptr, openPanel<panels::canvas>},
-    {Icon::Media, "Media", nullptr, addMedia},
-    {Icon::Overlay, "Overlay", nullptr, [](Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Overlay); }},
+    {Icon::Media, "Media", nullptr, openPanel<panels::addMedia>},
+    {Icon::Overlay, "Overlay", nullptr, openPanel<panels::addOverlay>},
     {Icon::Music, "Audio", nullptr, [](Desk& desk) { pickInto(desk, PickKind::Sounds, ImportAs::Sound); }},
     {Icon::Beat, "Auto beat", nullptr, openPanel<panels::rhythm>},
     {Icon::Text, "Text", nullptr, [](Desk& desk) { add(desk, timeline::TextContent{.text = panels::kNewText, .style = {.shadow = 0.05f}, .karaoke = {}, .words = {}}, nullptr, writeText); }},
@@ -256,7 +256,7 @@ constexpr Tool kProjectTools[] = {
     {Icon::Effect, "Effects", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, nullptr, panels::effect); }},
     {Icon::Filter, "Filters", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, nullptr, panels::filter); }},
     {Icon::Adjust, "Adjust", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, nullptr, panels::adjust); }},
-    {Icon::Background, "Backdrops", nullptr, openPanel<panels::backdrops>},
+    {Icon::Background, "Backgrounds", nullptr, openPanel<panels::backdrops>},
     {Icon::Group, "Group", nullptr, choose},
     {Icon::Link, "Link", nullptr, toggleLink},
     {Icon::Settings, "Utilities", nullptr, openPanel<panels::utilities>},
@@ -282,12 +282,12 @@ constexpr Tool kClipTools[] = {
     {Icon::Level, "Level", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, [](Desk& desk) { studio::levelVolume(desk.session(), desk.host().worker()); }},
     {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio; }, openPanel<panels::rhythm>},
     {Icon::Sticker, "Shape", [](const Selected& s) { return s.clip.as<timeline::ShapeContent>() != nullptr; }, openPanel<panels::shape>},
+    {Icon::Background, "Background", [](const Selected& s) { return s.clip.as<timeline::BackdropContent>() != nullptr; }, openPanel<panels::backdrop>},
     {Icon::Body, "Body", [](const Selected& s) { return s.isBody(); }, openPanel<panels::body>},
     {Icon::Camera, "Camera", [](const Selected& s) { return s.isCamera(); }, openPanel<panels::camera>},
     {Icon::Points, "Points", [](const Selected& s) { return s.isText() || s.clip.as<timeline::ShapeContent>() != nullptr; }, panels::editPoints},
     {Icon::Keyframe, "Keyframes", nullptr, openPanel<panels::keyframes>},
     {Icon::Animation, "Animation", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::animation>},
-    {Icon::Style, "Color", [](const Selected& s) { return s.clip.as<timeline::BackdropContent>() != nullptr; }, openPanel<panels::backdropColor>},
     {Icon::Effect, "Effects", [](const Selected& s) { return s.hasLook(); }, openPanel<panels::effect>},
     {Icon::Filter, "Filters", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::filter>},
     {Icon::Adjust, "Adjust", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::adjust>},
@@ -316,7 +316,8 @@ constexpr Tool kChoiceTools[] = {
 
 }  // namespace
 
-void addMedia(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Main); }
+void importMedia(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Main); }
+void importOverlay(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Overlay); }
 void addBodies(Desk& desk) { pickInto(desk, PickKind::Bodies, ImportAs::Body); }
 void dressBody(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Skin); }
 

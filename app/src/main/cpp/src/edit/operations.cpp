@@ -142,6 +142,7 @@ ClipId addClip(Project& project, timeline::Content content, Micros at, Micros du
 void dropStart(Clip& clip, Micros local) {
     if (auto* group = clip.as<timeline::GroupContent>()) group->start = std::max<Micros>(0, group->start + local);
     if (auto* media = clip.as<MediaContent>()) media->sourceStart = std::max<Micros>(0, timeline::sourceTimeAt(*media, local));
+    if (auto* backdrop = clip.as<timeline::BackdropContent>()) backdrop->start += std::llround(static_cast<double>(local) * static_cast<double>(backdrop->speed));
     timeline::forEachAnimated(clip, [local](timeline::Animated& property) { property = property.from(local); });
     dropEffectsBefore(clip, local);
     if (auto* text = clip.as<TextContent>()) {

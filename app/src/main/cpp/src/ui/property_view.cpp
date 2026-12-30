@@ -34,6 +34,12 @@ PropertyView::PropertyView(const timeline::Property& property, const timeline::C
         if (entry != nullptr) owner = entry->label;
         if (!property.id.ends_with("-dial-1") && !property.id.ends_with("-dial-2") && !property.id.ends_with("-dial-3")) return;
         if (entry != nullptr) dial = entry->dials[numberAt(property.id.size() - 1)];
+    } else if (property.id.starts_with("pattern-")) {
+        const auto* backdrop = clip.as<timeline::BackdropContent>();
+        const render::PatternEntry* pattern = backdrop == nullptr ? nullptr : render::findPattern(backdrop->pattern);
+        if (pattern != nullptr && ((property.id == "pattern-line" && !pattern->hasLines) || (property.id == "pattern-glow" && !pattern->glows))) label.clear();
+        if (!property.id.starts_with("pattern-dial-")) return;
+        if (pattern != nullptr) dial = pattern->dials[numberAt(13)];
     } else {
         return;
     }
@@ -61,6 +67,7 @@ std::string PropertyView::text(float value) const {
         case Unit::Count: return std::to_string(std::lround(value));
         case Unit::Number: return decimal(value);
         case Unit::Seconds: return decimal(value) + " s";
+        case Unit::Thousandths: return decimal(value * 1000);
         case Unit::Percent:
         case Unit::Factor: break;
     }
@@ -74,6 +81,7 @@ std::optional<float> PropertyView::parsed(std::string_view text) const {
     float value = std::strtof(number.c_str(), &end);
     if (end == number.c_str() || !std::isfinite(value)) return std::nullopt;
     if (unit_ == Unit::Signed || unit_ == Unit::Percent || unit_ == Unit::Factor) value /= 100;
+    if (unit_ == Unit::Thousandths) value /= 1000;
     if (unit_ == Unit::Count) value = std::round(value);
     return std::clamp(value, std::min(from_, to_), std::max(from_, to_));
 }

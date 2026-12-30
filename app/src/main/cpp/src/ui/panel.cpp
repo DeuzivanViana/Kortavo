@@ -6,7 +6,6 @@ namespace kortavo::ui {
 namespace {
 
 constexpr float kTile = 66, kTileLabel = 20, kTileGap = 8, kDot = 28;
-constexpr float kPictureTime = 0.07f;  // seconds of each picture of a movement
 constexpr int kRest = 22;              // pictures long
 constexpr size_t kLater = 3;           // pictures, for each one after the first
 
@@ -80,10 +79,17 @@ int momentAt(double seconds, size_t number, bool isLoop, bool backwards) {
     return backwards ? kMoments - 1 - moment : moment;
 }
 
+int swingAt(double seconds) {
+    constexpr int kLast = engine::Samples::kMoments - 1;
+    const auto tick = static_cast<int>(static_cast<int64_t>(seconds / kPictureTime) % (2 * kLast));
+    return tick <= kLast ? tick : 2 * kLast - tick;
+}
+
 void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Tile>& tiles, std::string_view current, bool none, Scroll& scroll,
                const std::function<void(const std::string&)>& pick, bool backwards) {
     const bool isLoop = kind == engine::SampleKind::Loop, moves = engine::isFilm(kind);
     if (moves) p.lookAgainIn(kPictureTime);
+    const auto pictureOf = [&](size_t number) { return static_cast<size_t>(engine::isBackdrop(kind) ? swingAt(p.seconds) : momentAt(p.seconds, number, isLoop, backwards)); };
     std::vector<Tile> all;
     if (none) all.push_back({"", "None"});
     all.insert(all.end(), tiles.begin(), tiles.end());
@@ -99,7 +105,7 @@ void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::S
         const bool on = all[i].id == current;
         p.canvas.fill(box, color::raised, p.u(radius::medium));
         if (all[i].id.empty()) p.icon(box, Icon::Close, color::muted);
-        else if (const auto film = samples.film(kind, all[i].id)) p.canvas.picture((*film)[film->size() > 1 ? static_cast<size_t>(momentAt(p.seconds, i, isLoop, backwards)) : 0], box, p.u(radius::medium));
+        else if (const auto film = samples.film(kind, all[i].id)) p.canvas.picture((*film)[film->size() > 1 ? pictureOf(i) : 0], box, p.u(radius::medium));
         if (on) p.canvas.outline(box, color::accent, p.u(radius::medium), p.u(2));
         p.label({box.x, box.bottom() + p.u(2), side, p.u(kTileLabel - 2)}, all[i].label, Font::Small, on ? color::text : color::muted, Side::Center);
         p.onTap(whole, [pick, id = std::string(all[i].id)] { pick(id); });

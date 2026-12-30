@@ -203,18 +203,62 @@ std::span<const SpokenEntry> spokenWays();
 const SpokenEntry* findSpokenWay(std::string_view id);
 const SpokenEntry& spokenWay(timeline::Karaoke karaoke);
 
+// ---------------------------------------------------------------- backdrops: GLSL ES 3.00 too
+
+enum class PatternGroup { Lines, Shapes, Colors, Light };
+std::span<const std::string_view> patternGroups();  // their names
+
+// `code` defines `vec3 pattern(vec2 uv)`; uv goes from 0 to 1 where nothing bends it, and beyond where something does. It
+// has the colors `first`, `second` and `third`, `dial1` to `dial3`, `time`, `aspect`, `noise`, and what
+// gl/pattern_shader.cpp gives: lines that are as thick and as soft everywhere, however the pattern is bent.
+struct PatternEntry {
+    std::string_view id, label;
+    PatternGroup group;
+    std::array<Dial, 3> dials;
+    bool hasLines, glows;
+    std::string_view code;
+};
+std::span<const PatternEntry> patterns();
+const PatternEntry* findPattern(std::string_view id);
+
+// What bends a pattern. `code` defines `vec2 warp(vec2 p)`: how far the place p is pushed at full strength, both in canvas
+// heights from the middle, from `time` and the same tools.
+struct WarpEntry {
+    std::string_view id, label, code;
+};
+std::span<const WarpEntry> warps();
+const WarpEntry* findWarp(std::string_view id);
+
+// Three colors that go together.
+struct PaletteEntry {
+    std::string_view id, label;
+    Color first, second, third;
+};
+std::span<const PaletteEntry> palettes();
+
+// A backdrop ready to use: backdrop_presets.cpp.
+struct BackdropPreset {
+    std::string_view id, label;
+    std::string_view pattern, palette, warp;
+    float bend = 0.5f, bendSize = 1, speed = 1;
+    std::array<float, 3> dials{timeline::kNotSet, timeline::kNotSet, timeline::kNotSet};  // not set: as the pattern begins
+    float line = 0.003f, glow = 0, zoom = 1, turn = 0;
+};
+std::span<const BackdropPreset> backdropPresets();
+timeline::BackdropContent makeBackdrop(const BackdropPreset& preset);
+// Of a pattern alone, with nothing that bends it.
+timeline::BackdropContent makeBackdrop(std::string_view pattern);
+// Another pattern with everything else as it is.
+void setPattern(timeline::BackdropContent& backdrop, std::string_view pattern);
+void setPalette(timeline::BackdropContent& backdrop, const PaletteEntry& palette);
+// Any of the countless others; the same number gives the same one.
+timeline::BackdropContent surprise(uint32_t number);
+
 // ---------------------------------------------------------------- names only; who draws them knows the rest
 
 struct NamedEntry {
     std::string_view id, label;
 };
-// `code` defines `vec3 pattern(vec2 uv)` from `first`, `second`, `time`, `aspect` and `noise`.
-struct PatternEntry {
-    std::string_view id, label, code;
-};
-std::span<const PatternEntry> patterns();
-const PatternEntry* findPattern(std::string_view id);
-
 std::span<const NamedEntry> fonts();  // platform/font_book.cpp and own_fonts.cpp have their files
 
 }  // namespace kortavo::render

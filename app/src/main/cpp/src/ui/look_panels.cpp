@@ -232,26 +232,6 @@ private:
     Scroll scroll_;
 };
 
-// ---------------------------------------------------------------- the two colors of a backdrop
-
-class ColorPanel final : public ClipPanel {
-public:
-    using ClipPanel::ClipPanel;
-
-    std::string_view title() const override { return "Color"; }
-    float height() const override { return 160; }
-    bool stillFits() const override { return ClipPanel::stillFits() && clip().as<timeline::BackdropContent>() != nullptr; }
-
-    void draw(Painter& p, Rect rect) override {
-        const auto& backdrop = *clip().as<timeline::BackdropContent>();
-        drawColors(p, rect.cutTop(p.u(46)), backdrop.first, first_, [this](Color to) { apply([to](Clip& c) { c.as<timeline::BackdropContent>()->first = to; }); });
-        drawColors(p, rect.cutTop(p.u(46)), backdrop.second, second_, [this](Color to) { apply([to](Clip& c) { c.as<timeline::BackdropContent>()->second = to; }); });
-    }
-
-private:
-    Scroll first_, second_;
-};
-
 }  // namespace
 
 PanelPtr filter(Desk& desk) { return std::make_unique<FilterPanel>(desk); }
@@ -260,6 +240,5 @@ PanelPtr crop(Desk& desk) { return std::make_unique<CropPanel>(desk); }
 PanelPtr mask(Desk& desk) { return std::make_unique<MaskPanel>(desk); }
 PanelPtr chromaKey(Desk& desk) { return std::make_unique<ChromaPanel>(desk); }
 PanelPtr transition(Desk& desk) { return std::make_unique<TransitionPanel>(desk); }
-PanelPtr backdropColor(Desk& desk) { return std::make_unique<ColorPanel>(desk); }
 
 }  // namespace kortavo::ui::panels

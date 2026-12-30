@@ -1,5 +1,6 @@
 #pragma once
 
+#include <initializer_list>
 #include <string>
 #include <string_view>
 
@@ -21,6 +22,19 @@ std::string shapeShader();
 std::string pieceShader();
 extern const std::string_view kBodyVertex;    // a body in space
 std::string bodyShader();                  // its color, its picture and the light on it
-std::string patternShader(const render::PatternEntry& pattern);
+
+// A pattern and what bends it, which are one program: pattern_shader.cpp.
+struct BentPattern {
+    BentPattern(const render::PatternEntry& pattern, const render::WarpEntry* warp);
+
+    std::string id;
+    const render::PatternEntry& pattern;
+    const render::WarpEntry* warp;  // null: nothing
+};
+std::string patternShader(const BentPattern& bent);
+
+// What every shader begins with, and what the entries of render/catalog.h may use.
+extern const std::string_view kHeader, kTools;
+std::string joined(std::initializer_list<std::string_view> parts);
 
 }  // namespace kortavo::gl

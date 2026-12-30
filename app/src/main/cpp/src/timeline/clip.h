@@ -115,13 +115,22 @@ struct ShapeContent {
     bool operator==(const ShapeContent&) const = default;
 };
 
-// A picture made of two colors: a plain card, a gradient, moving patterns.
+// A picture made by a formula of render/patterns.cpp from three colors, which may be bent on its way to the screen: a plain
+// card, a gradient, a grid that waves.
 struct BackdropContent {
     std::string pattern;
-    Color first, second;
+    Color first, second, third{255, 255, 255};  // the ground, what is drawn on it, and what stands out
+    std::array<Animated, 3> dials{};            // what they are is in the entry of the pattern
+    Animated zoom = 1, turn = 0;
+    Animated line = 0.003f, glow = 0;  // of patterns that have lines: how thick, in canvas heights
+    std::string warp;                  // what bends it, an entry of render/warps.cpp; empty: nothing
+    Animated bend = 0.5f, bendSize = 1;
+    float speed = 1;   // 0: it stands still
+    Micros start = 0;  // the moment of its movement the clip begins with
 
     bool operator==(const BackdropContent&) const = default;
 };
+constexpr float kFastestBackdrop = 4;
 
 // Changes everything drawn below it while it lasts, with the effect, filter and adjustments of its Look.
 struct EffectContent {

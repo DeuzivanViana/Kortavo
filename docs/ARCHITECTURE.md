@@ -150,6 +150,14 @@ The first one gets the picture of the layer and each other what the one before i
 at the moment, and the compositor goes from one texture to another. Dials belong to their entry, so panel, keyframes and file need
 nothing for a new effect.
 
+## Backgrounds
+
+A `timeline::BackdropContent` is a formula, not a file: a pattern, what bends it, three colors and some numbers. `render::patternAt`
+gives them for one moment, and `gl/pattern_shader.cpp` makes one program of the pattern and the warp. The warp moves the place that is
+asked for, and the pattern measures its lines on the canvas afterwards, so they are as thick and as soft however much they are bent and
+however large the movie is. Any pattern therefore goes with any warp. `start` counts in the time of the movement, which is why both
+halves of a cut backdrop go on where the other ends. The panel of a backdrop plays its clip over and over (`Panel::update`).
+
 ## Points
 
 `studio::toPath` turns a shape or a text into a `timeline::Path`. A shape gives its corners; letters are painted large, and
@@ -177,7 +185,9 @@ a finger, which starts from the same project every time. The last two are one st
 | a number that keyframes move | a field, and an entry | `timeline/clip.h` or `look.h`, `timeline/properties.cpp` |
 | a body, a way for the camera to go | an entry with its triangles, or its keyframes | `model/forms.cpp`, `edit/camera_moves.cpp` |
 | a kind of 3D file | a reader | `model/model_file.h` |
-| a backdrop | an entry with its formula | `render/artwork.cpp` |
+| a pattern of backgrounds | an entry with its formula and dials | `render/patterns.cpp` |
+| a way to bend them | an entry with its formula | `render/warps.cpp` |
+| a palette, a ready background | an entry | `render/backdrop_presets.cpp` |
 | a font | an entry, and its file: in `fonts/` with its license, or one of the system | `render/artwork.cpp`, `platform/own_fonts.cpp`, `platform/font_book.cpp` |
 | a tool | an entry of the table, and an operation | `ui/tool_bar.cpp`, `edit/operations.cpp` |
 | a utility | an entry of the table | `ui/utility_panel.cpp` |

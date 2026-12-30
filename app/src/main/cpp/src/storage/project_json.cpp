@@ -137,7 +137,10 @@ void describe(V& v, Is<ShapeContent> auto& s) {
 }
 
 template <typename V>
-void describe(V& v, Is<BackdropContent> auto& b) { v("pattern", b.pattern); v("first", b.first); v("second", b.second); }
+void describe(V& v, Is<BackdropContent> auto& b) {
+    v("pattern", b.pattern); v("first", b.first); v("second", b.second); v("third", b.third); v("dials", b.dials); v("zoom", b.zoom); v("turn", b.turn);
+    v("line", b.line); v("glow", b.glow); v("warp", b.warp); v("bend", b.bend); v("bendSize", b.bendSize); v("speed", b.speed); v("start", b.start);
+}
 
 template <typename V>
 void describe(V& v, Is<ModelContent> auto& m) {
@@ -448,6 +451,10 @@ void repair(const Project& project, Clip& clip, Ids& ids) {
     if (auto* shape = clip.as<ShapeContent>()) {
         if (shape->drawn.size() > kMostDrawn) shape->drawn.resize(kMostDrawn);
         std::erase_if(shape->path, [nodes = size_t{0}](const Contour& contour) mutable { return contour.nodes.size() < 2 || (nodes += contour.nodes.size()) > kMostNodes; });
+    }
+    if (auto* backdrop = clip.as<BackdropContent>()) {
+        backdrop->speed = std::clamp(backdrop->speed, 0.0f, kFastestBackdrop);
+        backdrop->start = std::clamp<Micros>(backdrop->start, -kLongest, kLongest);
     }
     if (auto* group = clip.as<GroupContent>()) {
         group->name = validUtf8(group->name);
