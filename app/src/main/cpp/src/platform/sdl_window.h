@@ -8,6 +8,7 @@
 #include "platform/sdl_handles.h"
 #include "platform/sdl_phone.h"
 #include "ui/app.h"
+#include "ui/frame_pace.h"
 
 namespace kortavo::platform {
 
@@ -53,6 +54,7 @@ private:
     ui::Point density_{1, 1}, size_;  // pixels in a window coordinate, and all of them
     int keyboardHeight_ = 0;
     uint64_t keyboardLookedAt_ = 0;
+    ui::FrameLimit limit_;
     PinchTracker pinch_;
     bool open_ = true, fitted_ = false;
 };

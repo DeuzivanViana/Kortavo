@@ -50,11 +50,11 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   listening, also when both are spoken in one movie, and can add an English translation. Any other language goes through the clipboard: copy the lines, translate them where you like,
   paste them back. Each language has its own track and look.
 - **Sound**: volume, leveling, fades, the sound taken off a video, voice-over, beats.
-- **Export** up to 4K at 60 frames a second, in H.264 or H.265, to the gallery. While it works, the movie grows out of a
-  fractal made of its own frames, with the frame, the speed, the bit rate and more beside it.
+- **Export** up to 4K at 60 frames a second, in H.264 or H.265, to the gallery. While it works, its frames appear
+  square by square, with the frame, the speed, the bit rate and more beside it.
 - **Utilities**: cut the silences out, save a picture, step frame by frame, scopes for light and colors, guides for thirds and
   for what the apps cover, and more.
-- Ten themes, or dark and light as the phone. The timeline shows a section for each kind of track; a tap on its name hides or
+- Ten themes, or dark and light as the phone. The app itself can be limited to 60 frames a second, to spare the battery. The timeline shows a section for each kind of track; a tap on its name hides or
   silences it. The preview uses small copies of large videos and adapts to the speed of the phone; the export
   always reads the originals.
 - **Take a project to another device**: one `.kortavo` file holds the timeline, the settings of the project and every video, photo

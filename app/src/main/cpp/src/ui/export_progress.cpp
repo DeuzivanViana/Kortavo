@@ -44,7 +44,8 @@ void ExportProgress::draw(Painter& p, Rect rect, const engine::ExportWatch::Stat
     const Rect place = rect.cutTop(std::max(rect.h - numbers, p.u(120)));
     const float height = std::min(place.h, place.w / aspect), width = height * aspect;
     const Rect frame{place.center().x - width / 2, place.center().y - height / 2, width, height};
-    p.canvas.fractal(state.picture, frame, p.u(radius::medium), {.part = drawn, .seconds = static_cast<float>(p.seconds - started_), .tint = color::accent, .ground = color::surface});
+    p.canvas.fill(frame, color::surface, p.u(radius::medium));
+    p.canvas.unfinished(state.picture, frame, p.u(radius::medium), drawn, color::accent);
     p.canvas.outline(frame, color::line, p.u(radius::medium), p.u(1));
 
     rect.cutTop(p.u(10));

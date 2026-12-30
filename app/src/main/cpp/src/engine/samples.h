@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <map>
@@ -20,31 +22,36 @@ enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, Font, TextP
 class Samples {
 public:
     static constexpr int kSide = 144;
-    static constexpr int kMoments = 12;  // of what moves: entrances and loops
+    static constexpr int kMoments = 14;  // of what moves: entrances and loops
 
     Samples(Graphics& graphics, std::function<void()> wake);
     ~Samples();
 
     // The picture that filters, effects and transitions are tried on.
     void setBase(std::shared_ptr<const Pixels> base);
-    // Null until it is there. `moment`, below kMoments: of an entrance the last one is when it has arrived.
-    std::shared_ptr<const Pixels> get(SampleKind kind, std::string_view id, int moment = 0);
+    // Null until it is there.
+    std::shared_ptr<const Pixels> get(SampleKind kind, std::string_view id);
+    // Of what moves, all kMoments pictures or none, so that nothing flickers. Of an entrance, the last one is when it has
+    // arrived.
+    using Film = std::vector<std::shared_ptr<const Pixels>>;
+    std::shared_ptr<const Film> film(SampleKind kind, std::string_view id);
 
 private:
     struct Key {
         SampleKind kind;
         std::string id;
-        int moment = 0;
         auto operator<=>(const Key&) const = default;
     };
 
+    using Clock = std::chrono::steady_clock;
     struct Slot {
-        std::shared_ptr<const Pixels> pixels;
-        uint64_t used = 0;
+        std::shared_ptr<const Film> film;  // of one picture for what stands still
+        Clock::time_point used{};
     };
 
     void work();
-    void forgetMoments();  // those not seen for the longest time, when there are many
+    Key nextWish();       // what is on the screen now goes first
+    void forgetFilms();   // those not seen for a while, when there are many
 
     Graphics& graphics_;
     std::function<void()> wake_;
@@ -53,8 +60,7 @@ private:
     std::shared_ptr<const Pixels> base_;
     std::vector<Key> wishes_;
     std::map<Key, Slot> done_;
-    uint64_t uses_ = 0;
-    bool ends_ = false;
+    std::atomic<bool> ends_ = false;
     std::thread thread_;
 };
 

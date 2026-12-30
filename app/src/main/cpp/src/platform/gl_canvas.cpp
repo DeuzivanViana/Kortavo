@@ -54,15 +54,12 @@ void main() {
     result = paint * cover;
 })";
 
-constexpr float kFractalSide = 480;  // pixels
-
-// The picture appears cell by cell along a Hilbert curve. Where it is not yet, each point is moved by the Julia set of a
-// number that wanders on a circle, and shows the piece of the picture it comes closest to on its way.
-constexpr char kFractal[] = R"(#version 300 es
+// The picture appears square by square along a Hilbert curve, which goes from neighbor to neighbor.
+constexpr char kSquares[] = R"(#version 300 es
 precision highp float;
 uniform sampler2D picture;
-uniform float aspect, part, seconds, hasPicture;
-uniform vec3 tint, ground;
+uniform float part;
+uniform vec3 tint;
 in vec2 uv;
 out vec4 color;
 const int kLevels = 5;
@@ -79,30 +76,10 @@ float alongHilbert(vec2 at) {
     return (float(d) + 0.5) / float(side * side);
 }
 void main() {
-    vec2 z = (uv - 0.5) * 2.6 * (aspect > 1.0 ? vec2(1.0, 1.0 / aspect) : vec2(aspect, 1.0));
-    float turn = seconds * 0.12;
-    z = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * z;
-    vec2 c = 0.7885 * vec2(cos(seconds * 0.17 + 2.4), sin(seconds * 0.17 + 2.4));
-    float steps = 0.0, nearest = 10.0;
-    vec2 trapped = uv;
-    for (int i = 0; i < 48; i++) {
-        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
-        float far = dot(z, z);
-        if (far > 40.0) { steps = float(i) + 1.0 - log2(log2(far) * 0.5); break; }
-        float d = max(abs(z.x), abs(z.y));
-        if (d < nearest) { nearest = d; trapped = z; }
-        steps = float(i);
-    }
-    float glow = clamp(steps / 24.0, 0.0, 1.0);
-    vec3 folded = hasPicture > 0.5 ? texture(picture, fract(trapped * 0.5 + 0.5)).rgb : tint * (0.4 + 0.6 * smoothstep(1.0, 0.0, nearest));
-    vec3 paint = mix(ground, folded * 0.75 + tint * 0.25, sqrt(glow));
-    paint += tint * pow(glow, 3.0) * 0.35;
-    float place = alongHilbert(uv), front = part - place;
-    if (hasPicture > 0.5 && front >= 0.0 && part > 0.0) {
-        vec3 real = texture(picture, uv).rgb;
-        paint = mix(real, real * 0.4 + tint * 0.8, part >= 1.0 ? 0.0 : smoothstep(0.03, 0.0, front));
-    }
-    color = vec4(paint, 1.0);
+    float front = part - alongHilbert(uv);
+    if (front < 0.0) { color = vec4(0.0); return; }
+    vec3 real = texture(picture, uv).rgb;
+    color = vec4(mix(real, real * 0.4 + tint * 0.8, part >= 1.0 ? 0.0 : smoothstep(0.03, 0.0, front)), 1.0);
 })";
 
 Pixels pixelsOf(const SDL_Surface& surface) {
@@ -287,30 +264,21 @@ void GlCanvas::movie(unsigned texture, const ui::Rect& rect) {
     if (texture != 0) add(rect, {.texture = texture});
 }
 
-void GlCanvas::fractal(const std::shared_ptr<const Pixels>& pixels, const ui::Rect& rect, float radius, const Growth& growth) {
-    if (rect.w <= 0 || rect.h <= 0) return;
-    const float smaller = std::min(1.0f, kFractalSide / std::max(rect.w, rect.h));
-    const int width = std::max(2, static_cast<int>(rect.w * smaller)), height = std::max(2, static_cast<int>(rect.h * smaller));
-    if (!fractalProgram_) fractalProgram_ = std::make_unique<gl::Program>(gl::kCanvasVertex, std::string(kFractal));
-    if (!fractal_ || fractal_->width() != width || fractal_->height() != height) fractal_ = std::make_unique<gl::Target>(width, height);
+void GlCanvas::unfinished(const std::shared_ptr<const Pixels>& pixels, const ui::Rect& rect, float radius, float part, Color tint) {
     const Kept* kept = keep(pixels);
-    fractal_->bind();
+    if (kept == nullptr || rect.w <= 0 || rect.h <= 0 || part <= 0) return;
+    const int width = std::max(2, static_cast<int>(rect.w)), height = std::max(2, static_cast<int>(rect.h));
+    if (!squares_) squares_ = std::make_unique<gl::Program>(gl::kCanvasVertex, std::string(kSquares));
+    if (!unfinished_ || unfinished_->width() != width || unfinished_->height() != height) unfinished_ = std::make_unique<gl::Target>(width, height);
+    unfinished_->bind();
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
     glBindVertexArray(layout_);
-    const auto part = [](uint8_t value) { return static_cast<float>(value) / 255; };
-    fractalProgram_->use()
-        .set("upsideDown", 0)
-        .set("aspect", rect.w / rect.h)
-        .set("part", growth.part)
-        .set("seconds", growth.seconds)
-        .set("hasPicture", kept == nullptr ? 0 : 1)
-        .set("tint", part(growth.tint.r), part(growth.tint.g), part(growth.tint.b))
-        .set("ground", part(growth.ground.r), part(growth.ground.g), part(growth.ground.b));
-    if (kept != nullptr) fractalProgram_->setTexture("picture", 0, kept->texture.id());
-    fractalProgram_->draw();
+    const auto unit = [](uint8_t value) { return static_cast<float>(value) / 255; };
+    squares_->use().set("upsideDown", 0).set("part", part).set("tint", unit(tint.r), unit(tint.g), unit(tint.b)).setTexture("picture", 0, kept->texture.id());
+    squares_->draw();
     glBindVertexArray(0);
-    add(rect, {.radius = radius, .texture = fractal_->texture()});
+    add(rect, {.radius = radius, .texture = unfinished_->texture()});
 }
 
 // ---------------------------------------------------------------- text

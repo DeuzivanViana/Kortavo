@@ -31,6 +31,7 @@ public:
     void draw(Canvas& canvas, uint64_t now);
     // In how many seconds a frame is due even when no event comes.
     float nextFrame() const { return gestures_.isWaiting() ? std::min(nextFrame_, 0.03f) : nextFrame_; }
+    bool limitsFrames() const { return tools_.preferences.get().sixtyFrames; }
     bool isRunning() const { return running_; }
     bool wantsKeyboard() const;
 

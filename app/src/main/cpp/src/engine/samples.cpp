@@ -8,7 +8,8 @@ namespace {
 constexpr Color kGround = Color::fromHex(0x2B2B2A), kInk = Color::fromHex(0xE8EAED), kFirst = Color::fromHex(0x2A2D3A), kWarm = Color::fromHex(0xD9C3A5);
 constexpr float kMoment = 0.4f;  // of what moves
 constexpr Micros kShapeMoment = kSecond * 7 / 10;
-constexpr size_t kMostMoments = 320;  // pictures of movements that are kept: more than fit on a screen
+constexpr size_t kMostFilms = 40;
+constexpr std::chrono::seconds kStaysAtLeast{3};
 constexpr Micros kLoopTime = 2 * kSecond;
 
 bool moves(SampleKind kind) { return kind == SampleKind::Entrance || kind == SampleKind::Loop; }
@@ -177,31 +178,42 @@ void Samples::setBase(std::shared_ptr<const Pixels> base) {
     std::erase_if(wishes_, [](const Key& key) { return needsBase(key.kind); });
 }
 
-std::shared_ptr<const Pixels> Samples::get(SampleKind kind, std::string_view id, int moment) {
+std::shared_ptr<const Pixels> Samples::get(SampleKind kind, std::string_view id) {
+    const std::shared_ptr<const Film> pictures = film(kind, id);
+    return pictures ? pictures->front() : nullptr;
+}
+
+std::shared_ptr<const Samples::Film> Samples::film(SampleKind kind, std::string_view id) {
     const std::lock_guard lock(mutex_);
-    const auto [slot, isNew] = done_.try_emplace(Key{kind, std::string(id), moment});
+    const auto [slot, isNew] = done_.try_emplace(Key{kind, std::string(id)});
+    slot->second.used = Clock::now();
     if (isNew) {
         wishes_.push_back(slot->first);
         wished_.notify_one();
+        forgetFilms();
     }
-    slot->second.used = ++uses_;
-    const std::shared_ptr<const Pixels> pixels = slot->second.pixels;
-    if (isNew && moves(kind)) forgetMoments();
-    return pixels;
+    return slot->second.film;
 }
 
-void Samples::forgetMoments() {
-    std::vector<std::map<Key, Slot>::iterator> all;
+Samples::Key Samples::nextWish() {
+    const auto next = std::max_element(wishes_.begin(), wishes_.end(), [this](const Key& a, const Key& b) { return done_[a].used < done_[b].used; });
+    Key key = std::move(*next);
+    wishes_.erase(next);
+    return key;
+}
+
+void Samples::forgetFilms() {
+    std::vector<std::map<Key, Slot>::iterator> films;
     for (auto slot = done_.begin(); slot != done_.end(); ++slot) {
-        if (moves(slot->first.kind)) all.push_back(slot);
+        if (moves(slot->first.kind)) films.push_back(slot);
     }
-    if (all.size() <= kMostMoments) return;
-    // Several at once, not to look through all of them each time.
-    const auto last = all.begin() + static_cast<ptrdiff_t>(kMostMoments / 4);
-    std::nth_element(all.begin(), last, all.end(), [](const auto& a, const auto& b) { return a->second.used < b->second.used; });
-    for (auto old = all.begin(); old != last; ++old) {
-        std::erase_if(wishes_, [&](const Key& key) { return key == (*old)->first; });
-        done_.erase(*old);
+    if (films.size() <= kMostFilms) return;
+    std::sort(films.begin(), films.end(), [](const auto& a, const auto& b) { return a->second.used < b->second.used; });
+    // Never one that is on the screen, however large that is.
+    const Clock::time_point lately = Clock::now() - kStaysAtLeast;
+    for (size_t i = 0; i + kMostFilms < films.size() && films[i]->second.used < lately; i++) {
+        std::erase_if(wishes_, [&](const Key& key) { return key == films[i]->first; });
+        done_.erase(films[i]);
     }
 }
 
@@ -213,18 +225,20 @@ void Samples::work() {
     while (true) {
         wished_.wait(lock, [this] { return ends_ || !wishes_.empty(); });
         if (ends_) return;
-        const Key key = wishes_.front();
-        wishes_.erase(wishes_.begin());
+        const Key key = nextWish();
         const bool changed = base != base_;
         base = base_;
         lock.unlock();
         if (changed) picture = OnePicture(base);
         if (!painter) painter = graphics_.makeOffscreen();
-        auto pixels = painter ? std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, key.moment, picture), picture, kSide, kSide)) : nullptr;
+        auto film = std::make_shared<Film>();
+        for (int moment = 0; painter && moment < (moves(key.kind) ? kMoments : 1) && !ends_; moment++) {
+            film->push_back(std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, moment, picture), picture, kSide, kSide)));
+        }
         lock.lock();
         // Of an old picture by now: it was asked for again.
         const auto slot = done_.find(key);
-        if (slot != done_.end() && (base == base_ || !needsBase(key.kind))) slot->second.pixels = std::move(pixels);
+        if (slot != done_.end() && (base == base_ || !needsBase(key.kind))) slot->second.film = film->empty() ? nullptr : std::move(film);
         lock.unlock();
         if (wake_) wake_();
         lock.lock();

@@ -1,9 +1,12 @@
 #include <algorithm>
+#include <chrono>
+#include <thread>
 
 #include "check.h"
 #include "fakes.h"
 #include "ui/app.h"
 #include "ui/frame_pace.h"
+#include "ui/panel.h"
 #include "ui/property_view.h"
 #include "ui/theme.h"
 #include "ui/throw.h"
@@ -35,7 +38,7 @@ public:
     size_t fitLength(Font font, std::string_view text, float width) override { return std::min(text.size(), static_cast<size_t>(width / textHeight(font) * 2)); }
     void picture(const std::shared_ptr<const Pixels>&, const Rect&, float) override {}
     void movie(unsigned, const Rect&) override {}
-    void fractal(const std::shared_ptr<const Pixels>&, const Rect&, float, const Growth&) override {}
+    void unfinished(const std::shared_ptr<const Pixels>&, const Rect&, float, float, Color) override {}
     void setClip(const std::optional<Rect>&) override {}
 };
 
@@ -568,4 +571,49 @@ TEST(a_scene_is_made_with_a_body_and_a_camera) {
     if (camera == made.tracks.end()) return;
     const auto* content = camera->clips[0].as<timeline::CameraContent>();
     CHECK(content != nullptr && content->orbitY.keys().size() == 2);
+}
+
+TEST(the_app_keeps_to_sixty_frames_when_asked) {
+    const auto framesIn = [](uint64_t screenHz) {
+        FrameLimit limit;
+        const uint64_t refresh = 1'000'000'000 / screenHz, second = 1'000'000'000;
+        uint64_t now = second;
+        int frames = 0;
+        while (now < 3 * second) {
+            now += limit.waitFrom(now);
+            now = (now / refresh + 1) * refresh;  // the picture waits for its turn on the screen
+            frames++;
+        }
+        return frames / 2;
+    };
+    CHECK(framesIn(60) >= 59 && framesIn(60) <= 61);
+    CHECK(framesIn(90) >= 57 && framesIn(90) <= 61);
+    CHECK(framesIn(120) >= 57 && framesIn(120) <= 61);
+    CHECK(framesIn(30) >= 29);  // a slow one is not made slower
+}
+
+TEST(movements_are_shown_whole_or_not_at_all) {
+    fakes::FakeGraphics graphics;
+    engine::Samples samples(graphics, {});
+    CHECK(samples.film(engine::SampleKind::Entrance, "pop") == nullptr);
+    std::shared_ptr<const engine::Samples::Film> film;
+    for (int i = 0; i < 500 && !film; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        film = samples.film(engine::SampleKind::Entrance, "pop");
+    }
+    CHECK(film && film->size() == static_cast<size_t>(engine::Samples::kMoments));
+    // Many others do not take it away while it is looked at.
+    for (int i = 0; i < 100; i++) (void)samples.film(engine::SampleKind::Loop, "loop" + std::to_string(i));
+    CHECK(samples.film(engine::SampleKind::Entrance, "pop") == film);
+}
+
+TEST(previews_of_movements_rest_and_do_not_begin_together) {
+    int still = 0, together = 0;
+    for (int i = 0; i < 360; i++) {
+        const double seconds = i * 0.07 + 0.01;
+        still += momentAt(seconds, 0, false, false) == engine::Samples::kMoments - 1;
+        together += momentAt(seconds, 0, false, false) == 0 && momentAt(seconds, 1, false, false) == 0;
+    }
+    CHECK(still > 180);
+    CHECK_EQ(0, together);
 }

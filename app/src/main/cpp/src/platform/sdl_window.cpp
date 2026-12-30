@@ -83,6 +83,9 @@ void SdlWindow::wake() {
 void SdlWindow::run(ui::App& app, SdlPhone& phone, Mailbox& mailbox) {
     while (open_ && app.isRunning()) {
         waitForEvents(app);
+        if (app.limitsFrames()) {
+            if (const uint64_t wait = limit_.waitFrom(SDL_GetTicksNS()); wait > 0) SDL_DelayNS(wait);
+        }
         step(app, phone, mailbox);
     }
     app.onPause();

@@ -12,6 +12,7 @@ struct Preferences {
     Preview preview = Preview::Auto;
     bool vibration = true, snapping = true;
     bool thirds = false, safeAreas = false, scopes = false;  // over the preview, never in the movie
+    bool sixtyFrames = false;  // the program draws itself no more often; movies have their own number
     bool transformPad = false;  // moving, sizing and turning by dragging in an area instead of on sliders
     bool pointLens = true, pointSnapping = false, pointLock = false;  // while points are edited
 

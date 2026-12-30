@@ -10,8 +10,8 @@
 
 namespace kortavo::ui {
 
-// What an export shows while it works: the movie growing along a curve that fills the picture, with a fractal made of its
-// own frames where it is not done; and the numbers for who wants to know.
+// What an export shows while it works: its frames appearing square by square as if they were being drawn, and the numbers
+// for who wants to know.
 class ExportProgress {
 public:
     struct Movie {

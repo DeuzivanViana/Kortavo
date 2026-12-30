@@ -115,6 +115,9 @@ void SettingsView::drawExport(Painter& p, const Rect& rect) {
 
 void SettingsView::drawPhone(Painter& p, const Rect& rect) {
     Column rows(p, rect, scroll_, length_);
+    storage::PreferencesFile& file = host_.tools().preferences;
+    p.toggle(rows.row(44), "Limit the app to 60 FPS", file.get().sixtyFrames, [&file] { file.change([](Preferences& to) { to.sixtyFrames = !to.sixtyFrames; }); });
+    p.paragraph(rows.row(52), "Saves battery on screens of 90 or 120 Hz. Only for the app itself: movies are exported with as many frames as you choose.", Font::Small, color::faint);
     const auto fact = [&](std::string_view name, const std::string& value) {
         Rect row = rows.row(34);
         p.label(row.cutLeft(p.u(110)), name, Font::Small, color::muted);

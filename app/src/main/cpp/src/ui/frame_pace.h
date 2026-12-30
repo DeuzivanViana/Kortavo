@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
 
 namespace kortavo::ui {
 
@@ -31,6 +32,29 @@ private:
     }
 
     float average_ = 1.0f / 30, detail_ = 1, wait_ = 0.5f;
+};
+
+// Spares the battery of a phone with a fast screen: no more than 60 frames a second. Times are in nanoseconds.
+class FrameLimit {
+public:
+    static constexpr uint64_t kFrame = 1'000'000'000 / 60;
+
+    // How long to wait before the next frame begins; the caller waits that long.
+    uint64_t waitFrom(uint64_t now) {
+        const uint64_t due = last_ + kFrame;
+        // On a screen of 60 the screen itself keeps the time, and waiting for the rest would miss its turn.
+        if (last_ == 0 || now + kNearly >= due) {
+            last_ = now;
+            return 0;
+        }
+        last_ = due;
+        return due - now;
+    }
+
+private:
+    static constexpr uint64_t kNearly = 1'500'000;
+
+    uint64_t last_ = 0;
 };
 
 }  // namespace kortavo::ui

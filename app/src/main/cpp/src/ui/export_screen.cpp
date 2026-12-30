@@ -133,7 +133,7 @@ void ExportSheet::drawRunning(Painter& p, Rect rest) {
     });
     rest.cutBottom(p.u(10));
     if (progress_) progress_->draw(p, rest, watch_->state(), job_ ? job_->progress().fraction() : 1, kMovieShare);
-    p.lookAgainIn(0.06f);  // the phone has better things to do
+    p.lookAgainIn(0.1f);  // the phone has better things to do
 }
 
 void ExportSheet::drawDone(Painter& p, Rect rest) {
