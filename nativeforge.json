@@ -26,7 +26,7 @@
     "buildArguments": [],
     "buildJobs": null,
     "artifactPath": null,
-    "sourceDir": "src",
+    "sourceDir": "app/src/main/cpp/src",
     "runArguments": [],
     "precompiledHeader": null,
     "compilerCache": true,

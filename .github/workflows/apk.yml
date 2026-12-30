@@ -1,4 +1,4 @@
-# An APK of every commit and pull request, made by NativeForge's own export code (see tools/apk).
+# APKs of every commit and pull request, built with Gradle as Android Studio does.
 name: APK
 
 on:
@@ -7,19 +7,13 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Every commit keeps its APK; of a pull request only the newest state counts.
+# Every commit keeps its APKs; of a pull request only the newest state counts.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-
-env:
-  # A commit, not a branch: a change in NativeForge gets here only when this line changes.
-  # It takes one newer than 0.17.0, with the libraries whisper and android-bridge 1.4.
-  NATIVEFORGE_COMMIT: 7d18d7892e4b72704e56b518834e6d51d07ac5b1
-  NDK_VERSION: 27.2.12479018
 
 jobs:
   apk:
@@ -28,12 +22,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/checkout@v7
-        with:
-          repository: DeuzivanViana/NativeForge
-          ref: ${{ env.NATIVEFORGE_COMMIT }}
-          path: tools/apk/nativeforge
-
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -41,43 +29,55 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Install the NDK
-        run: |
-          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
-          if [ ! -x "$ndk/ndk-build" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
-          fi
-          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
-
-      - name: Test the tool that makes the APK
-        working-directory: tools/apk
-        run: ./nativeforge/gradlew -p . test
-
-      # Without the secrets, as in pull requests from forks, the APK gets a key of its own:
-      # it installs, but cannot update an app that is already there.
-      - name: Make the APK
-        working-directory: tools/apk
+      # Without the secrets, as in pull requests from forks, Gradle signs with a debug key of this machine:
+      # the APK installs, but cannot update an app that is already there.
+      - name: Take the signing key from the secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./nativeforge/gradlew -p . run
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing key: these APKs cannot update an installed app." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Copying the secret from a phone can add line breaks and spaces.
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > release.keystore
+          # A backslash is special in a .properties file.
+          {
+            echo "storeFile=release.keystore"
+            printf 'storePassword=%s\n' "${KEYSTORE_PASSWORD//\\/\\\\}"
+            printf 'keyAlias=%s\n' "${KEY_ALIAS//\\/\\\\}"
+            printf 'keyPassword=%s\n' "${KEY_PASSWORD//\\/\\\\}"
+          } > keystore.properties
 
-      - name: Check and name the APK
+      # Gradle installs the NDK and CMake that app/build.gradle.kts names.
+      - name: Build the APKs
+        run: ./gradlew :app:assembleRelease
+
+      - name: Check and name the APKs
         env:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           mkdir dist
-          apk="dist/Kortavo-${COMMIT::7}.apk"
-          mv tools/apk/build/apk/*.apk "$apk"
-          "$tools/zipalign" -c -P 16 4 "$apk"
-          "$tools/apksigner" verify --print-certs "$apk" | grep SHA-256 | tee -a "$GITHUB_STEP_SUMMARY"
+          for kind in arm64-v8a universal; do
+            apk="dist/Kortavo-${COMMIT::7}-$kind.apk"
+            mv "app/build/outputs/apk/release/app-$kind-release.apk" "$apk"
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            "$tools/apksigner" verify --print-certs "$apk" | grep SHA-256 | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
-      # Not zipped, so that a phone can open the download.
+      # Not zipped, so that a phone can open the download. That takes one step for each file.
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/*.apk
+          path: dist/*-arm64-v8a.apk
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/*-universal.apk
           archive: false
           if-no-files-found: error

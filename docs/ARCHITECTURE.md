@@ -5,7 +5,7 @@ already work have to change?* For most features the answer is one, the table the
 
 ## Layers
 
-Each folder of `src/` is a layer. It may only include the ones it points to, directly or further down.
+The program is in `app/src/main/cpp`, and paths here begin there. Each folder of `src/` is a layer. It may only include the ones it points to, directly or further down.
 
 ```
 base      results, time, worker jobs, files, text
@@ -29,6 +29,20 @@ main.cpp  creates everything and connects it
 * `ui/` never sees the compositor and `gl/` never sees a button.
 * `CMakeLists.txt` makes each layer a library, and `tests/layering_test.cpp` reads every `#include` and fails when one points the
   wrong way. The picture above cannot quietly stop being true.
+
+## Around the program
+
+The repository is an Android Studio project in the format that NativeForge exports. `app/build.gradle.kts` builds `app/src/main/cpp` into
+`libnf_program.so`; `nativeforge/nativeforge.cmake` gives that build the libraries and flags it has on a phone, and `runtime/` has the
+activity that starts it. The `CMakeLists.txt` and `nativeforge.json` at the top are for NativeForge itself and for a computer.
+
+Some settings are therefore in two places. Change both:
+
+| Setting | Gradle | NativeForge |
+| --- | --- | --- |
+| id, version, target API | `app/build.gradle.kts` | `nativeforge.json`, `export` |
+| name, permissions, orientation | `app/src/main/AndroidManifest.xml` | `nativeforge.json`, `export` |
+| libraries, compiler flags | `nativeforge/project.cmake` | `nativeforge.json`, `packages` and `compilerFlags` |
 
 ## From a project to a picture
 

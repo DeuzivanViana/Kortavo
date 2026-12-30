@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The label is a literal string (not a resource) so the IDE can patch it in the binary manifest.
+         requestLegacyExternalStorage only matters on Android 10: there it lets programs with the
+         Shared storage permission use ordinary paths in shared storage (fopen on Documents/...),
+         as Android 9 and older and 11 and newer allow. Later versions ignore it for target 30+.
+
+         The exporter writes the target API the user chose over this manifest's (TargetSdk). Two
+         entries keep programs working the same when that is 36, on Android 16 and newer:
+         enableOnBackInvokedCallback=false keeps the Back key reaching them (SDL's AC_BACK,
+         raylib's KEY_BACK, the terminal), and the property keeps the chosen orientation on
+         tablets. API 37 ignores the property. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:allowBackup="true"
+        android:enableOnBackInvokedCallback="false"
+        android:requestLegacyExternalStorage="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Kortavo"
+        android:theme="@style/Theme.NativeForgeRuntime"
+        tools:targetApi="33">
+
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
+
+        <activity
+            android:name="io.nativeforge.runtime.template.LauncherActivity"
+            android:exported="true"
+            android:label="Kortavo"
+            android:screenOrientation="unspecified"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- In the IDE the graphical hosts get their own ":runner" task, so a program shows up next
+             to the IDE in the recent apps. An exported app is the program: the hosts keep the app's
+             default task affinity, so ProgramLauncher's NEW_TASK | CLEAR_TASK replaces this
+             launcher inside the app's one task and the recent apps show a single entry. Tapping
+             the app icon again then brings the running program back instead of restarting it. -->
+        <activity
+            android:name="io.nativeforge.feature.runner.NativeProgramActivity"
+            android:screenOrientation="unspecified"
+            tools:replace="android:screenOrientation"
+            tools:remove="android:taskAffinity" />
+        <activity
+            android:name="io.nativeforge.feature.runner.SdlProgramActivity"
+            android:screenOrientation="unspecified"
+            tools:replace="android:screenOrientation"
+            tools:remove="android:taskAffinity" />
+        <activity
+            android:name="io.nativeforge.feature.runner.Sdl2ProgramActivity"
+            android:screenOrientation="unspecified"
+            tools:replace="android:screenOrientation"
+            tools:remove="android:taskAffinity" />
+
+        <!-- Exported programs run in ConsoleActivity; the IDE's shell tabs are not needed here. -->
+        <activity
+            android:name="io.nativeforge.feature.terminal.TerminalSessionsActivity"
+            tools:node="remove" />
+    </application>
+</manifest>

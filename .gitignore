@@ -27,6 +27,8 @@ render.experimental.xml
 # Keystore files
 *.jks
 *.keystore
+*.p12
+keystore.properties
 
 # Google Services (e.g. APIs or Firebase)
 google-services.json
@@ -34,5 +36,5 @@ google-services.json
 # Android Profiling
 *.hprof
 
-# The checkout of NativeForge that makes the APK (tools/apk)
-/tools/apk/nativeforge/
+# Libraries that CMake downloads
+/nativeforge/packages/

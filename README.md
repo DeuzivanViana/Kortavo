@@ -83,17 +83,31 @@ has that permission.
 
 **Run tests (CTest)** checks everything but the drawing and the codecs.
 
+### With Android Studio or Gradle
+
+The repository is an Android Studio project, in the format that NativeForge exports. Open the folder and press **Run**, or in a terminal
+with JDK 17 or newer and the Android SDK (`ANDROID_HOME` set, its licenses accepted):
+
+```bash
+./gradlew assembleRelease    # APKs in app/build/outputs/apk/release/
+./gradlew bundleRelease      # app bundle for Google Play
+```
+
+There is one APK each for arm64-v8a, armeabi-v7a and x86_64, and `universal` with all three. The first build needs the internet: Gradle
+installs the NDK and CMake, and CMake downloads the libraries NativeForge uses and checks their SHA-256.
+
+Android updates an app only with one signed by the same key. To use yours, copy `keystore.properties.example` to `keystore.properties` and
+fill it in; without it, the APKs are signed with the debug key of the computer. NativeForge saves a key of yours in **Export**, **Signing key**,
+**Back up**; its own device key cannot leave the phone.
+
 ### On GitHub
 
-Every commit and pull request gets an APK for arm64-v8a and armeabi-v7a: open its run under
-[Actions](https://github.com/DeuzivanViana/Kortavo/actions/workflows/apk.yml) and download it below *Artifacts*. It is made by NativeForge's
-own export code, see [tools/apk](tools/apk).
+Every commit and pull request gets its APKs: open its run under
+[Actions](https://github.com/DeuzivanViana/Kortavo/actions/workflows/apk.yml) and download one below *Artifacts*. They are signed with the key in the
+secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Without them every run
+has another debug key, and the app before it has to be uninstalled first.
 
-Android updates an app only with one signed by the same key. The workflow uses the key in the secrets `RELEASE_KEYSTORE_BASE64`,
-`RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`; without them each APK gets a key of its own, and the
-app before it has to be uninstalled first.
-
-### On a computer
+### On a computer, without Android
 
 For work on the interface and for the tests, on Linux. It needs CMake 3.22, a C++20 compiler, SDL3, SDL3_image, SDL3_ttf, nlohmann-json,
 EGL and OpenGL ES; the programs `ffmpeg` and `ffprobe` do the work of the codecs. With whisper.cpp installed it writes captions too.
@@ -110,9 +124,11 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 
 | Folder | What is in it |
 | --- | --- |
-| `src/` | fourteen layers, each a library that may only use the ones below it |
-| `tests/` | tests of the layers, and of the whole program by what is written on its screen |
-| `tools/apk/` | makes the APK on GitHub, with NativeForge's code and the compiler of the NDK |
+| `app/src/main/cpp/src/` | the program: fourteen layers, each a library that may only use the ones below it |
+| `app/src/main/cpp/tests/` | tests of the layers, and of the whole program by what is written on its screen |
+| `app/` | the Android app around it: id, version, permissions, icon |
+| `nativeforge/` | gives Gradle's build the libraries and flags of NativeForge |
+| `runtime/` | the activities that run the program, from NativeForge ([zlib license](runtime/LICENSE)) |
 | `docs/` | how it is built, and the screenshots |
 
 ## License

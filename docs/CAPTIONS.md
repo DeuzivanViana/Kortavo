@@ -11,7 +11,7 @@ speaks, by loudness, and leaves the text to the user.
 
 ## Whisper
 
-`src/speech/` is the only place that knows [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT), the library `whisper` of
+`src/speech/` (of `app/src/main/cpp`, like every path here) is the only place that knows [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT), the library `whisper` of
 NativeForge. It runs on the processor of the phone, without a network.
 
 * **The model** is a file that is downloaded once. `captions/speech_model.cpp` lists the ones offered, with the SHA-256 each must have:
