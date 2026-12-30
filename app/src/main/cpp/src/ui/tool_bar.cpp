@@ -146,6 +146,7 @@ constexpr Tool kProjectTools[] = {
     {Icon::Media, "Media", nullptr, addMedia},
     {Icon::Overlay, "Overlay", nullptr, [](Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Overlay); }},
     {Icon::Music, "Audio", nullptr, [](Desk& desk) { pickInto(desk, PickKind::Sounds, ImportAs::Sound); }},
+    {Icon::Beat, "Auto beat", nullptr, openPanel<panels::rhythm>},
     {Icon::Text, "Text", nullptr, [](Desk& desk) { add(desk, timeline::TextContent{.text = panels::kNewText, .style = {.shadow = 0.05f}, .karaoke = {}, .words = {}}, nullptr, writeText); }},
     {Icon::Caption, "Captions", nullptr, openPanel<panels::captions>},
     {Icon::Voice, "Voice", nullptr, openPanel<panels::voice>},

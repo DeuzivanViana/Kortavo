@@ -9,6 +9,7 @@
 #include "captions/caption_track.h"
 #include "captions/languages.h"
 #include "captions/speech_model.h"
+#include "captions/spoken_language.h"
 #include "captions/subtitle_file.h"
 #include "captions/translation.h"
 #include "engine/transcription.h"
@@ -82,6 +83,9 @@ std::string spokenLanguage(const Tools& tools) {
     const std::string& chosen = tools.preferences.get().speechLanguage;
     if (!chosen.empty()) return chosen;
     const std::string own = tools.phone.language();
+    // Those two are told apart by listening.
+    const std::vector<std::string> both = captions::candidatesOf(captions::kPortugueseOrEnglish);
+    if (std::find(both.begin(), both.end(), own) != both.end()) return std::string(captions::kPortugueseOrEnglish);
     const auto known = captions::languages();
     return std::any_of(known.begin(), known.end(), [&own](const captions::Language& language) { return language.code == own; }) ? own : "auto";
 }

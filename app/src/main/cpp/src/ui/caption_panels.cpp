@@ -4,6 +4,7 @@
 #include "captions/caption_track.h"
 #include "captions/languages.h"
 #include "captions/speech_model.h"
+#include "captions/spoken_language.h"
 #include "studio/captioning.h"
 #include "ui/panels.h"
 
@@ -171,16 +172,19 @@ private:
         rect.cutBottom(p.u(8));
         Column rows(p, rect, scroll_, length_);
         p.label(rows.row(28), "Spoken language", Font::Small, color::muted);
-        std::vector<std::string_view> names{"Find it out"};
+        std::vector<captions::Language> choices{{captions::kPortugueseOrEnglish, "Português or English"}, {"auto", "Any language"}};
+        choices.insert(choices.end(), captions::languages().begin(), captions::languages().end());
+        std::vector<std::string_view> names;
         int current = 0;
         const std::string spoken = studio::spokenLanguage(session().tools());
-        for (const captions::Language& language : captions::languages()) {
-            if (language.code == spoken) current = static_cast<int>(names.size());
-            names.push_back(language.name);
+        for (const captions::Language& choice : choices) {
+            if (choice.code == spoken) current = static_cast<int>(names.size());
+            names.push_back(choice.name);
         }
-        p.chips(rows.row(36).inset(0, p.u(1)), names, current, languages_, [this](int i) {
-            preferences().change([i](storage::Preferences& to) { to.speechLanguage = i == 0 ? "auto" : std::string(captions::languages()[static_cast<size_t>(i - 1)].code); });
+        p.chips(rows.row(36).inset(0, p.u(1)), names, current, languages_, [this, choices](int i) {
+            preferences().change([&](storage::Preferences& to) { to.speechLanguage = std::string(choices[static_cast<size_t>(i)].code); });
         });
+        if (current < 2) p.label(rows.row(24), "The language is found out by listening, also when it changes", Font::Small, color::faint);
         p.toggle(rows.row(48), "English translation too", now.speechToEnglish, [this] { preferences().change([](storage::Preferences& to) { to.speechToEnglish = !to.speechToEnglish; }); });
         const Rect about = rows.row(52);
         p.paragraph(about, "Other languages: + Language in the captions. All is done on this phone. A long movie takes a while.", Font::Small, color::muted);

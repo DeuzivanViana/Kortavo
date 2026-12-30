@@ -496,3 +496,17 @@ TEST(empty_sections_of_the_timeline_invite) {
     user.look();
     CHECK(!user.sees("Add a text") && user.sees("Add an overlay"));
 }
+
+TEST(the_beat_becomes_marks) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Auto beat");
+    CHECK(user.sees("Every bar") && user.sees("Cut at marks"));
+    user.tap("Cut at marks");
+    CHECK(user.seesMessage());  // there are none yet
+    user.tap("Find the beat");
+    CHECK(user.waitsFor("Every beat"));  // a plain tone has no beat, and nothing breaks
+}

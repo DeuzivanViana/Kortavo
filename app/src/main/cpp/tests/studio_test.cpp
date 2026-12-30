@@ -173,7 +173,7 @@ TEST(a_model_is_checked_before_it_is_kept) {
 
 TEST(a_model_from_the_network_must_be_the_one_that_was_meant) {
     Desk desk;
-    CHECK_EQ(std::string("pt"), studio::spokenLanguage(desk.tools));
+    CHECK_EQ(std::string("pt+en"), studio::spokenLanguage(desk.tools));
     captions::SpeechModel model = captions::speechModels().front();
     desk.device.phone.served = "abc";
     studio::downloadModel(*desk.session, desk.worker, model);

@@ -4,6 +4,7 @@
 
 #include "audio/analysis.h"
 #include "audio/mixer.h"
+#include "audio/rhythm.h"
 #include "check.h"
 #include "samples.h"
 
@@ -146,4 +147,56 @@ TEST(loudness_leaves_out_the_silence) {
     CHECK(std::abs(progress.fraction() - 0.5f) < 0.01f);  // the tone ends half way
     CHECK(std::abs(loudness.level - 0.5f / std::numbers::sqrt2_v<float>) < 0.01f);
     CHECK(std::abs(loudness.peak - 0.5f) < 0.01f);
+}
+
+namespace {
+
+// A drum machine: the bass on the first and third beat, a snare of noise on the others, soft hats between, and a chord over it.
+Rhythm rhythmOf(double tempo, double seconds, double begins = 0, bool drums = true) {
+    RhythmFinder finder;
+    const double beat = 60 / tempo;
+    uint32_t random = 1;
+    std::vector<float> samples;
+    for (int64_t i = 0; i < static_cast<int64_t>(seconds * media::kSampleRate); i++) {
+        const double t = static_cast<double>(i) / media::kSampleRate, turn = 2 * std::numbers::pi;
+        random = random * 1664525 + 1013904223;
+        const double noise = static_cast<double>(random >> 16) / 32768 - 1;
+        double sound = 0.05 * (std::sin(turn * 220 * t) + std::sin(turn * 277 * t));
+        if (drums && t >= begins) {
+            const double at = (t - begins) / beat, since = (at - std::floor(at)) * beat, half = std::fmod(at + 0.5, 1.0) * beat;
+            const int number = static_cast<int>(at) % 4;
+            if (number % 2 == 0) sound += (number == 0 ? 0.8 : 0.5) * std::exp(-since * 25) * std::sin(turn * 60 * since);
+            else sound += 0.3 * std::exp(-since * 30) * noise;
+            sound += 0.05 * std::exp(-half * 90) * noise;
+        }
+        samples.insert(samples.end(), 2, static_cast<float>(sound));
+    }
+    finder.hear(samples.data(), samples.size() / 2);
+    return finder.found();
+}
+
+}  // namespace
+
+TEST(the_beat_of_music_is_found_at_any_tempo) {
+    for (const double tempo : {74.0, 97.0, 120.0, 128.0, 150.0}) {
+        const Rhythm rhythm = rhythmOf(tempo, 24, 0.37);
+        CHECK(std::fabs(rhythm.tempo - tempo) < 1);
+        size_t right = 0;
+        for (const Micros beat : rhythm.beats) {
+            const double at = (toSeconds(beat) - 0.37) * tempo / 60;
+            right += std::fabs(at - std::round(at)) * 60 / tempo < 0.03;
+        }
+        CHECK(right + 2 >= rhythm.beats.size() && rhythm.beats.size() + 3 >= static_cast<size_t>(23.6 * tempo / 60));
+        // A bar begins with the heavy drum.
+        const std::vector<Micros> bars = momentsOf(rhythm, RhythmStep::EveryBar);
+        const double bar = (toSeconds(bars[1]) - 0.37) * tempo / 240;
+        CHECK(std::fabs(bar - std::round(bar)) < 0.05);
+        CHECK(momentsOf(rhythm, RhythmStep::EverySecond).size() * 2 <= rhythm.beats.size() + 1);
+    }
+}
+
+TEST(no_beat_is_made_up) {
+    const Rhythm rhythm = rhythmOf(120, 12, 0, false);
+    CHECK(rhythm.tempo == 0 && rhythm.beats.empty() && rhythm.hits.size() <= 1);
+    CHECK(RhythmFinder().found().hits.empty());
 }

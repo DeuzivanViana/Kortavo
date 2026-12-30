@@ -23,7 +23,7 @@ struct Preferences {
     float quality = 0.5f;
 
     std::string speechModel;  // a file; empty: none yet
-    std::string speechLanguage;  // "auto": found out by listening; empty: the one of the phone
+    std::string speechLanguage;  // "auto" or "pt+en": found out by listening; empty: as the phone
     bool speechToEnglish = false;  // a translation besides
 
     bool operator==(const Preferences&) const = default;

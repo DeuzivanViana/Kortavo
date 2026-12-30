@@ -41,8 +41,9 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   Points can stick to a grid, the middle and each other, and be locked against slips.
 - **Texts and captions**: 13 ready looks, fonts, outline, shadow, box, words that light up as they are said. SRT and WebVTT files go in and
   out.
-- **Captions from speech**: whisper.cpp writes them on the phone itself, word by word, in the language it hears, and can
-  add an English translation. Any other language goes through the clipboard: copy the lines, translate them where you like,
+- **Auto beat**: finds the tempo of the music, marks every beat, bar or strong hit, and cuts or fits your clips to the marks.
+- **Captions from speech**: whisper.cpp writes them on the phone itself, word by word. It tells Portuguese from English by
+  listening, also when both are spoken in one movie, and can add an English translation. Any other language goes through the clipboard: copy the lines, translate them where you like,
   paste them back. Each language has its own track and look.
 - **Sound**: volume, leveling, fades, the sound taken off a video, voice-over, beats.
 - **Export** up to 4K at 60 frames a second, in H.264 or H.265, to the gallery. While it works, the movie grows out of a

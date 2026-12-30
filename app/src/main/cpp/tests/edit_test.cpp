@@ -371,3 +371,19 @@ TEST(the_stretch_of_an_effect_stays_on_its_pictures) {
     trimStart(s.project, s.a, 3 * kSecond);
     CHECK(s.project.clip(s.a)->look.effects.size() == 1 && s.project.clip(s.a)->look.effects[0].from == 0);
 }
+
+TEST(clips_are_cut_and_fitted_by_the_marks) {
+    samples::ThreeClips cut;
+    cut.project.markers = {4 * kSecond, 10 * kSecond, 15 * kSecond, 100 * kSecond};
+    CHECK_EQ(2, cutAtMarkers(cut.project));  // one mark lies on a cut already, one after the end
+    CHECK_EQ(size_t{5}, cut.project.main().clips.size());
+
+    samples::ThreeClips fit;
+    fit.project.markers = {kSecond / 10, 2 * kSecond, 3 * kSecond, 5 * kSecond, 60 * kSecond};
+    CHECK_EQ(3, fitToMarkers(fit.project));
+    CHECK_EQ(2 * kSecond, fit.project.clip(fit.a)->duration);
+    CHECK_EQ(kSecond, fit.project.clip(fit.b)->duration);
+    CHECK_EQ(5 * kSecond, fit.project.clip(fit.c)->end());
+    fit.project.markers = {30 * kSecond};
+    CHECK_EQ(0, fitToMarkers(fit.project));  // further than any of the files goes
+}

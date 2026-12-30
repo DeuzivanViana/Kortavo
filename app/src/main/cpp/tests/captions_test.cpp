@@ -5,6 +5,7 @@
 #include "captions/cue_layout.h"
 #include "captions/languages.h"
 #include "captions/speech_finder.h"
+#include "captions/spoken_language.h"
 #include "captions/subtitle_file.h"
 #include "captions/translation.h"
 #include "check.h"
@@ -144,4 +145,27 @@ TEST(languages_are_listed_once) {
     for (const Language& language : languages()) CHECK(codes.insert(language.code).second && !language.name.empty());
     CHECK_EQ(std::string_view("Português (Brasil)"), languageName("pt"));
     CHECK_EQ(std::string_view("xx"), languageName("xx"));
+}
+
+TEST(the_language_is_asked_where_most_is_said) {
+    // Ten seconds each: silence, speech, a pause at the end of the next, loud speech.
+    Speech speech;
+    speech.samples.resize(Speech::kRate * 40);
+    for (size_t i = 0; i < speech.samples.size(); i++) {
+        const size_t second = i / Speech::kRate;
+        const float loud = second < 10 ? 0 : second < 28 ? 0.2f : second < 29 ? 0 : 0.6f;
+        speech.samples[i] = i % 2 == 0 ? loud : -loud;
+    }
+    const std::vector<Stretch> stretches = stretchesOf(speech, Speech::kRate * 30);
+    CHECK_EQ(size_t{2}, stretches.size());
+    const size_t cut = stretches[1].from;
+    CHECK(cut >= Speech::kRate * 28 && cut <= Speech::kRate * 29 && stretches[0].length == cut && cut + stretches[1].length == speech.samples.size());
+    CHECK(mostSpoken(speech, stretches, 1) == std::vector<Stretch>{stretches[1]});
+    CHECK(mostSpoken(speech, stretches, 4) == stretches);
+    CHECK(stretchesOf({}, 100).empty());
+
+    CHECK(candidatesOf("pt+en") == (std::vector<std::string>{"pt", "en"}));
+    CHECK(candidatesOf("fr") == std::vector<std::string>{"fr"} && candidatesOf("auto").empty());
+    CHECK_EQ(std::string("en"), likeliest({{{"pt", 0.6f}, {"en", 0.4f}}, {{"pt", 0.1f}, {"en", 0.9f}}}));
+    CHECK_EQ(std::string(), likeliest({}));
 }

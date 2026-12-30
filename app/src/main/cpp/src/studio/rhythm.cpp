@@ -1,0 +1,55 @@
+#include "studio/rhythm.h"
+
+#include <algorithm>
+
+#include "audio/mixer.h"
+
+namespace kortavo::studio {
+namespace {
+
+constexpr size_t kBlock = 4800;
+
+// Voices and the sound of videos only hide the drums.
+timeline::Project musicOf(timeline::Project project) {
+    const auto isMusic = [](const timeline::Track& track) { return track.kind == timeline::TrackKind::Audio && !track.muted && !track.clips.empty(); };
+    if (std::none_of(project.tracks.begin(), project.tracks.end(), isMusic)) return project;
+    for (timeline::Track& track : project.tracks) {
+        if (!isMusic(track)) track.clips.clear();
+    }
+    return project;
+}
+
+}  // namespace
+
+void findRhythm(Session& session, Worker& worker, std::function<void(std::shared_ptr<const audio::Rhythm>)> done) {
+    session.pause();
+    auto rhythm = std::make_shared<audio::Rhythm>();
+    media::MediaLibrary& library = session.tools().library;
+    worker.run(
+        "Listening for the beat",
+        [rhythm, &library, project = musicOf(session.project())](Progress& progress) {
+            const int64_t total = media::timeToSamples(project.duration());
+            if (total == 0) return Status::failure("Add some music first");
+            audio::Mixer mixer(library);
+            audio::RhythmFinder finder;
+            std::vector<float> block(kBlock * 2);
+            for (int64_t at = 0; at < total; at += static_cast<int64_t>(kBlock)) {
+                if (progress.cancelled()) return Status::cancelled();
+                mixer.mix(project, media::samplesToTime(at), block.data(), kBlock);
+                finder.hear(block.data(), kBlock);
+                progress.report(static_cast<double>(at) / static_cast<double>(total));
+            }
+            *rhythm = finder.found();
+            return rhythm->hits.empty() ? Status::failure("No clear beat here") : Status::success();
+        },
+        [&session, rhythm, done = std::move(done)](const Status& status) {
+            if (!status.ok()) return session.say(status);
+            done(rhythm);
+        });
+}
+
+void markRhythm(Session& session, const audio::Rhythm& rhythm, audio::RhythmStep step) {
+    session.change([&](timeline::Project& project) { project.markers = audio::momentsOf(rhythm, step); });
+}
+
+}  // namespace kortavo::studio

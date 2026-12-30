@@ -17,7 +17,10 @@ NativeForge. It runs on the processor of the phone, without a network.
 * **The model** is a file that is downloaded once. `captions/speech_model.cpp` lists the ones offered, with the SHA-256 each must have:
   larger ones understand more and take longer. `studio::downloadModel` brings one through `Phone::download` (`nf_download` of the
   android-bridge) and keeps it next to the preferences, and `studio::importModel` does so with a file the user has.
-* **The language** is the one of the phone until the user chooses another, or lets Whisper find it out from the first seconds.
+* **The language** is found out by listening. On a phone in Portuguese or English the choice begins as "pt+en": only between those
+  two, which is surer than among a hundred. `captions/spoken_language.h` picks the four parts where most is said, and Whisper tells how
+  likely each language is there. When the parts disagree, the speakers change: then every half minute is asked, cut in a pause, and
+  written in its own language. "Any language" and a fixed one can be chosen too.
 * **Words** are put together from Whisper's tokens, each with its time, so that they light up when they are said. Languages without
   spaces are cut by letters instead: `captions::limitsFor`.
 * **English** is the one language Whisper translates into. It listens a second time for it.

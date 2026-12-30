@@ -57,6 +57,7 @@ PanelPtr translate(Desk& desk, const std::string& from);
 PanelPtr backdrops(Desk& desk);
 PanelPtr canvas(Desk& desk);
 PanelPtr voice(Desk& desk);
+PanelPtr rhythm(Desk& desk);  // rhythm_panel.cpp
 PanelPtr utilities(Desk& desk);
 void goToTime(Desk& desk);  // asks for one
 

@@ -3,11 +3,13 @@
 #include <whisper.h>
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <thread>
 
 #include "base/text.h"
 #include "captions/languages.h"
+#include "captions/spoken_language.h"
 
 namespace kortavo::speech {
 namespace {
@@ -105,6 +107,82 @@ Status run(whisper_context* whisper, const captions::Speech& speech, const std::
     return Status::success();
 }
 
+// What the model thinks is spoken in a part of the sound, only among `candidates` when there are some.
+captions::Likelihoods hear(whisper_context* whisper, const captions::Speech& speech, captions::Stretch part, const std::vector<std::string>& candidates) {
+    captions::Likelihoods heard;
+    std::vector<float> all(static_cast<size_t>(whisper_lang_max_id()) + 1);
+    if (whisper_pcm_to_mel(whisper, speech.samples.data() + part.from, static_cast<int>(part.length), threads()) != 0) return heard;
+    if (whisper_lang_auto_detect(whisper, 0, threads(), all.data()) < 0) return heard;
+    float sum = 0;
+    for (size_t id = 0; id < all.size(); id++) {
+        const std::string code = whisper_lang_str(static_cast<int>(id));
+        if (!candidates.empty() && std::find(candidates.begin(), candidates.end(), code) == candidates.end()) continue;
+        heard[code] = all[id];
+        sum += all[id];
+    }
+    for (auto& [code, likelihood] : heard) likelihood /= std::max(sum, 1e-9f);
+    return heard;
+}
+
+// A stretch of the sound in one language.
+struct Passage {
+    std::string language;
+    captions::Stretch part;
+};
+
+// Listens to where most is said. When the parts do not agree, the speakers change their language, and every part is asked.
+struct Heard {
+    std::string language;
+    std::vector<Passage> passages;  // empty: all in that language
+};
+Heard findLanguage(whisper_context* whisper, const captions::Speech& speech, const std::vector<std::string>& candidates, Part part) {
+    constexpr size_t kStretch = captions::Speech::kRate * 28, kProbes = 4;  // whisper hears 30 seconds at once
+    constexpr float kSure = 0.7f;
+    const std::vector<captions::Stretch> stretches = captions::stretchesOf(speech, kStretch), probes = captions::mostSpoken(speech, stretches, kProbes);
+    std::vector<captions::Likelihoods> all;
+    std::map<size_t, captions::Likelihoods> known;  // by where the stretch begins
+    bool agree = true;
+    for (const captions::Stretch probe : probes) {
+        if (part.progress.cancelled()) return {};
+        all.push_back(known[probe.from] = hear(whisper, speech, probe, candidates));
+        agree &= captions::likeliest({all.back()}) == captions::likeliest({all.front()});
+        part.progress.report(part.from + part.length * static_cast<double>(all.size()) / static_cast<double>(probes.size()));
+    }
+    Heard heard{captions::likeliest(all), {}};
+    // Among all languages one part is guessed too easily.
+    if (agree || candidates.empty()) return heard;
+    for (const captions::Stretch stretch : stretches) {
+        if (part.progress.cancelled()) return {};
+        if (!known.contains(stretch.from)) known[stretch.from] = hear(whisper, speech, stretch, candidates);
+        const captions::Likelihoods& here = known[stretch.from];
+        const std::string best = captions::likeliest({here}), language = !best.empty() && here.at(best) >= kSure ? best : heard.language;
+        if (!heard.passages.empty() && heard.passages.back().language == language) heard.passages.back().part.length += stretch.length;
+        else heard.passages.push_back({language, stretch});
+    }
+    return heard;
+}
+
+// Each passage in its language, into one transcript.
+Status runPassages(whisper_context* whisper, const captions::Speech& speech, const Heard& heard, Part part, Transcript& transcript) {
+    transcript.language = heard.language;
+    const auto all = static_cast<double>(speech.samples.size());
+    for (const Passage& passage : heard.passages) {
+        captions::Speech piece;
+        const auto from = speech.samples.begin() + static_cast<std::ptrdiff_t>(passage.part.from);
+        piece.samples.assign(from, from + static_cast<std::ptrdiff_t>(passage.part.length));
+        Transcript spoken;
+        const Part share{part.progress, part.from + part.length * static_cast<double>(passage.part.from) / all, part.length * static_cast<double>(passage.part.length) / all};
+        if (Status status = run(whisper, piece, passage.language, false, share, spoken); !status.ok()) return status;
+        const Micros begins = static_cast<Micros>(passage.part.from) * kSecond / captions::Speech::kRate;
+        for (captions::Cue& cue : spoken.cues) {
+            cue.start += begins;
+            cue.end += begins;
+            transcript.cues.push_back(std::move(cue));
+        }
+    }
+    return Status::success();
+}
+
 }  // namespace
 
 Status WhisperTranscriber::transcribe(const captions::Speech& speech, const captions::Request& request, Progress& progress, std::vector<Transcript>& found) {
@@ -116,16 +194,30 @@ Status WhisperTranscriber::transcribe(const captions::Speech& speech, const capt
     if (progress.cancelled()) return Status::cancelled();
 
     const bool knowsAll = whisper_is_multilingual(whisper.get()) != 0;
-    const bool twice = request.alsoEnglish && knowsAll && request.language != "en";
-    const std::string language = knowsAll ? request.language : "en";
-    if (language != "auto" && whisper_lang_id(language.c_str()) < 0) return Status::failure("The model does not know this language");
+    std::vector<std::string> candidates = knowsAll ? captions::candidatesOf(request.language) : std::vector<std::string>{"en"};
+    std::erase_if(candidates, [](const std::string& code) { return whisper_lang_id(code.c_str()) < 0; });
+    if (candidates.empty() && request.language != "auto") return Status::failure("The model does not know this language");
+    double done = 0;
+    Heard heard;
+    if (candidates.size() == 1) {
+        heard.language = candidates.front();
+    } else {
+        constexpr double kFinding = 0.15;
+        heard = findLanguage(whisper.get(), speech, candidates, {progress, 0, kFinding});
+        done = kFinding;
+        if (progress.cancelled()) return Status::cancelled();
+        if (heard.language.empty()) return Status::failure("The language could not be found out. Choose it above");
+    }
+
+    const bool twice = request.alsoEnglish && knowsAll && heard.language != "en";
+    const Part first{progress, done, (1 - done) * (twice ? 0.5 : 1)};
     Transcript spoken;
-    if (Status status = run(whisper.get(), speech, language, false, {progress, 0, twice ? 0.5 : 1}, spoken); !status.ok()) return status;
-    const std::string heard = spoken.language;
+    const Status status = heard.passages.empty() ? run(whisper.get(), speech, heard.language, false, first, spoken) : runPassages(whisper.get(), speech, heard, first, spoken);
+    if (!status.ok()) return status;
     found.push_back(std::move(spoken));
-    if (!twice || heard == "en") return Status::success();
+    if (!twice) return Status::success();
     Transcript english;
-    if (Status status = run(whisper.get(), speech, heard, true, {progress, 0.5, 0.5}, english); !status.ok()) return status;
+    if (Status translated = run(whisper.get(), speech, heard.language, true, {progress, first.from + first.length, first.length}, english); !translated.ok()) return translated;
     found.push_back(std::move(english));
     return Status::success();
 }
