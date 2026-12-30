@@ -325,6 +325,42 @@ TEST(nothing_else_uses_a_decoder_while_a_movie_plays) {
     CHECK(waitFor([&] { return engine::PreviewCache(folder).picture(asset, 15 * kSecond); }));  // the exact ones are kept
 }
 
+TEST(a_thumbnail_stays_when_no_decoder_is_free_for_a_better_one) {
+    using Work = engine::AssetPreviews::Work;
+    fakes::Device device;
+    timeline::Asset asset = samples::video("video.mp4", 60 * kSecond);
+    asset.id = timeline::AssetId{1};
+    engine::AssetPreviews previews(device.library, device.graphics, files::join(device.folder.path(), "refused"), {});
+    previews.allow(Work::Rough);
+    std::shared_ptr<const Pixels> rough;
+    for (int i = 0; i < 2000 && !(rough = previews.thumbnail(asset, 5 * kSecond)); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(rough != nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));  // its decoder is given back
+    device.library.refusals = 1;
+    previews.allow(Work::All);
+    for (int i = 0; i < 2000 && device.library.refusals > 0; i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK_EQ(0, device.library.refusals.load());
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(previews.thumbnail(asset, 5 * kSecond) == rough);
+}
+
+TEST(pictures_behind_one_that_was_cut_off_are_not_lost) {
+    fakes::Device device;
+    const std::string folder = files::join(device.folder.path(), "cut");
+    timeline::Asset asset = samples::video();
+    asset.id = timeline::AssetId{1};
+    engine::PreviewCache(folder).add(asset, kSecond, Pixels::blank(20, 10));
+    engine::PreviewCache(folder).add(asset, 2 * kSecond, Pixels::blank(20, 10));
+    // The program ended while the second one was written.
+    const std::string file = std::filesystem::directory_iterator(folder)->path().string();
+    std::filesystem::resize_file(file, std::filesystem::file_size(file) - 7);
+    engine::PreviewCache(folder).add(asset, 3 * kSecond, Pixels::blank(20, 10));
+    engine::PreviewCache cache(folder);
+    CHECK(cache.picture(asset, kSecond) != nullptr);
+    CHECK(cache.picture(asset, 2 * kSecond) == nullptr);
+    CHECK(cache.picture(asset, 3 * kSecond) != nullptr);
+}
+
 TEST(an_export_tells_the_screen_where_it_is) {
     fakes::Device device;
     samples::ThreeClips movie;

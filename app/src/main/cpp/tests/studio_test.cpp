@@ -1,5 +1,7 @@
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <new>
 
 #include "captions/caption_track.h"
 #include "check.h"
@@ -109,6 +111,32 @@ TEST(a_session_saves_what_was_edited) {
     CHECK(desk.session->change(edit::Editor::Change([&](timeline::Project& project) { return edit::split(project, clip, 4 * kSecond); })));
     desk.open();
     CHECK_EQ(size_t{2}, desk.project().main().clips.size());
+}
+
+TEST(what_could_not_be_saved_is_saved_later) {
+    Desk desk;
+    desk.import({kVideo}, ImportAs::Main);
+    desk.session->save();
+    // Something lies where the new file is written first, as if the storage were full.
+    const std::string blocked = files::join(files::join(desk.device.folder.path(), desk.id), "project.json.part");
+    std::filesystem::create_directory(blocked);
+    desk.session->change([](timeline::Project& project) { project.name = "Kept"; });
+    desk.session->save();
+    CHECK(!desk.session->takeMessage().empty());
+    std::filesystem::remove(blocked);
+    desk.session->save();
+    CHECK(desk.session->takeMessage().empty());
+    timeline::Project saved;
+    CHECK(desk.device.store.load(desk.id, saved).ok());
+    CHECK_EQ(std::string("Kept"), saved.name);
+}
+
+TEST(work_that_runs_out_of_memory_fails_and_the_program_goes_on) {
+    studio::Worker worker([] {});
+    std::string problem;
+    worker.run("Too much", [](Progress&) -> Status { throw std::bad_alloc(); }, [&](const Status& status) { problem = status.message(); });
+    fakes::finish(worker);
+    CHECK(!problem.empty());
 }
 
 TEST(files_nobody_uses_are_gone_when_a_project_opens_again) {

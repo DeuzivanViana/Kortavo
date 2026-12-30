@@ -59,8 +59,9 @@ private:
 class GrayOffscreen final : public engine::OffscreenPainter {
 public:
     explicit GrayOffscreen(std::atomic<int>* painted = nullptr) : painted_(painted) {}
-    Pixels paint(const render::FramePlan&, media::FrameProvider&, int width, int height) override {
+    Pixels paint(const render::FramePlan& plan, media::FrameProvider& frames, int width, int height) override {
         if (painted_ != nullptr) ++*painted_;
+        for (const render::NeededFrame& needed : render::neededFrames(plan)) (void)frames.frame(needed.clip, needed.source.asset, needed.source.time);
         return Pixels::blank(width, height);
     }
 

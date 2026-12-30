@@ -1,3 +1,5 @@
+#include <filesystem>
+
 #include "base/progress.h"
 #include "base/files.h"
 #include "base/text.h"
@@ -53,6 +55,15 @@ TEST(a_file_is_known_by_its_sum) {
     CHECK_EQ(std::string("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"), sha256Of(path));
     CHECK(files::write(path, std::string(size_t{1} << 18, 'a')).ok());  // no more than one full piece
     CHECK_EQ(size_t{64}, sha256Of(path).size());
+}
+
+TEST(only_the_beginning_of_a_large_file_is_read) {
+    const std::string path = (std::filesystem::temp_directory_path() / "kortavo-beginning").string();
+    CHECK(files::write(path, "0123456789").ok());
+    CHECK_EQ(std::string("0123"), files::readBeginning(path, 4).value_or(""));
+    CHECK_EQ(std::string("0123456789"), files::readBeginning(path, 100).value_or(""));
+    std::filesystem::remove(path);
+    CHECK(!files::readBeginning(path, 4));
 }
 
 TEST(little_memory_is_noticed) {

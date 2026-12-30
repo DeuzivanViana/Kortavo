@@ -343,7 +343,9 @@ void Samples::work() {
         lock.lock();
         // Of an old picture by now: it was asked for again.
         const auto slot = done_.find(key);
-        if (slot != done_.end() && !ends_ && (base == base_ || !needsBase(key.kind))) {
+        // One that was forgotten on the way has only some of its pictures.
+        const bool isWhole = film->empty() || film->size() == static_cast<size_t>(end - first);
+        if (slot != done_.end() && !ends_ && isWhole && (base == base_ || !needsBase(key.kind))) {
             if (isFirstLook && !film->empty()) wishes_.push_back(key);
             slot->second.film = film->empty() ? nullptr : std::move(film);
         }

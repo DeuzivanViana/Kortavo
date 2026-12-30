@@ -55,7 +55,7 @@ void EditorScreen::onPause() {
     session_.pause();
     host_.samples().setGentle(false);
     session_.save();
-    if (host_.worker().busy() || export_) return;  // that goes on, and needs the decoders
+    if (host_.worker().busy() || (export_ && export_->isRunning())) return;  // that goes on, and needs the decoders
     // Android may end a program that is out of sight without another word, so all is done before that.
     studio::makeCover(host_.tools(), host_.background(), session_.id(), session_.whole());
     host_.background().settle(kCoverWait);

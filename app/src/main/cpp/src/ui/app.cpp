@@ -48,6 +48,8 @@ void App::onText(std::string_view text) {
 }
 
 void App::onPause() {
+    gestures_.onPointer(PointerAction::Cancel, {}, now_);  // nobody will tell that the finger is gone
+    gestures_.onPinchEnd();
     screen_->onPause();
     samples_.forgetAll();  // out of sight, a program with little in memory is the last to be ended
 }

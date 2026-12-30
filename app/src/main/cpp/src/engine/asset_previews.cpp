@@ -156,8 +156,8 @@ void AssetPreviews::makeThumbnails() {
             if (painter) pixels = std::make_shared<const Pixels>(painter->paint(render::planFrame(project, wish.moment.time), *frames, width, kThumbnailHeight));
             const bool missed = frames->missedOne();
             if (missed) frames.reset();  // no decoder was free: the next time it may be
-            if (missed && isNear) pixels = nullptr;
-            if (pixels && !missed && !isNear) cache_.add(wish.asset, wish.moment.time, *pixels);
+            if (missed) pixels = nullptr;  // empty: what is shown so far is better
+            if (pixels && !isNear) cache_.add(wish.asset, wish.moment.time, *pixels);
         }
 
         lock.lock();

@@ -17,6 +17,7 @@ public:
 
     void draw(Painter& p, const Rect& safe);
     void update();
+    bool isRunning() const { return step_ == Step::Running; }
     // True when it should go away itself.
     bool onBack();
 

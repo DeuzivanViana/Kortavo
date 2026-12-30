@@ -28,6 +28,15 @@ std::optional<std::string> read(const std::string& path) {
     return std::string(std::istreambuf_iterator<char>(file), {});
 }
 
+std::optional<std::string> readBeginning(const std::string& path, size_t most) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return std::nullopt;
+    std::string bytes(most, '\0');
+    file.read(bytes.data(), static_cast<std::streamsize>(most));
+    bytes.resize(static_cast<size_t>(file.gcount()));
+    return bytes;
+}
+
 Status write(const std::string& path, std::string_view contents) {
     const std::string partial = path + ".part";
     {

@@ -1033,6 +1033,14 @@ void playAbout(unsigned seed, int steps, bool tells) {
 
 }  // namespace
 
+TEST(a_finger_is_forgotten_when_the_program_is_left) {
+    User user;
+    user.app.onPointer(PointerAction::Down, {196, 400}, 0);
+    CHECK(user.app.isTouched());
+    user.app.onPause();
+    CHECK(!user.app.isTouched());
+}
+
 TEST(nothing_a_finger_does_breaks_the_program) {
     // KORTAVO_PLAY="first seed,how many,steps" plays longer, and tells what it does.
     unsigned first = 1, count = 6, steps = 150;

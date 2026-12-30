@@ -139,8 +139,12 @@ private:
     bool showsWhole_ = false;
     std::string message_;
     std::vector<timeline::EffectUse> copiedEffects_;
-    uint64_t savedRevision_, seenRevision_;
-    Clock::time_point lastChange_;
+    // Puts it on its way to the disk, when there is something new.
+    void saveChanges();
+    void takeProblem();
+    std::optional<uint64_t> savedRevision_;  // none: the last time did not work
+    uint64_t seenRevision_ = 0;
+    Clock::time_point saveAt_;  // when there is something to save
     std::shared_ptr<const int> life_ = std::make_shared<const int>(0);
 };
 

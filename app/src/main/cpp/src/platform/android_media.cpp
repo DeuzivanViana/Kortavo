@@ -162,14 +162,17 @@ private:
         const int rate = std::max(1, intOf(decoder_->format(), AMEDIAFORMAT_KEY_SAMPLE_RATE, media::kSampleRate));
         const bool isFloat = intOf(decoder_->format(), "pcm-encoding", 2) == kFloat;
         const size_t frames = static_cast<size_t>(output.info.size) / (isFloat ? sizeof(float) : sizeof(int16_t)) / static_cast<size_t>(channels);
-        if (const uint8_t* const bytes = decoder_->bytes(output)) {
-            decoded_.resize(frames * static_cast<size_t>(channels));
-            if (isFloat) {
-                std::copy_n(reinterpret_cast<const float*>(bytes), decoded_.size(), decoded_.begin());
-            } else {
-                std::transform(reinterpret_cast<const int16_t*>(bytes), reinterpret_cast<const int16_t*>(bytes) + decoded_.size(), decoded_.begin(),
-                               [](int16_t sample) { return static_cast<float>(sample) / 32768.0f; });
-            }
+        const uint8_t* const bytes = decoder_->bytes(output);
+        if (bytes == nullptr) {  // the phone has just taken the decoder away
+            decoder_->release(output, false);
+            return true;
+        }
+        decoded_.resize(frames * static_cast<size_t>(channels));
+        if (isFloat) {
+            std::copy_n(reinterpret_cast<const float*>(bytes), decoded_.size(), decoded_.begin());
+        } else {
+            std::transform(reinterpret_cast<const int16_t*>(bytes), reinterpret_cast<const int16_t*>(bytes) + decoded_.size(), decoded_.begin(),
+                           [](int16_t sample) { return static_cast<float>(sample) / 32768.0f; });
         }
         decoder_->release(output, false);
 

@@ -11,6 +11,7 @@ namespace {
 
 constexpr auto kWaitForPicture = std::chrono::milliseconds(1500);
 constexpr auto kSaveAfter = std::chrono::milliseconds(1200);
+constexpr auto kSaveAgain = std::chrono::seconds(10);  // when it did not work: there may be room by then
 
 // Projects of earlier versions do not have all that effects can be set to.
 timeline::Project complete(timeline::Project project) {
@@ -24,7 +25,7 @@ timeline::Project complete(timeline::Project project) {
 
 Session::Session(Tools& tools, std::string id, timeline::Project project)
     : tools_(tools), id_(std::move(id)), editor_(complete(std::move(project))), stage_(tools, tools.store.previewFolder(id_)), previews_(tools.library, tools.graphics, tools.store.previewFolder(id_), tools.wake),
-      player_(tools.library, tools.output), saver_(tools.store, id_), savedRevision_(editor_.revision()), seenRevision_(0), lastChange_(Clock::now()) {
+      player_(tools.library, tools.output), saver_(tools.store, id_), savedRevision_(editor_.revision()) {
     tools_.store.removeUnusedMedia(id_, editor_.project());
     changed();
 }
@@ -87,7 +88,7 @@ Micros Session::localTime(const timeline::Clip& clip) const { return std::clamp<
 void Session::changed() {
     if (editor_.revision() == seenRevision_) return;
     seenRevision_ = editor_.revision();
-    lastChange_ = Clock::now();
+    saveAt_ = Clock::now() + kSaveAfter;
     look();
 }
 
@@ -260,20 +261,28 @@ void Session::update() {
         playhead_ = std::max<Micros>(player_.position(), 0);
         if (playhead_ >= project().duration()) pause();
     }
-    if (editor_.revision() != savedRevision_ && Clock::now() - lastChange_ > kSaveAfter) {
-        savedRevision_ = editor_.revision();
-        saver_.save(whole());
-    }
-    say(saver_.takeProblem());
+    if (Clock::now() > saveAt_) saveChanges();
+    takeProblem();
 }
 
 void Session::save() {
-    if (editor_.revision() != savedRevision_) {
-        savedRevision_ = editor_.revision();
-        saver_.save(whole());
-    }
+    saveChanges();
     saver_.finish();
-    say(saver_.takeProblem());
+    takeProblem();
+}
+
+void Session::saveChanges() {
+    if (savedRevision_ == editor_.revision()) return;
+    savedRevision_ = editor_.revision();
+    saver_.save(whole());
+}
+
+void Session::takeProblem() {
+    const Status problem = saver_.takeProblem();
+    if (problem.ok()) return;
+    say(problem);
+    savedRevision_.reset();
+    saveAt_ = Clock::now() + kSaveAgain;
 }
 
 }  // namespace kortavo::studio

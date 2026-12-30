@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 #include "base/files.h"
 #include "media/exif.h"
@@ -13,16 +14,10 @@ namespace kortavo::platform {
 namespace {
 
 constexpr int kLargestSide = 3072;
+constexpr size_t kBeginning = 1 << 20;  // bytes; a photo says there which way is up
 
-}  // namespace
-
-media::FramePtr loadImage(const std::string& path) {
-    const auto file = files::read(path);
-    return file ? decodeImage(*file, kLargestSide) : nullptr;
-}
-
-media::FramePtr decodeImage(std::string_view file, int longest) {
-    SurfaceHandle surface(IMG_Load_IO(SDL_IOFromConstMem(file.data(), file.size()), true));
+// What has been read, no larger than asked for. The beginning is that of its file.
+media::FramePtr frameOf(SurfaceHandle surface, std::string_view beginning, int longest) {
     if (!surface) return nullptr;
     const float scale = static_cast<float>(longest) / static_cast<float>(std::max(surface->w, surface->h));
     if (scale < 1) {
@@ -37,8 +32,23 @@ media::FramePtr decodeImage(std::string_view file, int longest) {
         std::memcpy(pixels.at(0, y), static_cast<const uint8_t*>(surface->pixels) + y * surface->pitch, static_cast<size_t>(surface->w) * 4);
     }
     auto frame = std::make_shared<media::PixelFrame>(std::move(pixels));
-    frame->rotation = media::exifRotation(reinterpret_cast<const uint8_t*>(file.data()), file.size());
+    frame->rotation = media::exifRotation(reinterpret_cast<const uint8_t*>(beginning.data()), beginning.size());
     return frame;
+}
+
+}  // namespace
+
+// Read piece by piece: it may as well be a movie of many gigabytes that the phone does not know.
+media::FramePtr loadImage(const std::string& path) {
+    SDL_IOStream* const file = SDL_IOFromFile(path.c_str(), "rb");
+    if (file == nullptr) return nullptr;
+    SurfaceHandle surface(IMG_Load_IO(file, true));
+    if (!surface) return nullptr;
+    return frameOf(std::move(surface), files::readBeginning(path, kBeginning).value_or(""), kLargestSide);
+}
+
+media::FramePtr decodeImage(std::string_view file, int longest) {
+    return frameOf(SurfaceHandle(IMG_Load_IO(SDL_IOFromConstMem(file.data(), file.size()), true)), file, longest);
 }
 
 Status savePng(const Pixels& pixels, const std::string& path) {

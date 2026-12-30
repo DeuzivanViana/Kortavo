@@ -12,6 +12,8 @@ namespace kortavo::files {
 bool exists(const std::string& path);
 int64_t sizeOf(const std::string& path);  // in bytes; 0 when there is none
 std::optional<std::string> read(const std::string& path);
+// The first bytes of it, at most so many: what is not known yet may be a movie of many gigabytes.
+std::optional<std::string> readBeginning(const std::string& path, size_t most);
 // Written under another name first and renamed when complete, so a full disk or a crash never leaves half a file.
 Status write(const std::string& path, std::string_view contents);
 

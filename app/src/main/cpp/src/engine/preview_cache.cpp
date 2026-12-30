@@ -62,14 +62,17 @@ PreviewCache::Index& PreviewCache::indexOf(const timeline::Asset& asset) {
     if (!file) return index->second;
     std::error_code error;
     const auto size = static_cast<long>(std::filesystem::file_size(path, error));
+    if (error) return index->second;
     Head head{};
-    for (;;) {
-        const long at = std::ftell(file.get());
-        if (!readHead(file.get(), head)) break;
-        const long next = at + static_cast<long>(sizeof head + countOf(head) * 2);
-        if (next > size || std::fseek(file.get(), next, SEEK_SET) != 0) break;  // the program ended while it was written
-        index->second[head.time] = at;
+    long whole = 0;  // so much of the file can be read
+    while (whole < size && readHead(file.get(), head)) {
+        const long next = whole + static_cast<long>(sizeof head + countOf(head) * 2);
+        if (next > size || std::fseek(file.get(), next, SEEK_SET) != 0) break;
+        index->second[head.time] = whole;
+        whole = next;
     }
+    // The program ended while the last one was written. What came behind it would never be found.
+    if (whole < size) std::filesystem::resize_file(path, static_cast<uintmax_t>(whole), error);
     return index->second;
 }
 
@@ -97,10 +100,17 @@ void PreviewCache::add(const timeline::Asset& asset, Micros time, const Pixels& 
     const Head head{time, pixels.width, pixels.height};
     std::vector<uint16_t> values(countOf(head));
     for (size_t i = 0; i < values.size(); i++) values[i] = packed(pixels.rgba.data() + i * 4);
-    const File file = open(pathFor(asset, ".pictures"), "ab");
+    const std::string path = pathFor(asset, ".pictures");
+    File file = open(path, "ab");
     if (!file || std::fseek(file.get(), 0, SEEK_END) != 0) return;
     const long at = std::ftell(file.get());
-    if (std::fwrite(&head, sizeof head, 1, file.get()) == 1 && std::fwrite(values.data(), 2, values.size(), file.get()) == values.size()) index[time] = at;
+    const bool isWritten = std::fwrite(&head, sizeof head, 1, file.get()) == 1 && std::fwrite(values.data(), 2, values.size(), file.get()) == values.size();
+    if (std::fclose(file.release()) == 0 && isWritten) {
+        index[time] = at;
+        return;
+    }
+    std::error_code error;  // the storage is full: half a picture would hide those that come later
+    std::filesystem::resize_file(path, static_cast<uintmax_t>(at), error);
 }
 
 std::shared_ptr<const audio::Waveform> PreviewCache::waveform(const timeline::Asset& asset) const {
