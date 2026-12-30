@@ -80,6 +80,7 @@ private:
         float closeness = 1;
     };
     Start start_;
+    bool held_ = false;  // on a locked layer: nothing moves
     bool guideX_ = false, guideY_ = false;
 };
 

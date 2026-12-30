@@ -60,6 +60,10 @@ struct Project {
     Clip* clip(ClipId id);
     const Track* trackOf(ClipId id) const;
     Track* trackOf(ClipId id);
+    // By itself or with its track.
+    bool isLocked(ClipId id) const;
+    // Moves with the main clip it lies over. Sound only does when the user said so.
+    bool follows(ClipId id) const;
     // The first clip of a track there.
     const Clip* clipAt(const Track& track, Micros time) const { return timeline::clipAt(track, time); }
 

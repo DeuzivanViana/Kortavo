@@ -145,6 +145,34 @@ TEST(what_lies_over_a_clip_follows_it) {
     CHECK(isSound(s.project));
 }
 
+TEST(a_clip_follows_or_stays_as_the_user_said_for_it) {
+    samples::ThreeClips s;
+    const ClipId title = addClip(s.project, words("b"), 12 * kSecond, kSecond);
+    const ClipId song = addMedia(s.project, addAsset(s.project, samples::music()), 12 * kSecond);
+    s.project.clip(title)->follow = timeline::Follow::Never;
+    s.project.clip(song)->follow = timeline::Follow::Always;
+    remove(s.project, s.a);
+    CHECK_EQ(12 * kSecond, s.project.clip(title)->start);
+    CHECK_EQ(2 * kSecond, s.project.clip(song)->start);
+    s.project.linked = false;
+    reorder(s.project, s.b, 99 * kSecond);
+    CHECK_EQ(12 * kSecond, s.project.clip(song)->start);
+    CHECK(isSound(s.project));
+}
+
+TEST(a_clip_is_locked_by_itself_or_with_its_track) {
+    samples::ThreeClips s;
+    CHECK(!s.project.isLocked(s.a));
+    s.project.clip(s.a)->locked = true;
+    CHECK(s.project.isLocked(s.a) && !s.project.isLocked(s.b));
+    ClipId right{};
+    CHECK(split(s.project, s.a, 4 * kSecond, &right).ok());
+    CHECK(s.project.isLocked(right));
+    CHECK(!s.project.isLocked(duplicate(s.project, s.a)));  // it still has to find its place
+    s.project.main().locked = true;
+    CHECK(s.project.isLocked(s.b));
+}
+
 TEST(a_frozen_picture_goes_between_the_halves) {
     samples::ThreeClips s;
     ClipId still{};

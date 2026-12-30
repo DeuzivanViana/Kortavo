@@ -60,6 +60,7 @@ private:
     std::vector<Lane> lanesIn(const Rect& rect) const;
     void drawSkeleton(Painter& p, const Rect& rect, const std::vector<Lane>& lanes);
     void drawNames(Painter& p, const Rect& rect, const std::vector<Lane>& lanes);
+    void toggleLock(timeline::TrackId track);
     void drawTracks(Painter& p, const Rect& rect);
     void drawClip(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Track& track);
     void drawChoice(Painter& p, const Rect& rect, timeline::ClipId id);

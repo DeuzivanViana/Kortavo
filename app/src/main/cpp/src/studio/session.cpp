@@ -120,6 +120,13 @@ void Session::stopChoosing() {
 
 bool Session::isChosen(timeline::ClipId clip) const { return std::find(chosen_.begin(), chosen_.end(), clip) != chosen_.end(); }
 
+bool Session::mayMove(timeline::ClipId clip) {
+    if (!project().isLocked(clip)) return true;
+    tools_.tick();
+    say(std::string("This layer is locked. Tap Unlock to change its place"));
+    return false;
+}
+
 void Session::toggleChosen(timeline::ClipId clip) {
     if (std::erase(chosen_, clip) == 0) chosen_.push_back(clip);
 }

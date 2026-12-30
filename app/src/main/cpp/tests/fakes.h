@@ -35,11 +35,17 @@ private:
     std::string path_;
 };
 
-// Paints nothing, and counts.
+// Paints nothing, counts, and says that each layer is half as large as the canvas.
 class CountingPainter final : public render::FramePainter {
 public:
     explicit CountingPainter(std::atomic<int>& painted) : painted_(painted) {}
-    void paint(const render::FramePlan&, media::FrameProvider&, int, int) override { painted_++; }
+    void paint(const render::FramePlan& plan, media::FrameProvider&, int, int) override {
+        painted_++;
+        outlines_.clear();
+        for (const render::Step& step : plan.steps) {
+            if (const auto* drawn = std::get_if<render::DrawLayer>(&step)) outlines_.push_back({drawn->layer.clip, drawn->layer.x, drawn->layer.y, 0.5f, 0.5f, 0});
+        }
+    }
     unsigned texture() const override { return 1; }
     void copyTo(unsigned, int, int) override {}
     Pixels copy(int width, int height) override { return Pixels::blank(width, height); }

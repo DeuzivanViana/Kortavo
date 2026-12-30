@@ -126,6 +126,33 @@ void apply(Desk& desk) {
     session.change(edit::Editor::Change([&](Project& project) { return operation(project, session.selection()); }));
 }
 
+// The same for what takes the clip to another place.
+template <Status (*operation)(Project&, timeline::ClipId)>
+void displace(Desk& desk) {
+    if (desk.session().mayMove(desk.session().selection())) apply<operation>(desk);
+}
+
+void toggleLock(Desk& desk) {
+    Session& session = desk.session();
+    const timeline::ClipId id = session.selection();
+    const bool lock = !session.project().isLocked(id), wholeTrack = !lock && session.project().trackOf(id)->locked;
+    session.change([&](Project& project) {
+        project.clip(id)->locked = lock;
+        if (wholeTrack) project.trackOf(id)->locked = false;
+    });
+    session.say(lock ? "Locked: it stays as it lies until you unlock it" : wholeTrack ? "The whole track is unlocked" : "Unlocked");
+}
+
+// For this clip alone, whatever the project does.
+void toggleFollow(Desk& desk) {
+    Session& session = desk.session();
+    const timeline::ClipId id = session.selection();
+    const bool follow = !session.project().follows(id);
+    session.change([&](Project& project) { project.clip(id)->follow = follow ? timeline::Follow::Always : timeline::Follow::Never; });
+    const bool over = session.project().clipAt(session.project().main(), session.project().clip(id)->start) != nullptr;
+    session.say(!follow ? "It stays where it is when main clips move" : over ? "It moves with the main clip under it" : "It moves with a main clip once it lies over one");
+}
+
 void duplicate(Desk& desk) {
     Session& session = desk.session();
     timeline::ClipId copy = timeline::ClipId::None;
@@ -135,6 +162,7 @@ void duplicate(Desk& desk) {
 
 void remove(Desk& desk) {
     Session& session = desk.session();
+    if (!session.mayMove(session.selection())) return;
     session.change([&](Project& project) { edit::remove(project, session.selection()); });
 }
 
@@ -188,10 +216,13 @@ void makeGroup(Desk& desk) {
 
 void removeChosen(Desk& desk) {
     Session& session = desk.session();
-    session.change([clips = session.chosen()](Project& project) {
+    std::vector<timeline::ClipId> clips = session.chosen();
+    const size_t locked = std::erase_if(clips, [&](timeline::ClipId id) { return session.project().isLocked(id); });
+    session.change([&](Project& project) {
         for (const timeline::ClipId id : clips) edit::remove(project, id);
     });
     session.stopChoosing();
+    if (locked > 0) session.say("Locked layers were kept");
 }
 
 void chooseWhere(Desk& desk, bool atPlayhead) {
@@ -238,6 +269,10 @@ constexpr Tool kClipTools[] = {
     {Icon::Edit, "Rename", [](const Selected& s) { return s.isGroup(); }, rename},
     {Icon::Ungroup, "Ungroup", [](const Selected& s) { return s.isGroup(); }, apply<edit::ungroup>},
     {Icon::Split, "Split", nullptr, split},
+    {Icon::Lock, "Lock", [](const Selected& s) { return !s.project.isLocked(s.clip.id); }, toggleLock},
+    {Icon::Unlock, "Unlock", [](const Selected& s) { return s.project.isLocked(s.clip.id); }, toggleLock},
+    {Icon::Link, "Link", [](const Selected& s) { return s.track != TrackKind::Main && !s.project.follows(s.clip.id); }, toggleFollow},
+    {Icon::Unlink, "Unlink", [](const Selected& s) { return s.project.follows(s.clip.id); }, toggleFollow},
     {Icon::Group, "Group", nullptr, choose},
     {Icon::Edit, "Write", [](const Selected& s) { return s.isText(); }, openPanel<writeText>},
     {Icon::Style, "Style", [](const Selected& s) { return s.isText(); }, openPanel<styleText>},
@@ -265,8 +300,8 @@ constexpr Tool kClipTools[] = {
     {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, [](Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Replacement); }},
     {Icon::Freeze, "Freeze", [](const Selected& s) { return s.isVideo(); }, freeze},
     {Icon::Detach, "Take sound", [](const Selected& s) { return s.isVideo() && timeline::makesSound(s.project, s.clip); }, detach},
-    {Icon::Lift, "To overlay", [](const Selected& s) { return s.track == TrackKind::Main && s.isPicture(); }, apply<edit::liftToOverlay>},
-    {Icon::Drop, "To main", [](const Selected& s) { return s.track == TrackKind::Overlay && s.isPicture(); }, apply<edit::dropToMain>},
+    {Icon::Lift, "To overlay", [](const Selected& s) { return s.track == TrackKind::Main && s.isPicture(); }, displace<edit::liftToOverlay>},
+    {Icon::Drop, "To main", [](const Selected& s) { return s.track == TrackKind::Overlay && s.isPicture(); }, displace<edit::dropToMain>},
     {Icon::Duplicate, "Duplicate", nullptr, duplicate},
     {Icon::EyeOff, "Track", [](const Selected& s) { return s.track != TrackKind::Main; }, toggleTrack},
 };

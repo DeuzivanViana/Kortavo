@@ -678,6 +678,47 @@ TEST(nothing_is_chosen_for_the_user) {
     CHECK_EQ(2, layers);
 }
 
+TEST(a_locked_layer_does_not_move) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    const auto saved = [&user] {
+        user.app.onPause();
+        fakes::finish(user.app.background());
+        timeline::Project project;
+        CHECK(user.device.store.load(user.device.store.list().front().id, project).ok());
+        user.look();
+        return project;
+    };
+    user.tap("Text");
+    user.app.onText("Hold");
+    user.app.onKey(Key::Back);
+    user.look();
+    const auto text = [&saved] {
+        const timeline::Project project = saved();
+        for (const timeline::Track& track : project.tracks) {
+            if (track.kind == timeline::TrackKind::Text) return track.clips.empty() ? timeline::Clip{} : track.clips.front();
+        }
+        return timeline::Clip{};
+    };
+    const timeline::Clip before = text();
+    CHECK(before.id != timeline::ClipId::None);
+    const Point middle{196, 286};
+    user.tap("Lock");
+    CHECK(text().locked);
+    user.swipe(middle, {middle.x + 60, middle.y + 30});
+    user.tap("Delete");
+    CHECK(user.sees("Unlock"));
+    CHECK(text().look == before.look && text().start == before.start && text().id == before.id);
+    user.tap("Unlock");
+    user.tap("Unlink");
+    CHECK(text().follow == timeline::Follow::Never && !text().locked);
+    user.tap("Delete");
+    CHECK(text().id == timeline::ClipId::None);
+}
+
 TEST(a_shape_is_made_point_by_point) {
     User user;
     user.beginProject();

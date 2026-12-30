@@ -201,6 +201,7 @@ void remove(Project& project, ClipId id) {
 ClipId duplicate(Project& project, ClipId id) {
     Clip copy = *project.clip(id);
     copy.id = project.newId<ClipId>();
+    copy.locked = false;  // it still has to find its place
     renumber(project, copy);
     const ClipId copyId = copy.id;
     if (isMain(project, id)) {

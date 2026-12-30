@@ -47,6 +47,20 @@ const Track* Project::trackOf(ClipId id) const {
 
 Track* Project::trackOf(ClipId id) { return const_cast<Track*>(std::as_const(*this).trackOf(id)); }
 
+bool Project::isLocked(ClipId id) const {
+    const Clip* found = clip(id);
+    return found != nullptr && (found->locked || trackOf(id)->locked);
+}
+
+bool Project::follows(ClipId id) const {
+    const Clip* found = clip(id);
+    if (found == nullptr) return false;
+    const TrackKind kind = trackOf(id)->kind;
+    if (kind == TrackKind::Main) return false;
+    if (found->follow != Follow::AsProject) return found->follow == Follow::Always;
+    return linked && kind != TrackKind::Audio;
+}
+
 const Clip* clipAt(const Track& track, Micros time) {
     const auto found = std::find_if(track.clips.begin(), track.clips.end(), [time](const Clip& clip) { return clip.covers(time); });
     return found == track.clips.end() ? nullptr : &*found;

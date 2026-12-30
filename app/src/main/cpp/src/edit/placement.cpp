@@ -17,8 +17,8 @@ struct Anchor {
 std::vector<Anchor> anchorsOf(const Project& project) {
     std::vector<Anchor> anchors;
     for (const Track& track : project.tracks) {
-        if (track.kind == TrackKind::Main || track.kind == TrackKind::Audio) continue;
         for (const Clip& clip : track.clips) {
+            if (!project.follows(clip.id)) continue;
             if (const Clip* under = project.clipAt(project.main(), clip.start)) anchors.push_back({clip.id, under->id, clip.start - under->start});
         }
     }
@@ -106,7 +106,7 @@ void removeEmptyTracks(Project& project) {
 }
 
 void changeMain(Project& project, const std::function<void(Track& main)>& change) {
-    const std::vector<Anchor> anchors = project.linked ? anchorsOf(project) : std::vector<Anchor>{};
+    const std::vector<Anchor> anchors = anchorsOf(project);
     change(project.main());
     closeGaps(project.main());
     follow(project, anchors);

@@ -158,7 +158,7 @@ void describe(V& v, Is<Sound> auto& s) { v("volume", s.volume); v("fadeIn", s.fa
 template <typename V>
 void describe(V& v, Is<Clip> auto& c) {
     v("id", c.id); v("start", c.start); v("duration", c.duration); v("content", c.content); v("look", c.look); v("sound", c.sound);
-    v("transition", c.transition); v("transitionTime", c.transitionTime);
+    v("transition", c.transition); v("transitionTime", c.transitionTime); v("locked", c.locked); v("follow", c.follow);
 }
 
 template <typename V>
@@ -168,7 +168,7 @@ void describe(V& v, Is<Asset> auto& a) {
 }
 
 template <typename V>
-void describe(V& v, Is<Track> auto& t) { v("id", t.id); v("kind", t.kind); v("hidden", t.hidden); v("muted", t.muted); v("language", t.language); v("clips", t.clips); }
+void describe(V& v, Is<Track> auto& t) { v("id", t.id); v("kind", t.kind); v("hidden", t.hidden); v("muted", t.muted); v("locked", t.locked); v("language", t.language); v("clips", t.clips); }
 
 template <typename V>
 void describe(V& v, Is<Canvas> auto& c) { v("ratioWidth", c.ratioWidth); v("ratioHeight", c.ratioHeight); v("background", c.background); v("fill", c.fill); v("blur", c.blur); }
@@ -195,6 +195,7 @@ constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
 constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::BoxTilt); }
 constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Model); }
+constexpr int lastOf(Follow) { return static_cast<int>(Follow::Never); }
 constexpr int lastOf(TrackKind) { return static_cast<int>(TrackKind::Audio); }
 
 template <typename T>

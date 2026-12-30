@@ -57,6 +57,9 @@ public:
     // The playhead from the start of the clip, inside of it.
     Micros localTime(const timeline::Clip& clip) const;
 
+    // Asked before a finger moves, cuts short or deletes a clip. When it is locked, the user is told.
+    bool mayMove(timeline::ClipId clip);
+
     // Several clips that are being chosen, to do something with all of them.
     bool choosing() const { return choosing_; }
     const std::vector<timeline::ClipId>& chosen() const { return chosen_; }

@@ -322,10 +322,17 @@ void TimelineView::drawNames(Painter& p, const Rect& rect, const std::vector<Lan
         const bool off = lane.track != nullptr && (lane.kind == TrackKind::Audio ? lane.track->muted : lane.track->hidden);
         const Icon icon = !off ? iconOf(lane.kind) : lane.kind == TrackKind::Audio ? Icon::Mute : Icon::EyeOff;
         p.icon(place.movedBy(p.u(1), 0), icon, off ? color::danger : lane.track == nullptr ? color::faint : color::muted, 16);
-        if (lane.track == nullptr || lane.kind == TrackKind::Main) {
+        if (lane.track == nullptr) {
             p.onTap(place, {});
             continue;
         }
+        if (lane.track->locked) p.icon({place.right() - p.u(12), place.bottom() - p.u(13), p.u(11), p.u(11)}, Icon::Lock, color::accent, 10);
+        // Of the main track there is nothing to hide, so a tap is enough to lock it.
+        if (lane.kind == TrackKind::Main) {
+            p.onTap(place, [this, id = lane.track->id] { toggleLock(id); });
+            continue;
+        }
+        p.onHold(place, {.begin = [this, id = lane.track->id](Point) { toggleLock(id); }, .move = {}, .end = {}});
         p.onTap(place, [this, id = lane.track->id] {
             session_.change([id](timeline::Project& project) {
                 const auto track = std::find_if(project.tracks.begin(), project.tracks.end(), [id](const Track& one) { return one.id == id; });
@@ -335,6 +342,17 @@ void TimelineView::drawNames(Painter& p, const Rect& rect, const std::vector<Lan
             });
         });
     }
+}
+
+// No finger moves the clips of a locked track.
+void TimelineView::toggleLock(timeline::TrackId id) {
+    bool locked = false;
+    session_.change([&](timeline::Project& project) {
+        const auto track = std::find_if(project.tracks.begin(), project.tracks.end(), [id](const Track& one) { return one.id == id; });
+        if (track != project.tracks.end()) locked = track->locked = !track->locked;
+    });
+    session_.tools().tick();
+    session_.say(locked ? "Track locked: its clips stay where they are" : "Track unlocked");
 }
 
 void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, const Track& track) {
@@ -362,6 +380,14 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
         if (track.hidden || (track.muted && track.kind == TrackKind::Audio)) p.canvas.fill(rect, color::dim, 0);
     }
     if (clip.as<timeline::GroupContent>() != nullptr) p.canvas.outline(rect.inset(p.u(1), p.u(1)), color::key, p.u(radius::small), p.u(1.2f));
+    if (track.locked || clip.locked) {
+        const float side = p.u(14);
+        const Rect mark{std::min(rect.right(), area_.right()) - side - p.u(3), rect.bottom() - side - p.u(2), side, side};
+        if (mark.x > std::max(rect.x, area_.x + p.u(kNames))) {
+            p.canvas.fill(mark, color::dim, p.u(4));
+            p.icon(mark, Icon::Lock, color::onPicture, 11);
+        }
+    }
     if (session_.choosing()) return drawChoice(p, rect, clip.id);
     p.onTap(rect, [this, id = clip.id] {
         glide_ = 0;
@@ -372,6 +398,7 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
     p.onHold(rect, {.begin = [this, id = clip.id, onMain = track.kind == TrackKind::Main, start = clip.start](Point at) {
                         session_.pause();
                         session_.select(id);
+                        if (!session_.mayMove(id)) return;
                         session_.tools().tick();
                         carried_ = Carried{id, onMain, timeAt(at.x) - start, at.y, at};
                     },
@@ -453,6 +480,7 @@ void TimelineView::drawKeyframes(Painter& p, const Rect& rect, const Clip& clip)
 void TimelineView::drawHandles(Painter& p, const Rect& rect, const Clip& clip) {
     p.canvas.outline(rect.inset(-p.u(1), -p.u(1)), color::bright, p.u(radius::small), p.u(2));
     drawKeyframes(p, rect, clip);
+    if (session_.project().isLocked(clip.id)) return;
     for (const bool atStart : {true, false}) {
         const float width = p.u(kHandle), reach = p.u(kHandleReach), edge = atStart ? rect.x : rect.right();
         const Rect handle{atStart ? edge - width : edge, rect.y - p.u(1), width, rect.h + p.u(2)};

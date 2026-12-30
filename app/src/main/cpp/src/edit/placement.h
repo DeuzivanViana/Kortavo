@@ -24,8 +24,8 @@ Clip take(Project& project, ClipId id);
 // Tracks without clips go, but for the main one.
 void removeEmptyTracks(Project& project);
 
-// Runs a change of the main track: closes its gaps after it and, in linked projects, moves what lies over a main clip
-// along with that clip. Music stays where it is.
+// Runs a change of the main track: closes its gaps after it and moves what follows a main clip along with that
+// clip (see Project::follows).
 void changeMain(Project& project, const std::function<void(Track& main)>& change);
 
 }  // namespace kortavo::edit

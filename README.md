@@ -38,6 +38,8 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   itself, and copies in a row or a circle. All of it moves.
 - **Groups**: put layers together and they move, turn, fade, take effects, masks and keyframes as one. Go into a group to edit its
   layers, with only them or the whole movie on the preview, name it, put groups into groups, and take one apart again.
+- **Lock and link**: *Lock* keeps a clip where it lies, on the timeline and on the picture, until you unlock it; a tap on the sign of the
+  main track, or a finger held on that of another, locks all of it. *Link* makes a layer or a sound move with the main clip under it, *Unlink* leaves it in its place.
 - **Points**: any text or shape turns into an outline to form by hand: move, add and take away points, bend curves with
   their handles, round single corners, cut holes with more contours, and let the form change from keyframe to keyframe.
   Ready shapes get their points where one would put them by hand, the same on both sides. Points can stick to a grid, the middle and each other, and be locked against slips.

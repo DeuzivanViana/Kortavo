@@ -121,7 +121,9 @@ bool EditorScreen::onKey(Key key) {
         case Key::Undo: session_.undo(); break;
         case Key::Redo: session_.redo(); break;
         case Key::Delete:
-        case Key::Backspace: session_.change([this](timeline::Project& project) { edit::remove(project, session_.selection()); }); break;
+        case Key::Backspace:
+            if (session_.mayMove(session_.selection())) session_.change([this](timeline::Project& project) { edit::remove(project, session_.selection()); });
+            break;
         case Key::Left: session_.seek(session_.playhead() - kSecond / 30); break;
         case Key::Right: session_.seek(session_.playhead() + kSecond / 30); break;
         case Key::Home: session_.seek(0); break;

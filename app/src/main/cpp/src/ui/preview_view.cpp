@@ -181,10 +181,12 @@ void PreviewView::drawSelection(Painter& p, const render::Outline& outline) {
 
     // The corner that makes it larger and turns it stays within reach.
     const float side = p.u(kHandle);
+    const bool locked = session_.project().isLocked(outline.clip);
     const Point at{std::clamp(corners[2].x, movie_.x + side / 2, movie_.right() - side / 2), std::clamp(corners[2].y, movie_.y + side / 2, movie_.bottom() - side / 2)};
     const Rect handle{at.x - side / 2, at.y - side / 2, side, side};
     p.canvas.fill(handle, color::onPicture, side / 2);
-    p.icon(handle, Icon::Transform, kDark.background, 14);
+    p.icon(handle, locked ? Icon::Lock : Icon::Transform, kDark.background, 14);
+    if (locked) return;
     p.onDrag(handle.inset(-p.u(9), -p.u(9)), {.begin = [this, middle](Point) {
                                                    transform({});
                                                    start_.middle = middle;
@@ -206,9 +208,10 @@ void PreviewView::noteTouches(Painter& p, const Rect& rect) {
     p.onDrag(rect, {.begin = [this](Point at) {
                         const render::Outline* layer = hit(at);
                         session_.select(layer == nullptr ? timeline::ClipId::None : layer->clip);
+                        held_ = !session_.mayMove(session_.selection());
                         transform({});
                     },
-                    .move = [this](Point, Point delta) { move(delta); },
+                    .move = [this](Point, Point delta) { if (!held_) move(delta); },
                     .end = [this](Point) {
                         guideX_ = guideY_ = false;
                         session_.release();
@@ -217,6 +220,7 @@ void PreviewView::noteTouches(Painter& p, const Rect& rect) {
                                if (session_.selected() == nullptr) {
                                    if (const render::Outline* layer = hit(pinch.from)) session_.select(layer->clip);
                                }
+                               if (session_.project().isLocked(session_.selection())) return;
                                session_.tweak("pinch", [&](timeline::Clip& clip, Micros local) {
                                    timeline::Transform& t = clip.look.transform;
                                    t.scale.set(local, std::clamp(t.scale.at(local) * pinch.scale, kSmallest, kLargest));
@@ -226,6 +230,7 @@ void PreviewView::noteTouches(Painter& p, const Rect& rect) {
                                });
                            },
                            .end = [this] {
+                               if (session_.project().isLocked(session_.selection())) return;
                                session_.tweak("pinch", [](timeline::Clip& clip, Micros local) {
                                    timeline::Animated& rotation = clip.look.transform.rotation;
                                    if (const float straight = stickToQuarters(rotation.at(local)); straight != rotation.at(local)) rotation.set(local, straight);
@@ -243,18 +248,21 @@ void PreviewView::noteCamera(Painter& p, const Rect& rect) {
     };
     p.onTouch(rect, [this](Point) { session_.select(timeline::ClipId::None); });
     p.onDrag(rect, {.begin = [this](Point) {
+                        held_ = !session_.mayMove(session_.selection());
                         const timeline::Clip* clip = session_.selected();
                         const auto* camera = clip == nullptr ? nullptr : clip->as<timeline::CameraContent>();
                         if (camera != nullptr) start_.middle = {camera->orbitY.at(session_.localTime(*clip)), camera->orbitX.at(session_.localTime(*clip))};
                     },
                     .move = [this, change](Point, Point delta) {
+                            if (held_) return;
                         change([&](timeline::CameraContent& camera, Micros local) {
                             camera.orbitY.set(local, std::clamp(start_.middle.x - delta.x / movie_.h * kOrbit, -kHalfTurn, kHalfTurn));
                             camera.orbitX.set(local, std::clamp(start_.middle.y + delta.y / movie_.h * kOrbit, -kOverhead, kOverhead));
                         });
                     },
                     .end = [this](Point) { session_.release(); }});
-    p.touch.onPinch(rect, {.move = [change](const Pinch& pinch) {
+    p.touch.onPinch(rect, {.move = [this, change](const Pinch& pinch) {
+                               if (session_.project().isLocked(session_.selection())) return;
                                change([&](timeline::CameraContent& camera, Micros local) {
                                    camera.z.set(local, std::clamp(camera.z.at(local) + std::log2(std::max(pinch.scale, 0.01f)), -kDeepest, kDeepest));
                                    camera.roll.set(local, camera.roll.at(local) + pinch.turn);

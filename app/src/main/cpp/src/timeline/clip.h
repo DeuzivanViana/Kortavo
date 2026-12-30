@@ -176,6 +176,9 @@ struct Sound {
     bool operator==(const Sound&) const = default;
 };
 
+// Whether a clip that lies over a main clip moves with it: as the whole project does, or as the user said for this one.
+enum class Follow { AsProject, Always, Never };
+
 struct Clip {
     ClipId id = ClipId::None;
     Micros start = 0, duration = 0;
@@ -185,6 +188,8 @@ struct Clip {
     // Into the clip that follows, on the main track. Lies around the cut, half on each side.
     Styled transition;
     Micros transitionTime = kSecond / 2;
+    bool locked = false;  // no finger moves, cuts short or deletes it
+    Follow follow = Follow::AsProject;
 
     Micros end() const { return start + duration; }
     bool covers(Micros time) const { return time >= start && time < end(); }
@@ -207,6 +212,7 @@ struct Track {
     TrackKind kind = TrackKind::Main;
     std::vector<Clip> clips{};  // by start, never over each other
     bool hidden = false, muted = false;
+    bool locked = false;  // and with it all of its clips
     std::string language{};  // of captions, as in captions/languages.h; empty: nobody said
 
     bool operator==(const Track&) const = default;

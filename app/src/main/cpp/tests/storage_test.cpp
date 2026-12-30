@@ -66,6 +66,9 @@ timeline::Project fullProject() {
     edit::addClip(project, own, 0, kSecond);
     edit::addClip(project, timeline::EffectContent{}, 0, kSecond);
     edit::insertContentIntoMain(project, timeline::BackdropContent{"silk", {1, 1, 1}, {2, 2, 2}}, 0, kSecond);
+    project.clip(s.b)->locked = true;
+    project.tracks.back().locked = true;
+    project.tracks.back().clips.front().follow = timeline::Follow::Always;
     captions::addToProject(project, {{0, kSecond, "olá mundo", {{"olá", 0, 500'000}, {"mundo", 500'000, kSecond}}}}, true);
     return project;
 }
