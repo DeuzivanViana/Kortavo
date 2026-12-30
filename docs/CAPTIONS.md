@@ -23,6 +23,8 @@ NativeForge. It runs on the processor of the phone, without a network.
   written in its own language. "Any language" and a fixed one can be chosen too.
 * **Words** are put together from Whisper's tokens, each with its time, so that they light up when they are said. Languages without
   spaces are cut by letters instead: `captions::limitsFor`.
+* **How many words** are seen at once is a choice: `Request::wordsAtOnce`, three at first. `captions::layOut` leaves no word alone
+  at the end of a phrase and no gap while somebody speaks, and `captions::setWordsAtOnce` cuts captions again that are there already.
 * **English** is the one language Whisper translates into. It listens a second time for it.
 * What it writes for noise, such as "[Music]", is left out.
 

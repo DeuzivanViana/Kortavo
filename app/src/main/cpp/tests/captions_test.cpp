@@ -59,6 +59,43 @@ TEST(long_cues_are_cut_into_short_ones) {
     for (size_t i = 1; i < cues.size(); i++) CHECK(cues[i].start >= cues[i - 1].end);
 }
 
+TEST(short_captions_follow_the_voice) {
+    const auto word = [](const char* text, double start) { return timeline::TimedWord{text, fromSeconds(start), fromSeconds(start + 0.3)}; };
+    const std::vector<timeline::TimedWord> said{word("one", 0), word("two", 0.4), word("three", 0.8), word("four", 1.2), word("Five.", 3), word("Six", 3.4)};
+    const std::vector<Cue> cues = layOut(said, limitsFor("pt", 3));
+    CHECK_EQ(size_t{4}, cues.size());
+    CHECK_EQ(std::string("one two"), cues[0].text);  // and not one word alone after three
+    CHECK_EQ(std::string("three four"), cues[1].text);
+    CHECK_EQ(cues[1].start, cues[0].end);              // no gap while somebody speaks
+    CHECK(cues[2].start - cues[1].end > kSecond);      // one in a pause
+    CHECK_EQ(Micros{0}, cues[1].words[0].start);
+    CHECK_EQ(size_t{6}, layOut(said, limitsFor("pt", 1)).size());
+    CHECK_EQ(size_t{3}, layOut(said, limitsFor("pt")).size());
+}
+
+TEST(captions_can_be_cut_again) {
+    timeline::Project project;
+    addToProject(project, {{0, 3 * kSecond, "one two six ten", {}}, {3 * kSecond, 7 * kSecond / 2, "end", {}}}, true, "pt");
+    project.tracks.back().clips.front().as<timeline::TextContent>()->style.font = "serif";
+    CHECK_EQ(size_t{4}, wordsAtOnce(project, "pt"));
+    setWordsAtOnce(project, "pt", 1);
+    CHECK_EQ(size_t{5}, fromProject(project, "pt").size());
+    CHECK_EQ(std::string("serif"), project.tracks.back().clips.back().as<timeline::TextContent>()->style.font);
+    setWordsAtOnce(project, "pt", 0);
+    const std::vector<Cue> cues = fromProject(project, "pt");
+    CHECK_EQ(size_t{1}, cues.size());
+    CHECK_EQ(std::string("one two six ten end"), cues.front().text);
+    CHECK_EQ(7 * kSecond / 2, cues.front().end);
+}
+
+TEST(very_short_words_do_not_need_a_second_track) {
+    std::vector<timeline::TimedWord> said;
+    for (int i = 0; i < 40; i++) said.push_back({"a", i * kSecond / 25, (i + 1) * kSecond / 25});
+    timeline::Project project;
+    addToProject(project, layOut(said, limitsFor("pt", 1)), true, "pt");
+    CHECK_EQ(size_t{1}, static_cast<size_t>(std::count_if(project.tracks.begin(), project.tracks.end(), [](const timeline::Track& t) { return t.kind == timeline::TrackKind::Caption; })));
+}
+
 TEST(captions_keep_the_style_of_the_track) {
     timeline::Project project;
     addToProject(project, {{0, kSecond, "a", {}}}, true);

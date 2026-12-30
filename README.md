@@ -32,14 +32,15 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
 - **A stack of effects**: 70 of them in ten groups with a search, up to eight on a clip, one over the other. Each has its strength,
   up to three settings that keyframes can move, a color, and the stretch of the clip it works on.
 - **Looks**: 14 filters, 11 color adjustments, 30 transitions, crop, masks, green screen, opacity and blend modes.
-- **Movement**: every number of a clip can go through keyframes, with a curve you bend between each two. 27 entrances and
-  exits, for the clip, its words or its letters, and 12 movements that go on.
+- **Movement**: every number of a clip can go through keyframes, with a curve you bend between each two. 96 entrances and
+  exits, for the clip, its words or its letters, and 12 movements that go on, each shown moving before you choose it.
 - **Vector shapes**: 19 outlines and your own drawing, with fill, gradient, line, dashes, glow, tilt, a line that draws
   itself, and copies in a row or a circle. All of it moves.
 - **Points**: any text or shape turns into an outline to form by hand: move, add and take away points, bend curves with
   their handles, round single corners, cut holes with more contours, and let the form change from keyframe to keyframe.
-  Points can stick to a grid, the middle and each other, and be locked against slips.
-- **Texts and captions**: 13 ready looks, fonts, outline, shadow, box, words that light up as they are said. SRT and WebVTT files go in and
+  Ready shapes get their points where one would put them by hand, the same on both sides. Points can stick to a grid, the middle and each other, and be locked against slips.
+- **Texts and captions**: 35 ready looks, 27 fonts, two colors, glow, outline, shadow, box, words that light up as they are said.
+  Captions show as many words at a time as you like, from one to a whole phrase, and can be cut again later. SRT and WebVTT files go in and
   out.
 - **3D scenes**: every clip has a depth, and eight forms or your own GLB, OBJ and STL files stand among them, in a color or with a
   photo or a video on their faces. A camera with keyframes orbits, flies through, zooms, rolls, puts things out of focus, and

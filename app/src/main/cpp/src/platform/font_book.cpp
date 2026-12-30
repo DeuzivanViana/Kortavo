@@ -1,5 +1,7 @@
 #include "platform/font_book.h"
 
+#include "platform/own_fonts.h"
+
 #include <unistd.h>
 
 #include <mutex>
@@ -43,6 +45,8 @@ std::mutex& library() {
     return mutex;
 }
 
+TTF_Font* openOwn(std::span<const std::byte> file, int pixels) { return TTF_OpenFontIO(SDL_IOFromConstMem(file.data(), file.size()), true, static_cast<float>(pixels)); }
+
 const char* firstThatExists(const std::vector<const char*>& paths) {
     for (const char* path : paths) {
         if (::access(path, R_OK) == 0) return path;
@@ -64,6 +68,8 @@ TTF_Font* FontBook::font(const Face& face) {
     for (const Files& candidate : files()) {
         if (candidate.id == face.id) family = &candidate;
     }
+    // These have one weight, and it is the right one.
+    const std::span<const std::byte> own = ownFont(face.id);
     const char* bold = face.bold ? firstThatExists(family->bold) : nullptr;
     const char* path = bold != nullptr ? bold : firstThatExists(family->regular);
     if (path == nullptr) path = firstThatExists(files().front().regular);
@@ -72,17 +78,17 @@ TTF_Font* FontBook::font(const Face& face) {
     constexpr size_t kMostFonts = 40;
     if (fonts_.size() >= kMostFonts) fonts_.clear();
     Opened& opened = fonts_[face];
-    if (path == nullptr) return nullptr;
-    opened.font.reset(TTF_OpenFont(path, static_cast<float>(face.pixels)));
+    if (path == nullptr && own.empty()) return nullptr;
+    opened.font.reset(own.empty() ? TTF_OpenFont(path, static_cast<float>(face.pixels)) : openOwn(own, face.pixels));
     if (!opened.font) return nullptr;
     int style = TTF_STYLE_NORMAL;
-    if (face.bold && bold == nullptr) style |= TTF_STYLE_BOLD;
+    if (face.bold && bold == nullptr && own.empty()) style |= TTF_STYLE_BOLD;
     if (face.italic) style |= TTF_STYLE_ITALIC;
     TTF_SetFontStyle(opened.font.get(), static_cast<TTF_FontStyleFlags>(style));
     TTF_SetFontHinting(opened.font.get(), TTF_HINTING_LIGHT);
     if (face.outline > 0) TTF_SetFontOutline(opened.font.get(), face.outline);
     for (const char* fallback : kFallbacks) {
-        if (fallback == path || ::access(fallback, R_OK) != 0) continue;
+        if ((own.empty() && fallback == path) || ::access(fallback, R_OK) != 0) continue;
         FontHandle font(TTF_OpenFont(fallback, static_cast<float>(face.pixels)));
         if (!font) continue;
         if (face.outline > 0) TTF_SetFontOutline(font.get(), face.outline);

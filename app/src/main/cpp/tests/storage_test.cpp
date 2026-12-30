@@ -85,6 +85,24 @@ TEST(a_saved_project_comes_back_the_same) {
     CHECK(read == project);
 }
 
+TEST(the_look_of_a_text_is_saved) {
+    timeline::Project project;
+    timeline::TextContent text{"abc", {}, {}, {}};
+    text.style.font = "anton";
+    text.style.glow = 0.3f;
+    text.style.glowColor = {1, 2, 3};
+    text.style.second = {4, 5, 6};
+    text.style.shadowColor = {7, 8, 9, 100};
+    timeline::Clip clip;
+    clip.id = project.newId<timeline::ClipId>();
+    clip.duration = kSecond;
+    clip.content = text;
+    project.tracks.push_back({.id = project.newId<timeline::TrackId>(), .kind = timeline::TrackKind::Text, .clips = {clip}});
+    timeline::Project loaded;
+    CHECK(storage::fromJson(storage::toJson(project), loaded).ok());
+    CHECK(loaded == project);
+}
+
 TEST(damaged_files_are_refused) {
     timeline::Project project;
     CHECK(!fromJson("", project).ok());

@@ -116,7 +116,7 @@ template <typename V>
 void describe(V& v, Is<TextStyle> auto& s) {
     v("font", s.font); v("size", s.size); v("bold", s.bold); v("italic", s.italic); v("uppercase", s.uppercase); v("color", s.color);
     v("outline", s.outline); v("outlineColor", s.outlineColor); v("shadow", s.shadow); v("box", s.box); v("highlight", s.highlight);
-    v("align", s.align); v("lineSpacing", s.lineSpacing);
+    v("align", s.align); v("lineSpacing", s.lineSpacing); v("shadowColor", s.shadowColor); v("second", s.second); v("glow", s.glow); v("glowColor", s.glowColor);
 }
 
 template <typename V>

@@ -20,7 +20,9 @@ using timeline::TextContent;
 
 constexpr int kSide = 2048, kFirstSide = 256;  // pixels of the picture that is traced
 constexpr float kFilled = 0.9f;                // of it
-constexpr float kTolerance = 0.0012f;          // canvas heights, for ready shapes
+constexpr int kFine = 384;                     // points of a whole circle, for curves that lie exactly on it
+constexpr float kSamePlace = 1e-5f;            // canvas heights
+constexpr float kHandTolerance = 0.002f, kHandReach = 0.012f, kHandSharp = 50;  // of a line drawn by hand, whose trembling is no form
 constexpr float kSharp = 32;                   // degrees that make a corner of a curve
 
 // Calls `change` with everything of the path that is a place, for x and for y.
@@ -44,16 +46,25 @@ public:
 
 void formed(ShapeContent& shape, Micros local) {
     const render::OutlineEntry* entry = render::findOutline(shape.outline);
-    const std::vector<render::OutlinePoint> outline = render::outlineAt(shape, local);
+    const std::vector<render::OutlinePoint> outline = render::outlineAt(shape, local, kFine);
     if (entry == nullptr || outline.size() < 2) return;
     // Measured as it is seen: an angle of a flat shape is another one.
     const Point half{std::max(shape.width.at(local), 0.002f) / 2, std::max(shape.height.at(local), 0.002f) / 2};
     edit::Run run;
     run.closed = entry->isClosed;
-    for (const render::OutlinePoint& point : outline) run.points.push_back({point.x * half.x, point.y * half.y});
-    edit::findCorners(run, 1e-6f, kSharp);
-    for (size_t i = 0; i < outline.size(); i++) run.corners[i] |= outline[i].isCorner ? 1 : 0;
-    Path path{edit::fitted(run, kTolerance)};
+    std::vector<char> nodes;
+    for (const render::OutlinePoint& point : outline) {
+        const Point place{point.x * half.x, point.y * half.y};
+        // The tip of a triangle that was a rectangle is one point.
+        if (!run.points.empty() && std::hypot(place.x - run.points.back().x, place.y - run.points.back().y) < kSamePlace) continue;
+        run.points.push_back(place);
+        run.corners.push_back(point.isCorner ? 1 : 0);
+        nodes.push_back(point.isNode ? 1 : 0);
+    }
+    const bool isByHand = entry->draw == nullptr;
+    if (isByHand) edit::findCorners(run, kHandReach, kHandSharp);
+    Path path{isByHand ? edit::fitted(run, kHandTolerance) : edit::fittedBetween(run, nodes, kSharp)};
+    if (path.front().nodes.size() < 2) return;
     forEachPlace(path, [&](timeline::Animated& x, timeline::Animated& y, bool) {
         x = x.base() / half.x;
         y = y.base() / half.y;

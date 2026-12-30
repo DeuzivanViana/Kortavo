@@ -1,3 +1,6 @@
+#include <cmath>
+#include <cstdio>
+
 #include "captions/caption_track.h"
 #include "check.h"
 #include "fakes.h"
@@ -7,6 +10,10 @@
 #include "studio/captioning.h"
 #include "studio/cover.h"
 #include "studio/importer.h"
+#include "studio/outlining.h"
+#include "edit/operations.h"
+#include "render/catalog.h"
+#include "render/shape_source.h"
 #include "studio/silence.h"
 
 using namespace kortavo;
@@ -288,4 +295,93 @@ TEST(a_movie_chosen_as_subtitles_is_refused) {
     CHECK(captions::fromProject(desk.project(), "").empty());
     studio::importSubtitles(*desk.session, {cue, "a.srt"}, true);
     CHECK_EQ(size_t{1}, captions::fromProject(desk.project(), "").size());
+}
+
+namespace {
+
+// The points a ready shape gets when somebody wants to move them.
+timeline::ShapeContent withPoints(Desk& desk, const timeline::ShapeContent& shape) {
+    desk.session->change([&](timeline::Project& project) { desk.session->select(edit::addClip(project, shape, 0, kSecond)); });
+    CHECK(studio::toPath(*desk.session).ok());
+    return *desk.session->selected()->as<timeline::ShapeContent>();
+}
+
+timeline::ShapeContent plainShape(const render::OutlineEntry& entry) {
+    timeline::ShapeContent shape;
+    shape.outline = entry.id;
+    shape.width = shape.height = 1;
+    for (size_t i = 0; i < shape.dials.size(); i++) shape.dials[i] = entry.dials[i].start;
+    return shape;
+}
+
+bool hasNodeAt(const timeline::ShapeContent& shape, float x, float y) {
+    const auto& nodes = shape.path.front().nodes;
+    return std::any_of(nodes.begin(), nodes.end(), [&](const timeline::Node& node) { return std::hypot(node.x.base() - x, node.y.base() - y) < 0.002f; });
+}
+
+}  // namespace
+
+TEST(a_circle_has_a_point_on_each_side) {
+    Desk desk;
+    const timeline::ShapeContent circle = withPoints(desk, plainShape(*render::findOutline("ellipse")));
+    const auto& nodes = circle.path.front().nodes;
+    CHECK_EQ(size_t{4}, nodes.size());
+    CHECK(hasNodeAt(circle, 0, -1) && hasNodeAt(circle, 1, 0) && hasNodeAt(circle, 0, 1) && hasNodeAt(circle, -1, 0));
+    CHECK(std::fabs(nodes.front().y.base() + 1) < 0.001f);  // it begins at the top
+    for (const timeline::Node& node : nodes) {
+        CHECK(node.smooth);
+        CHECK(std::fabs(std::hypot(node.outX.base(), node.outY.base()) - 0.5523f) < 0.004f);
+        CHECK(std::fabs(node.inX.base() + node.outX.base()) < 0.002f && std::fabs(node.inY.base() + node.outY.base()) < 0.002f);
+    }
+}
+
+TEST(points_do_not_change_a_ready_shape) {
+    Desk desk;
+    for (const render::OutlineEntry& entry : render::outlines()) {
+        if (entry.draw == nullptr) continue;
+        const timeline::ShapeContent before = plainShape(entry), after = withPoints(desk, before);
+        const auto way = render::wayOf(after.path.front(), 0, 2, 2).points;
+        float most = 0;
+        for (const render::OutlinePoint& point : render::outlineAt(before, 0, 200)) {
+            float nearest = 10;
+            for (size_t i = 1; i < way.size(); i++) {
+                const float ex = way[i].x - way[i - 1].x, ey = way[i].y - way[i - 1].y;
+                const float t = std::clamp(((point.x - way[i - 1].x) * ex + (point.y - way[i - 1].y) * ey) / std::max(ex * ex + ey * ey, 1e-9f), 0.0f, 1.0f);
+                nearest = std::min(nearest, std::hypot(point.x - way[i - 1].x - ex * t, point.y - way[i - 1].y - ey * t));
+            }
+            most = std::max(most, nearest);
+        }
+        if (most >= 0.02f) std::printf("%s is off by %f\n", std::string(entry.id).c_str(), static_cast<double>(most));
+        CHECK(most < 0.02f);
+    }
+}
+
+TEST(points_of_even_shapes_are_even_too) {
+    Desk desk;
+    for (const char* id : {"rectangle", "ellipse", "polygon", "star", "flower", "gear", "heart", "drop", "cross"}) {
+        const timeline::ShapeContent shape = withPoints(desk, plainShape(*render::findOutline(id)));
+        // Each point has another one on the other side.
+        for (const timeline::Node& node : shape.path.front().nodes) CHECK(hasNodeAt(shape, -node.x.base(), node.y.base()));
+    }
+}
+
+TEST(the_number_of_points_follows_the_form) {
+    Desk desk;
+    const auto count = [&](std::string_view id, float first) {
+        timeline::ShapeContent shape = plainShape(*render::findOutline(id));
+        if (first > 0) shape.dials[0] = first;
+        return withPoints(desk, shape).path.front().nodes.size();
+    };
+    CHECK_EQ(size_t{4}, count("rectangle", 0));
+    CHECK_EQ(size_t{10}, count("star", 5));
+    CHECK_EQ(size_t{12}, count("flower", 6));  // tips and valleys
+    CHECK_EQ(size_t{4}, count("heart", 0));
+    CHECK_EQ(size_t{4}, count("drop", 0));
+    CHECK_EQ(size_t{4}, count("moon", 0));
+    CHECK_EQ(size_t{4}, count("ellipse", 0.5f));  // the middle, both ends and the side
+    CHECK_EQ(size_t{8}, count("wave", 3));        // three hills, three valleys and two ends
+    CHECK_EQ(size_t{13}, count("spiral", 3));
+    timeline::ShapeContent tip = plainShape(*render::findOutline("rectangle"));
+    tip.dials[1] = 1;
+    CHECK_EQ(size_t{3}, withPoints(desk, tip).path.front().nodes.size());
 }

@@ -19,7 +19,7 @@ public:
     TextPanel(Desk& desk, bool writing) : ClipPanel(desk), field_(isPlaceholder(content().text) ? std::string() : content().text, true), tab_(writing ? Tab::Write : Tab::Ready) {}
 
     std::string_view title() const override { return isCaption() ? "Style of the captions" : "Text"; }
-    float height() const override { return tab_ == Tab::Write ? 190 : 262; }
+    float height() const override { return tab_ == Tab::Write ? 190 : 300; }
     bool stillFits() const override { return ClipPanel::stillFits() && clip().as<TextContent>() != nullptr; }
     bool wantsKeyboard() const override { return tab_ == Tab::Write; }
 
@@ -35,10 +35,13 @@ public:
     }
 
     void draw(Painter& p, Rect rect) override {
-        static constexpr std::array<std::string_view, 6> kTabs{"Write", "Ready", "Style", "Font", "Color", "Words"};
+        static constexpr std::array<std::string_view, 7> kTabs{"Write", "Ready", "Font", "Animation", "Color", "Style", "Words"};
         p.chips(rect.cutTop(p.u(32)), kTabs, static_cast<int>(tab_), tabs_, [this](int i) {
-            tab_ = static_cast<Tab>(i);
             session().release();
+            // Has a panel of its own, which other clips have too.
+            if (static_cast<Tab>(i) == Tab::Animation) return desk_.open(animation(desk_));
+            tab_ = static_cast<Tab>(i);
+            scroll_ = {};
         });
         rect.cutTop(p.u(8));
         switch (tab_) {
@@ -54,11 +57,12 @@ public:
                 break;
             case Tab::Color: drawColorRows(p, rect); break;
             case Tab::Words: drawKaraoke(p, rect); break;
+            case Tab::Animation: break;
         }
     }
 
 private:
-    enum class Tab { Write, Ready, Style, Font, Color, Words };
+    enum class Tab { Write, Ready, Font, Animation, Color, Style, Words };
 
     const TextContent& content() const { return *clip().as<TextContent>(); }
     const TextStyle& style() const { return content().style; }
@@ -79,10 +83,7 @@ private:
             shareStyle(project);
         });
     }
-    void shareStyle(timeline::Project& project) const {
-        const timeline::Track* track = project.trackOf(clip().id);
-        if (track != nullptr && track->kind == timeline::TrackKind::Caption) captions::styleAll(project, *project.clip(clip().id));
-    }
+    void shareStyle(timeline::Project& project) const { captions::shareStyle(project, clip().id); }
     // A whole look with its movement, shown at once.
     void useReady(const std::string& id) const {
         const render::TextPresetEntry* preset = render::findTextPreset(id);
@@ -124,6 +125,7 @@ private:
         tuneStyle(p, rows.row(), "Size", s.size, {0.015f, 0.25f, 0.06f}, &TextStyle::size);
         tuneStyle(p, rows.row(), "Outline", s.outline, {0, 0.25f, 0}, &TextStyle::outline);
         tuneStyle(p, rows.row(), "Shadow", s.shadow, {0, 0.2f, 0}, &TextStyle::shadow);
+        tuneStyle(p, rows.row(), "Glow", s.glow, {0, 0.6f, 0}, &TextStyle::glow);
         tuneStyle(p, rows.row(), "Lines", s.lineSpacing, {0.8f, 2, 1.15f}, &TextStyle::lineSpacing);
     }
 
@@ -133,6 +135,17 @@ private:
         colorRow(p, rows, "Outline", style().outlineColor, outline_, [](TextStyle& s, Color c) {
             s.outlineColor = c;
             if (s.outline == 0) s.outline = 0.09f;
+        });
+        const bool blends = style().second.a > 0;
+        p.toggle(rows.row(), "Second color below", blends, [this, blends] { set([blends](TextContent& t) { t.style.second = blends ? t.style.second.withAlpha(0) : Color::fromHex(0xFF6FA5); }); });
+        if (blends) colorRow(p, rows, "Below", style().second, second_, [](TextStyle& s, Color c) { s.second = c; });
+        colorRow(p, rows, "Glow", style().glowColor, glow_, [](TextStyle& s, Color c) {
+            s.glowColor = c;
+            if (s.glow == 0) s.glow = 0.3f;
+        });
+        colorRow(p, rows, "Shadow", style().shadowColor, shadow_, [](TextStyle& s, Color c) {
+            s.shadowColor = c;
+            if (s.shadow == 0) s.shadow = 0.06f;
         });
         const bool hasBox = style().box.a > 0;
         p.toggle(rows.row(), "Box behind the text", hasBox, [this, hasBox] { set([hasBox](TextContent& t) { t.style.box = t.style.box.withAlpha(hasBox ? 0.0f : 0.7f); }); });
@@ -155,7 +168,7 @@ private:
 
     TextField field_;
     Tab tab_;
-    Scroll tabs_, scroll_, letters_, outline_, box_, modes_;
+    Scroll tabs_, scroll_, letters_, second_, outline_, glow_, shadow_, box_, modes_;
     float length_ = 0;
 };
 

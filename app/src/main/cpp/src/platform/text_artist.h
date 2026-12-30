@@ -34,7 +34,7 @@ private:
     struct Page {
         FontBook::Face face;
         std::vector<Line> lines;
-        float size = 0, widest = 0, pad = 0, shadow = 0;
+        float size = 0, widest = 0, pad = 0, shadow = 0, glow = 0;
         float letters = 0, lineHeight = 0;  // of the font, and from line to line
         int outline = 0, width = 0, height = 0;
 

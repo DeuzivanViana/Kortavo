@@ -17,6 +17,10 @@ struct Run {
 // The curves stay within `tolerance` of the points.
 timeline::Contour fitted(const Run& run, float tolerance);
 
+// One curve from each of `nodes` to the next, and nodes nowhere else. Where the way turns by more than `degrees`, or where
+// `run` has a corner, the node is one.
+timeline::Contour fittedBetween(const Run& run, const std::vector<char>& nodes, float degrees);
+
 // Marks where the way turns sharply, looking `reach` ahead and back along it.
 void findCorners(Run& run, float reach, float degrees);
 

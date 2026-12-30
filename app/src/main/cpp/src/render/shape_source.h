@@ -55,6 +55,6 @@ struct Way {
 Way wayOf(const timeline::Contour& contour, Micros time, float width, float height);
 
 // The outline of a ready shape in one moment, from -1 to 1.
-std::vector<OutlinePoint> outlineAt(const timeline::ShapeContent& shape, Micros time);
+std::vector<OutlinePoint> outlineAt(const timeline::ShapeContent& shape, Micros time, int round = kRoundOfOutlines);
 
 }  // namespace kortavo::render

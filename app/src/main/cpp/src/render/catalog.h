@@ -83,21 +83,50 @@ struct Pose {
     float shown = 1;     // the part that is seen, from the left
     float letters = 1;   // the part of a text that is written already
     float tiltX = 0, tiltY = 0;  // degrees into the depth
+    float scrambled = 0;         // the part of a text that is other letters still
+
+    // Only for words and letters. The first two slide the piece behind the edges of its own place, in parts of its size.
+    float slipX = 0, slipY = 0;
+    float stretchX = 1, stretchY = 1;
+    float lean = 0;      // sideways, in heights
+    float flash = 0;     // towards the highlight of the text
+    float split = 0;     // of the colors, in heights of the text
+    float blocks = 0;    // 0 to 1: made of ever larger squares
+    float dissolved = 0;  // the part of the grains that is gone
 
     bool operator==(const Pose&) const = default;
 };
+
+// A letter that moves while its word does.
+Pose together(const Pose& word, const Pose& letter);
 
 // What a movement moves: the clip, or the words or letters of a text one after another. For those, x and y are in
 // heights of the text instead.
 enum class Unit { Whole, Words, Letters };
 
-// Coming and going: `away` is 1 when it is not there yet and 0 when it has arrived. `number` is that of the word or
-// letter.
+// Which of the words or letters is meant, among how many.
+struct Place {
+    int number = 0, of = 1;
+
+    bool isOdd() const { return number % 2 == 1; }
+    // From -1, the first, to 1, the last.
+    float side() const { return of <= 1 ? 0.0f : 2 * static_cast<float>(number) / static_cast<float>(of - 1) - 1; }
+    // Without a pattern, from 0 to 1, and always the same for the same place.
+    float chance(int salt = 0) const;
+};
+
+// Who goes first.
+enum class Order { Forward, Backward, FromMiddle, FromEnds, Mixed, Together };
+// From 0, the first to move, to 1, the last.
+float turnOf(Order order, const Place& place);
+
+// Coming and going: `away` is 1 when it is not there yet and 0 when it has arrived.
 struct EntranceEntry {
     std::string_view id, label;
-    void (*pose)(float away, int number, Pose& pose);
+    void (*pose)(float away, const Place& place, Pose& pose);
     Unit unit = Unit::Whole;
     bool textOnly = false;
+    Order order = Order::Forward;
 };
 std::span<const EntranceEntry> entrances();
 const EntranceEntry* findEntrance(std::string_view id);
@@ -117,12 +146,16 @@ const LoopEntry* findLoop(std::string_view id);
 struct OutlinePoint {
     float x, y;
     bool isCorner = false;
+    bool isNode = false;  // a corner is one too
 };
+inline constexpr int kRoundOfOutlines = 72;  // enough to be seen as round
 struct OutlineEntry {
     std::string_view id, label;
     std::array<Dial, 3> dials;
     bool isClosed;
-    void (*draw)(const std::array<float, 3>& dials, std::vector<OutlinePoint>& points);  // null: the user made it
+    // Null: the user made it. `round`: about how many points a whole circle of it gets. Those that are nodes are where
+    // somebody drawing it by hand would put them: at its tips and where it turns, the same on both sides.
+    void (*draw)(const std::array<float, 3>& dials, int round, std::vector<OutlinePoint>& points);
 };
 std::span<const OutlineEntry> outlines();
 const OutlineEntry* findOutline(std::string_view id);
@@ -157,6 +190,6 @@ struct PatternEntry {
 std::span<const PatternEntry> patterns();
 const PatternEntry* findPattern(std::string_view id);
 
-std::span<const NamedEntry> fonts();  // platform/font_book.cpp has their files
+std::span<const NamedEntry> fonts();  // platform/font_book.cpp and own_fonts.cpp have their files
 
 }  // namespace kortavo::render

@@ -25,6 +25,7 @@ struct Request {
     std::string language = "auto";  // what is spoken, as in captions/languages.h; "auto": find it out;
                                     // several with a + between them: find out which, see captions/spoken_language.h
     bool alsoEnglish = false;       // a translation besides
+    int wordsAtOnce = 0;            // on the screen; 0: whole phrases
 };
 
 // What was said, in one language.

@@ -141,15 +141,15 @@ a finger, which starts from the same project every time. The last two are one st
 | --- | --- | --- |
 | an effect, a transition, a filter | an entry with its GLSL and dials, or its numbers | `render/effects.cpp`, `transitions.cpp`, `filters.cpp` |
 | something to do with points | a function, and a button | `edit/points.cpp`, `ui/point_panel.cpp` |
-| an entrance or a movement | an entry with a function of time, for the clip, its words or its letters | `render/movements.cpp` |
+| an entrance or a movement | an entry with a function of time, for the clip, its words or its letters, and for an entrance who goes first | `render/entrances.cpp`, `render/loops.cpp` |
 | a way between two keyframes | an entry with its curve | `timeline/easing.cpp` |
-| an outline of a shape | an entry with its corners | `render/outlines.cpp` |
+| an outline of a shape | an entry with its corners, and its nodes where it is round | `render/outlines.cpp` |
 | a ready shape or a ready text | an entry that sets the values | `render/shape_presets.cpp`, `render/text_presets.cpp` |
 | a number that keyframes move | a field, and an entry | `timeline/clip.h` or `look.h`, `timeline/properties.cpp` |
 | a body, a way for the camera to go | an entry with its triangles, or its keyframes | `model/forms.cpp`, `edit/camera_moves.cpp` |
 | a kind of 3D file | a reader | `model/model_file.h` |
 | a backdrop | an entry with its formula | `render/artwork.cpp` |
-| a font | an entry, and its files | `render/artwork.cpp`, `platform/font_book.cpp` |
+| a font | an entry, and its file: in `fonts/` with its license, or one of the system | `render/artwork.cpp`, `platform/own_fonts.cpp`, `platform/font_book.cpp` |
 | a tool | an entry of the table, and an operation | `ui/tool_bar.cpp`, `edit/operations.cpp` |
 | a utility | an entry of the table | `ui/utility_panel.cpp` |
 | a format of the movie | an entry | `ui/formats.h` |

@@ -97,9 +97,11 @@ private:
 struct Tile {
     std::string_view id, label;
 };
+// Which moment of what moves is shown now. An entrance stays a little when it has arrived; going is coming backwards.
+int momentAt(double seconds, bool isLoop, bool backwards);
 // Entries of a catalog as pictures in a grid, "None" first when `none`.
 void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Tile>& tiles, std::string_view current, bool none, Scroll& scroll,
-               const std::function<void(const std::string&)>& pick);
+               const std::function<void(const std::string&)>& pick, bool backwards = false);
 template <typename Entries>
 std::vector<Tile> tilesOf(const Entries& entries) {
     std::vector<Tile> tiles;

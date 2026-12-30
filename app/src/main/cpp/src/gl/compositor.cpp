@@ -377,17 +377,23 @@ Compositor::Picture Compositor::movedPieces(const Layer& layer, const render::Te
     const auto width = static_cast<float>(target->width()), height = static_cast<float>(target->height());
     target->clear(0, 0, 0, 0);
     setBlend(Blend::Normal);
+    const Color flash = source.style.highlight;
     // Everything in heights of the target, from its middle.
     const auto draw = [&](GLuint texture, const render::TextPiece& piece, const render::Pose& pose) {
         const float w = piece.right - piece.left, h = piece.bottom - piece.top;
         const float x = piece.x - wide / 2 + pose.x * size, y = piece.y - high / 2 + pose.y * size;
         // A piece turns around the middle of its letters, which is not that of its place in the picture.
-        const float angle = pose.rotation * kRadians, dx = ((piece.left + piece.right) / 2 - piece.x) * pose.scale, dy = ((piece.top + piece.bottom) / 2 - piece.y) * pose.scale;
+        const float wider = pose.scale * pose.stretchX, higher = pose.scale * pose.stretchY;
+        const float angle = pose.rotation * kRadians, dx = ((piece.left + piece.right) / 2 - piece.x) * wider, dy = ((piece.top + piece.bottom) / 2 - piece.y) * higher;
         const Program& p = piece_.use().setTexture("picture", 0, texture).set("aspect", width / height).set("angle", angle);
         p.set("center", (x + dx * std::cos(angle) - dy * std::sin(angle)) / height, (y + dx * std::sin(angle) + dy * std::cos(angle)) / height);
-        p.set("extent", w * pose.scale / height / 2, h * pose.scale / height / 2).set("tilt", pose.tiltX * kRadians, pose.tiltY * kRadians);
+        p.set("extent", w * wider / height / 2, h * higher / height / 2).set("lean", pose.lean).set("tilt", pose.tiltX * kRadians, pose.tiltY * kRadians);
         p.set("part", piece.left / wide, piece.top / high, w / wide, h / high).set("opacity", std::clamp(pose.opacity, 0.0f, 1.0f));
-        p.set("blur", pose.blur * size * 0.5f / std::max(w, 1.0f), pose.blur * size * 0.5f / std::max(h, 1.0f)).draw();
+        p.set("blur", pose.blur * size * 0.5f / std::max(w, 1.0f), pose.blur * size * 0.5f / std::max(h, 1.0f)).set("shown", pose.shown).set("slip", pose.slipX, pose.slipY);
+        // Squares and grains have the same size in every piece.
+        const float square = pose.blocks * size * 0.35f, grain = size / 24;
+        p.set("split", pose.split * size / std::max(w, 1.0f)).set("squares", square / std::max(w, 1.0f), square / std::max(h, 1.0f)).set("dissolved", pose.dissolved).set("grains", w / grain, h / grain);
+        p.set("flash", unit(flash.r), unit(flash.g), unit(flash.b), pose.flash).draw();
     };
     if (source.style.box.a > 0) {
         part.part = render::TextSource::Part::Box;
@@ -403,8 +409,7 @@ Compositor::Picture Compositor::movedPieces(const Layer& layer, const render::Te
         if (const auto word = static_cast<size_t>(piece.word); word < layer.words.size()) pose = layer.words[word];
         if (const auto letter = static_cast<size_t>(piece.letter); piece.letter >= 0 && letter < layer.letters.size()) {
             const render::Pose& own = layer.letters[letter];
-            pose = {pose.x + own.x, pose.y + own.y, pose.scale * own.scale, pose.rotation + own.rotation, pose.opacity * own.opacity, std::max(pose.blur, own.blur), 1, 1,
-                    pose.tiltX + own.tiltX, pose.tiltY + own.tiltY};
+            pose = render::together(pose, own);
         }
         if (pose.opacity > 0 && pose.scale > 0) draw(texture, piece, pose);
     }
@@ -444,6 +449,7 @@ TargetPool::Lent Compositor::drawShape(const render::ShapeSource& source, float 
     setBlend(Blend::Normal);
     const float height = source.allHeight;
     piece_.use().setTexture("picture", 0, single->texture()).set("aspect", source.allWidth / height).set("tilt", 0, 0).set("part", 0, 0, 1, 1).set("blur", 0, 0);
+    piece_.set("lean", 0).set("shown", 1).set("slip", 0, 0).set("split", 0).set("squares", 0, 0).set("dissolved", 0).set("flash", 0, 0, 0, 0);
     // The first copy lies on top.
     for (auto copy = source.copies.rbegin(); copy != source.copies.rend(); ++copy) {
         if (copy->scale <= 0 || copy->opacity <= 0) continue;

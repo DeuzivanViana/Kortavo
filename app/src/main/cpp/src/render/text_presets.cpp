@@ -8,7 +8,7 @@ using timeline::Karaoke;
 using timeline::Motion;
 using timeline::TextContent;
 
-constexpr Color kWhite = Color::fromHex(0xFFFFFF), kInk = Color::fromHex(0x121212), kYellow = Color::fromHex(0xFFE14A), kGreen = Color::fromHex(0x5CF08A), kNone{0, 0, 0, 0};
+constexpr Color kWhite = Color::fromHex(0xFFFFFF), kInk = Color::fromHex(0x121212), kYellow = Color::fromHex(0xFFE14A), kGreen = Color::fromHex(0x5CF08A), kRed = Color::fromHex(0xFF4B3E), kNone{0, 0, 0, 0};
 
 // The size and the text stay as they are.
 void base(TextContent& t, Motion& m, std::string_view font, bool bold, Color color, float outline, float shadow) {
@@ -20,10 +20,22 @@ void base(TextContent& t, Motion& m, std::string_view font, bool bold, Color col
     s.outline = outline;
     s.outlineColor = kInk;
     s.shadow = shadow;
-    s.box = kNone;
+    s.shadowColor = timeline::TextStyle{}.shadowColor;
+    s.second = s.box = kNone;
+    s.glow = 0;
     s.highlight = kYellow;
     t.karaoke = Karaoke::None;
     m = {};
+}
+
+void shines(TextContent& t, float glow, Color color) {
+    t.style.glow = glow;
+    t.style.glowColor = color;
+}
+
+void moves(Motion& m, std::string_view in, int hundredths) {
+    m.in = in;
+    m.inTime = kSecond * hundredths / 100;
 }
 
 constexpr TextPresetEntry kPresets[] = {
@@ -92,6 +104,123 @@ constexpr TextPresetEntry kPresets[] = {
     {"hand", "By hand", [](TextContent& t, Motion& m) {
          base(t, m, "hand", false, kWhite, 0.05f, 0.05f);
          m.in = "letters-up";
+     }},
+    // ------------------------------------------------------------ for short captions, a few words at a time
+    {"creator", "Creator", [](TextContent& t, Motion& m) {
+         base(t, m, "montserrat", true, kWhite, 0.12f, 0.05f);
+         t.style.uppercase = true;
+         t.karaoke = Karaoke::Color;
+         moves(m, "words-pop", 40);
+     }},
+    {"impact", "Impact", [](TextContent& t, Motion& m) {
+         base(t, m, "anton", true, kWhite, 0.08f, 0.06f);
+         t.style.uppercase = true;
+         t.style.highlight = kRed;
+         t.karaoke = Karaoke::Color;
+         moves(m, "words-slam", 35);
+     }},
+    {"podcast", "Podcast", [](TextContent& t, Motion& m) {
+         base(t, m, "poppins", true, kWhite, 0, 0.05f);
+         t.style.highlight = kGreen;
+         t.karaoke = Karaoke::OneByOne;
+         m.in = "words-focus";
+     }},
+    {"news", "Headline", [](TextContent& t, Motion& m) {
+         base(t, m, "oswald", true, kWhite, 0, 0);
+         t.style.uppercase = true;
+         t.style.box = Color::fromHex(0xC8102E);
+         moves(m, "words-unveil", 45);
+     }},
+    {"trailer", "Trailer", [](TextContent& t, Motion& m) {
+         base(t, m, "bebas", true, Color::fromHex(0xFFFFFF), 0, 0.03f);
+         t.style.second = Color::fromHex(0x8C9AAE);
+         moves(m, "letters-spacing", 60);
+     }},
+    {"gold", "Gold", [](TextContent& t, Motion& m) {
+         base(t, m, "playfair", true, Color::fromHex(0xFFF1B8), 0.02f, 0.04f);
+         t.style.second = Color::fromHex(0xC98A1B);
+         moves(m, "letters-unveil", 60);
+     }},
+    {"sunset", "Sunset", [](TextContent& t, Motion& m) {
+         base(t, m, "righteous", true, Color::fromHex(0xFFD95A), 0.06f, 0);
+         t.style.second = Color::fromHex(0xFF3D81);
+         moves(m, "letters-jelly", 60);
+     }},
+    {"neon", "Neon", [](TextContent& t, Motion& m) {
+         base(t, m, "monoton", true, Color::fromHex(0xFFF0FB), 0, 0);
+         shines(t, 0.35f, Color::fromHex(0xFF2FB9));
+         moves(m, "letters-neon", 80);
+     }},
+    {"laser", "Laser", [](TextContent& t, Motion& m) {
+         base(t, m, "orbitron", true, Color::fromHex(0xE8FDFF), 0, 0);
+         shines(t, 0.3f, Color::fromHex(0x12C8FF));
+         t.style.highlight = Color::fromHex(0x7CF3FF);
+         t.karaoke = Karaoke::Color;
+         moves(m, "letters-flash", 50);
+     }},
+    {"halo", "Halo", [](TextContent& t, Motion& m) {
+         base(t, m, "fredoka", true, kWhite, 0, 0);
+         shines(t, 0.28f, Color::fromHex(0xFFE9A8));
+         t.karaoke = Karaoke::OneByOne;
+         m.in = "words-smoke";
+     }},
+    {"arcade", "Arcade", [](TextContent& t, Motion& m) {
+         base(t, m, "pixel", true, kYellow, 0, 0.09f);
+         t.style.shadowColor = Color::fromHex(0xD62598);
+         moves(m, "letters-pixels", 50);
+     }},
+    {"comic", "Comic", [](TextContent& t, Motion& m) {
+         base(t, m, "bangers", true, kYellow, 0.12f, 0.08f);
+         t.style.shadowColor = Color::fromHex(0xE0322B);
+         moves(m, "words-stamp", 40);
+     }},
+    {"cartoon", "Cartoon", [](TextContent& t, Motion& m) {
+         base(t, m, "luckiest", true, kWhite, 0.12f, 0.06f);
+         t.style.second = Color::fromHex(0x7FD8FF);
+         moves(m, "letters-drop", 70);
+     }},
+    {"blocks", "Blocks", [](TextContent& t, Motion& m) {
+         base(t, m, "bungee", true, kWhite, 0, 0.07f);
+         t.style.shadowColor = Color::fromHex(0x2F7FF0);
+         moves(m, "letters-tall", 50);
+     }},
+    {"bold-pop", "Bubble gum", [](TextContent& t, Motion& m) {
+         base(t, m, "fredoka", true, Color::fromHex(0xFF7AB8), 0.1f, 0);
+         t.style.outlineColor = kWhite;
+         moves(m, "letters-popcorn", 60);
+     }},
+    {"signature", "Signature", [](TextContent& t, Motion& m) {
+         base(t, m, "pacifico", true, kWhite, 0, 0.05f);
+         moves(m, "reveal", 70);
+     }},
+    {"vintage", "Vintage", [](TextContent& t, Motion& m) {
+         base(t, m, "lobster", true, Color::fromHex(0xFFF3DC), 0, 0.06f);
+         t.style.shadowColor = Color::fromHex(0xB5482A);
+         moves(m, "words-swing", 60);
+     }},
+    {"notes", "Notes", [](TextContent& t, Motion& m) {
+         base(t, m, "caveat", true, kInk, 0, 0);
+         t.style.box = Color::fromHex(0xFFE98A);
+         moves(m, "letters-fade", 60);
+     }},
+    {"graffiti", "Graffiti", [](TextContent& t, Motion& m) {
+         base(t, m, "marker", true, Color::fromHex(0xB9FF3D), 0.05f, 0.05f);
+         moves(m, "words-lean", 45);
+     }},
+    {"magazine", "Magazine", [](TextContent& t, Motion& m) {
+         base(t, m, "abril", true, kWhite, 0, 0.03f);
+         moves(m, "words-unveil", 55);
+     }},
+    {"glitch", "Glitch", [](TextContent& t, Motion& m) {
+         base(t, m, "archivo", true, kWhite, 0, 0.04f);
+         t.style.shadowColor = Color::fromHex(0x00E5FF);
+         t.style.uppercase = true;
+         moves(m, "words-glitch", 45);
+     }},
+    {"hacker", "Hacker", [](TextContent& t, Motion& m) {
+         base(t, m, "mono", true, kGreen, 0, 0);
+         shines(t, 0.2f, kGreen);
+         moves(m, "decode", 70);
      }},
 };
 

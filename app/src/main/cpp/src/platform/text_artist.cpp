@@ -53,6 +53,49 @@ void fillBox(Pixels& picture, float left, float top, float width, float height, 
     }
 }
 
+// White letters in the colors of a line: `from` at its top, `to` at its bottom. Emoji keep their drawing.
+void shade(SDL_Surface* surface, Color from, Color to) {
+    if (surface == nullptr) return;
+    for (int y = 0; y < surface->h; y++) {
+        // The letters themselves are in the middle of the line.
+        const float down = std::clamp((static_cast<float>(y) / static_cast<float>(std::max(surface->h - 1, 1)) - 0.22f) / 0.56f, 0.0f, 1.0f);
+        const auto between = [down](uint8_t a, uint8_t b) { return static_cast<unsigned>(static_cast<float>(a) + (static_cast<float>(b) - static_cast<float>(a)) * down); };
+        const unsigned row[4] = {between(from.r, to.r), between(from.g, to.g), between(from.b, to.b), between(from.a, to.a)};
+        auto* pixel = static_cast<uint8_t*>(surface->pixels) + y * surface->pitch;
+        for (int x = 0; x < surface->w * 4; x++) pixel[x] = static_cast<uint8_t>(pixel[x] * row[x % 4] / 255);
+    }
+}
+
+// How much of the picture is covered, softened in one direction by the mean of `radius` neighbors on each side.
+void soften(std::vector<uint8_t>& cover, int length, int lines, int step, int lineStep, int radius) {
+    std::vector<uint8_t> line(static_cast<size_t>(length));
+    for (int l = 0; l < lines; l++) {
+        uint8_t* first = cover.data() + static_cast<ptrdiff_t>(l) * lineStep;
+        for (int i = 0; i < length; i++) line[static_cast<size_t>(i)] = first[static_cast<ptrdiff_t>(i) * step];
+        int sum = 0;
+        for (int i = 0; i < std::min(radius, length); i++) sum += line[static_cast<size_t>(i)];
+        for (int i = 0; i < length; i++) {
+            if (i + radius < length) sum += line[static_cast<size_t>(i + radius)];
+            if (i - radius - 1 >= 0) sum -= line[static_cast<size_t>(i - radius - 1)];
+            first[static_cast<ptrdiff_t>(i) * step] = static_cast<uint8_t>(sum / (2 * radius + 1));
+        }
+    }
+}
+
+// Light around what `shapes` covers.
+void shine(Pixels& picture, const Pixels& shapes, float reach, Color color) {
+    std::vector<uint8_t> cover(static_cast<size_t>(shapes.width) * static_cast<size_t>(shapes.height));
+    for (size_t i = 0; i < cover.size(); i++) cover[i] = shapes.rgba[i * 4 + 3];
+    constexpr int kPasses = 3;  // close to a bell
+    const int radius = std::max(1, static_cast<int>(reach / kPasses));
+    for (int pass = 0; pass < kPasses; pass++) {
+        soften(cover, shapes.width, shapes.height, 1, shapes.width, radius);
+        soften(cover, shapes.height, shapes.width, shapes.width, 1, radius);
+    }
+    const uint8_t paint[3] = {color.r, color.g, color.b};
+    for (size_t i = 0; i < cover.size(); i++) blend(picture.rgba.data() + i * 4, paint, std::min(255u, cover[i] * 2u) * color.a / 255);
+}
+
 // Latin, Greek and Cyrillic letters become capitals; that covers what has them on a keyboard.
 std::string capitals(std::string_view text) {
     std::string result;
@@ -122,7 +165,8 @@ TextArtist::Page TextArtist::pageOf(const render::TextSource& source, int canvas
     page.lines = layOut(source, page.face, source.maxWidth * static_cast<float>(canvasHeight * source.detail));
     page.outline = static_cast<int>(std::lround(style.outline * page.size));
     page.shadow = style.shadow * page.size;
-    page.pad = std::ceil(page.size * 0.3f) + static_cast<float>(page.outline) + page.shadow;
+    page.glow = std::ceil(style.glow * page.size);
+    page.pad = std::ceil(page.size * 0.3f) + static_cast<float>(page.outline) + page.shadow + page.glow;
     page.letters = static_cast<float>(TTF_GetFontHeight(font));
     page.lineHeight = page.letters * style.lineSpacing;
     for (const Line& line : page.lines) page.widest = std::max(page.widest, line.width);
@@ -175,7 +219,9 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
     const int outline = page.outline;
     const FontBook::Face& face = page.face;
     Pixels picture = Pixels::blank(page.width, page.height);
-    if (style.box.a > 0 && source.part != Part::Letters) fillBox(picture, 0, 0, static_cast<float>(page.width), static_cast<float>(page.height), size * 0.28f, style.box);
+    if (style.box.a > 0 && source.part != Part::Letters) {
+        fillBox(picture, page.glow, page.glow, static_cast<float>(page.width) - 2 * page.glow, static_cast<float>(page.height) - 2 * page.glow, size * 0.28f, style.box);
+    }
     if (source.part == Part::Box) return picture;
 
     // Calls `each(word, left, top)` for the words that are seen.
@@ -206,10 +252,16 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
     FontBook::Face around = face;
     around.outline = outline;
     const auto toPixel = [](float value) { return static_cast<int>(std::lround(value)); };
-    if (shadow > 0) {
-        const Color shade{0, 0, 0, 150};
+    if (page.glow > 0) {
+        Pixels shapes = Pixels::blank(page.width, page.height);
         forEachWord([&](const Word& word, float left, float top) {
-            stamp(picture, book_.render(around, word.text, toSdl(Color{})).get(), toPixel(left + shadow) - outline, toPixel(top + shadow) - outline, &shade);
+            stamp(shapes, book_.render(around, word.text, toSdl(style.glowColor)).get(), toPixel(left) - outline, toPixel(top) - outline, nullptr);
+        });
+        shine(picture, shapes, page.glow, style.glowColor);
+    }
+    if (shadow > 0) {
+        forEachWord([&](const Word& word, float left, float top) {
+            stamp(picture, book_.render(around, word.text, toSdl(Color{})).get(), toPixel(left + shadow) - outline, toPixel(top + shadow) - outline, &style.shadowColor);
         });
     }
     if (outline > 0) {
@@ -219,7 +271,10 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
     }
     forEachWord([&](const Word& word, float left, float top) {
         const bool spoken = word.number == source.spokenWord && (source.karaoke == Karaoke::Color || source.karaoke == Karaoke::Grow);
-        stamp(picture, book_.render(face, word.text, toSdl(spoken ? style.highlight : style.color)).get(), toPixel(left), toPixel(top), nullptr);
+        const bool blends = style.second.a > 0 && !spoken;
+        const SurfaceHandle letters = book_.render(face, word.text, toSdl(spoken ? style.highlight : blends ? Color::fromHex(0xFFFFFF) : style.color));
+        if (blends) shade(letters.get(), style.color, style.second);
+        stamp(picture, letters.get(), toPixel(left), toPixel(top), nullptr);
     });
     return picture;
 }

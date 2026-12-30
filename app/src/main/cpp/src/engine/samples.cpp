@@ -8,6 +8,10 @@ namespace {
 constexpr Color kGround = Color::fromHex(0x2B2B2A), kInk = Color::fromHex(0xE8EAED), kFirst = Color::fromHex(0x2A2D3A), kWarm = Color::fromHex(0xD9C3A5);
 constexpr float kMoment = 0.4f;  // of what moves
 constexpr Micros kShapeMoment = kSecond * 7 / 10;
+constexpr size_t kMostMoments = 320;  // pictures of movements that are kept: more than fit on a screen
+constexpr Micros kLoopTime = 2 * kSecond;
+
+bool moves(SampleKind kind) { return kind == SampleKind::Entrance || kind == SampleKind::Loop; }
 
 bool needsBase(SampleKind kind) { return kind == SampleKind::Filter || kind == SampleKind::Effect || kind == SampleKind::Transition; }
 
@@ -48,7 +52,34 @@ render::Layer baseLayer(const OnePicture& picture) {
     return layer;
 }
 
-render::FramePlan planFor(SampleKind kind, const std::string& id, const OnePicture& picture) {
+// A small movie of a text that moves this way.
+render::FramePlan planOfMovement(SampleKind kind, const std::string& id, int moment) {
+    timeline::Project project;
+    project.canvas.ratioWidth = project.canvas.ratioHeight = 1;
+    project.canvas.background = kGround;
+    timeline::TextContent text;
+    text.text = "Your\ntext";
+    text.style.font = "poppins";
+    text.style.size = 0.27f;
+    text.style.color = kInk;
+    text.style.lineSpacing = 0.95f;
+    timeline::Clip clip;
+    clip.id = project.newId<timeline::ClipId>();
+    clip.duration = 4 * kSecond;
+    clip.content = text;
+    const bool comes = kind == SampleKind::Entrance;
+    (comes ? clip.look.motion.in : clip.look.motion.loop) = id;
+    clip.look.motion.inTime = kSecond;
+    timeline::Track track;
+    track.id = project.newId<timeline::TrackId>();
+    track.kind = timeline::TrackKind::Overlay;
+    track.clips.push_back(std::move(clip));
+    project.tracks.push_back(std::move(track));
+    return render::planFrame(project, comes ? kSecond * moment / (Samples::kMoments - 1) : kLoopTime * moment / Samples::kMoments);
+}
+
+render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, const OnePicture& picture) {
+    if (moves(kind)) return planOfMovement(kind, id, moment);
     render::FramePlan plan;
     plan.background = kGround;
     switch (kind) {
@@ -101,7 +132,7 @@ render::FramePlan planFor(SampleKind kind, const std::string& id, const OnePictu
             text.style.size = 0.25f;
             text.karaoke = content.karaoke == timeline::Karaoke::OneByOne ? timeline::Karaoke::None : content.karaoke;
             text.spokenWord = 1;
-            text.maxWidth = 2;
+            text.maxWidth = 0.9f;
             render::Layer layer;
             layer.source = text;
             plan.steps.push_back(render::DrawLayer{layer});
@@ -119,6 +150,8 @@ render::FramePlan planFor(SampleKind kind, const std::string& id, const OnePictu
             plan.steps.push_back(render::DrawLayer{layer});
             break;
         }
+        case SampleKind::Entrance:
+        case SampleKind::Loop: break;  // above
     }
     return plan;
 }
@@ -144,14 +177,32 @@ void Samples::setBase(std::shared_ptr<const Pixels> base) {
     std::erase_if(wishes_, [](const Key& key) { return needsBase(key.kind); });
 }
 
-std::shared_ptr<const Pixels> Samples::get(SampleKind kind, std::string_view id) {
+std::shared_ptr<const Pixels> Samples::get(SampleKind kind, std::string_view id, int moment) {
     const std::lock_guard lock(mutex_);
-    const auto [slot, isNew] = done_.try_emplace(Key{kind, std::string(id)});
+    const auto [slot, isNew] = done_.try_emplace(Key{kind, std::string(id), moment});
     if (isNew) {
         wishes_.push_back(slot->first);
         wished_.notify_one();
     }
-    return slot->second;
+    slot->second.used = ++uses_;
+    const std::shared_ptr<const Pixels> pixels = slot->second.pixels;
+    if (isNew && moves(kind)) forgetMoments();
+    return pixels;
+}
+
+void Samples::forgetMoments() {
+    std::vector<std::map<Key, Slot>::iterator> all;
+    for (auto slot = done_.begin(); slot != done_.end(); ++slot) {
+        if (moves(slot->first.kind)) all.push_back(slot);
+    }
+    if (all.size() <= kMostMoments) return;
+    // Several at once, not to look through all of them each time.
+    const auto last = all.begin() + static_cast<ptrdiff_t>(kMostMoments / 4);
+    std::nth_element(all.begin(), last, all.end(), [](const auto& a, const auto& b) { return a->second.used < b->second.used; });
+    for (auto old = all.begin(); old != last; ++old) {
+        std::erase_if(wishes_, [&](const Key& key) { return key == (*old)->first; });
+        done_.erase(*old);
+    }
 }
 
 void Samples::work() {
@@ -169,11 +220,11 @@ void Samples::work() {
         lock.unlock();
         if (changed) picture = OnePicture(base);
         if (!painter) painter = graphics_.makeOffscreen();
-        auto pixels = painter ? std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, picture), picture, kSide, kSide)) : nullptr;
+        auto pixels = painter ? std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, key.moment, picture), picture, kSide, kSide)) : nullptr;
         lock.lock();
         // Of an old picture by now: it was asked for again.
         const auto slot = done_.find(key);
-        if (slot != done_.end() && (base == base_ || !needsBase(key.kind))) slot->second = std::move(pixels);
+        if (slot != done_.end() && (base == base_ || !needsBase(key.kind))) slot->second.pixels = std::move(pixels);
         lock.unlock();
         if (wake_) wake_();
         lock.lock();

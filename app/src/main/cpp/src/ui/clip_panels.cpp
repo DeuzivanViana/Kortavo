@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "captions/caption_track.h"
 #include "edit/operations.h"
 #include "render/catalog.h"
 #include "studio/stabilizing.h"
@@ -110,66 +111,86 @@ private:
 
 // ---------------------------------------------------------------- animation
 
+// Captions all move the same way, so a change of one goes to every one.
 class AnimationPanel final : public ClipPanel {
 public:
     using ClipPanel::ClipPanel;
 
-    std::string_view title() const override { return "Animation"; }
-    float height() const override { return 262; }
+    std::string_view title() const override { return isCaption() ? "Animation of the captions" : "Animation"; }
+    float height() const override { return isText() ? 336 : 292; }
 
     void draw(Painter& p, Rect rect) override {
         static constexpr std::array<std::string_view, 3> kTabs{"In", "Out", "All the time"};
-        p.chips(rect.cutTop(p.u(32)), kTabs, tab_, tabs_, [this](int i) { tab_ = i; });
-        rect.cutTop(p.u(8));
-        const timeline::Motion& motion = clip().look.motion;
-        if (tab_ < 2) {
-            const bool in = tab_ == 0;
-            const Micros time = in ? motion.inTime : motion.outTime;
-            const float most = std::max(static_cast<float>(toSeconds(clip().duration)) / 2, 0.2f);
-            tune(p, rect.cutBottom(p.u(Column::kRow)), "Length", static_cast<float>(toSeconds(time)), {0.1f, std::min(most, 5.0f), 0.1f}, secondsText(time),
-                 [in](Clip& c, Micros, float to) { (in ? c.look.motion.inTime : c.look.motion.outTime) = fromSeconds(to); });
+        p.chips(rect.cutTop(p.u(32)), kTabs, static_cast<int>(tab_), tabs_, [this](int i) {
+            tab_ = static_cast<Tab>(i);
+            list_ = {};
+        });
+        rect.cutTop(p.u(6));
+        if (isText()) {
+            static constexpr std::array<std::string_view, 4> kUnits{"All", "Whole text", "Words", "Letters"};  // as render::Unit, after the first
+            p.chips(rect.cutTop(p.u(32)), kUnits, unit_, units_, [this](int i) {
+                unit_ = i;
+                list_ = {};
+            });
+            rect.cutTop(p.u(6));
         }
-        drawEntries(p, rect, motion);
+        if (tab_ != Tab::Loop) drawLength(p, rect.cutBottom(p.u(Column::kRow)));
+        const timeline::Motion& motion = clip().look.motion;
+        const std::string& current = tab_ == Tab::In ? motion.in : tab_ == Tab::Out ? motion.out : motion.loop;
+        const auto kind = tab_ == Tab::Loop ? engine::SampleKind::Loop : engine::SampleKind::Entrance;
+        drawTiles(p, rect, host().samples(), kind, tab_ == Tab::Loop ? fitting(render::loops()) : fitting(render::entrances()), current, true, list_, [this](const std::string& id) { pick(id); }, tab_ == Tab::Out);
     }
 
 private:
-    void drawEntries(Painter& p, const Rect& rect, const timeline::Motion& motion) {
-        std::vector<Tile> entries{{"", "None"}};
-        const bool isText = clip().as<timeline::TextContent>() != nullptr;
-        if (tab_ == 2) {
-            for (const render::LoopEntry& entry : render::loops()) {
-                if (entry.unit == render::Unit::Whole || isText) entries.push_back({entry.id, entry.label});
-            }
-        } else {
-            for (const render::EntranceEntry& entry : render::entrances()) {
-                if (!entry.textOnly || isText) entries.push_back({entry.id, entry.label});
-            }
+    enum class Tab { In, Out, Loop };
+
+    bool isText() const { return clip().as<timeline::TextContent>() != nullptr; }
+    bool isCaption() const { return session().project().trackOf(clip().id)->kind == timeline::TrackKind::Caption; }
+
+    template <typename Entries>
+    std::vector<Tile> fitting(const Entries& entries) const {
+        std::vector<Tile> tiles;
+        for (const auto& entry : entries) {
+            bool textOnly = entry.unit != render::Unit::Whole;
+            if constexpr (requires { entry.textOnly; }) textOnly |= entry.textOnly;
+            if ((isText() || !textOnly) && (!isText() || unit_ == 0 || static_cast<int>(entry.unit) == unit_ - 1)) tiles.push_back({entry.id, entry.label});
         }
-        const std::string& current = tab_ == 0 ? motion.in : tab_ == 1 ? motion.out : motion.loop;
-        constexpr int kColumns = 3;
-        const float gap = p.u(7), width = (rect.w - gap * (kColumns - 1)) / kColumns, height = p.u(36);
-        const Painter::Clipped clipped = p.clip(rect);
-        p.scroll(rect, list_, static_cast<float>((entries.size() + kColumns - 1) / kColumns) * (height + gap), Axis::Down);
-        for (size_t i = 0; i < entries.size(); i++) {
-            const Rect place{rect.x + static_cast<float>(i % kColumns) * (width + gap), rect.y + static_cast<float>(i / kColumns) * (height + gap) - list_.at, width, height};
-            if (!p.visible(place)) continue;
-            const bool on = entries[i].id == current;
-            p.canvas.fill(place, on ? color::text : color::raised, p.u(radius::medium));
-            p.label(place.inset(p.u(6), 0), entries[i].label, Font::Body, on ? color::background : color::text, Side::Center);
-            p.onTap(place, [this, id = std::string(entries[i].id)] { pick(id); });
-        }
+        return tiles;
+    }
+
+    void drawLength(Painter& p, const Rect& rect) {
+        const bool in = tab_ == Tab::In;
+        const timeline::Motion& motion = clip().look.motion;
+        const Micros time = in ? motion.inTime : motion.outTime;
+        // Of captions, each is another length: the movement takes half of a short one.
+        const float most = isCaption() ? 2.0f : std::clamp(static_cast<float>(toSeconds(clip().duration)) / 2, 0.2f, 5.0f);
+        studio::Session& session = this->session();
+        p.slider(rect, "Length", static_cast<float>(toSeconds(time)), {0.1f, most, 0.1f}, secondsText(time),
+                 [&session, in, id = clip().id](float to) {
+                     session.tweakProject("Length", [&](timeline::Project& project) {
+                         timeline::Motion& moved = project.clip(id)->look.motion;
+                         (in ? moved.inTime : moved.outTime) = fromSeconds(to);
+                         captions::shareStyle(project, id);
+                     });
+                 },
+                 [&session] { session.release(); });
     }
 
     void pick(const std::string& id) {
-        apply([&](Clip& c) { (tab_ == 0 ? c.look.motion.in : tab_ == 1 ? c.look.motion.out : c.look.motion.loop) = id; });
+        session().change([&](timeline::Project& project) {
+            timeline::Motion& motion = project.clip(clip().id)->look.motion;
+            (tab_ == Tab::In ? motion.in : tab_ == Tab::Out ? motion.out : motion.loop) = id;
+            captions::shareStyle(project, clip().id);
+        });
         // Shows it at once, from just before.
         const Clip& c = clip();
-        session().seek(tab_ == 1 ? std::max(c.start, c.end() - c.look.motion.outTime - kSecond / 4) : c.start);
+        session().seek(tab_ == Tab::Out ? std::max(c.start, c.end() - c.look.motion.outTime - kSecond / 4) : c.start);
         if (!id.empty()) session().play();
     }
 
-    int tab_ = 0;
-    Scroll tabs_, list_;
+    Tab tab_ = Tab::In;
+    int unit_ = 0;
+    Scroll tabs_, units_, list_;
 };
 
 // ---------------------------------------------------------------- how it mixes with what is below

@@ -68,6 +68,10 @@ else()
     kortavo_layer(platform kortavo_ui kortavo_gl ${SCREEN} EGL)
 endif()
 
+# The fonts are put into the program by src/platform/own_fonts.cpp.
+file(GLOB fonts CONFIGURE_DEPENDS fonts/*.ttf)
+set_source_files_properties(src/platform/own_fonts.cpp PROPERTIES COMPILE_DEFINITIONS "KORTAVO_FONTS=\"${CMAKE_CURRENT_SOURCE_DIR}/fonts\"" OBJECT_DEPENDS "${fonts}")
+
 # NativeForge runs the target named "main".
 if(NATIVEFORGE OR ANDROID)
     # On Android, graphical programs are shared libraries loaded by an activity.

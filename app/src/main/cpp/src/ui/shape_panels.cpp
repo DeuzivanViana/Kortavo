@@ -109,7 +109,7 @@ private:
         const render::OutlineEntry* entry = render::findOutline(content().outline);
         if (entry == nullptr || entry->draw == nullptr) return entry != nullptr;
         std::vector<render::OutlinePoint> points;
-        entry->draw({entry->dials[0].start, entry->dials[1].start, entry->dials[2].start}, points);
+        entry->draw({entry->dials[0].start, entry->dials[1].start, entry->dials[2].start}, render::kRoundOfOutlines, points);
         return std::any_of(points.begin(), points.end(), [](const render::OutlinePoint& point) { return point.isCorner; });
     }
 

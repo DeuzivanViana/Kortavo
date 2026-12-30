@@ -30,6 +30,14 @@ void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, st
     p.onTap(row, std::move(action));
 }
 
+// How many words are on the screen at once. `chosen` gets the number, 0 for whole phrases.
+void drawWordChoice(Painter& p, Rect row, int current, Scroll& scroll, const std::function<void(int)>& chosen) {
+    static constexpr std::array<std::string_view, 6> kNames{"1", "2", "3", "4", "5 words", "Phrase"};
+    constexpr int kMost = static_cast<int>(kNames.size()) - 1;
+    p.label(row.cutLeft(p.u(72)), "At a time", Font::Small, color::muted);
+    p.chips(row, kNames, current < 1 || current > kMost ? kMost : current - 1, scroll, [chosen](int i) { chosen(i == kMost ? 0 : i + 1); });
+}
+
 // ---------------------------------------------------------------- all captions
 
 class CaptionPanel final : public Panel {
@@ -44,19 +52,24 @@ public:
         if (std::find(languages.begin(), languages.end(), language_) == languages.end()) language_ = languages.empty() ? "" : languages.front();
 
         Rect buttons = rect.cutTop(p.u(38));
-        const float gap = p.u(8), width = (buttons.w - 3 * gap) / 4;
+        const float gap = p.u(8), width = (buttons.w - 4 * gap) / 5;
         const auto button = [&](std::string_view label, Painter::Action action, ButtonStyle style = ButtonStyle::Plain) {
             p.button(buttons.cutLeft(width), label, std::move(action), style);
             buttons.cutLeft(gap);
         };
         button("Add", [this] { add(); }, ButtonStyle::Accent);
-        button("Style", [this] { restyle(); });
+        button("Style", [this] { restyle([](Desk& desk) { return ui::panels::text(desk, false); }); });
+        button("Motion", [this] { restyle(animation); });
         button("Import", [this] { import(); });
         button("Export", [this] { chooseFormat(); });
         rect.cutTop(p.u(8));
         if (!languages.empty()) {
             drawLanguages(p, rect.cutTop(p.u(34)), languages);
             rect.cutTop(p.u(6));
+            if (captions::writesSpaces(language_)) {
+                drawWordChoice(p, rect.cutTop(p.u(34)), static_cast<int>(captions::wordsAtOnce(session().project(), language_)), words_, [this](int words) { cutAgain(words); });
+                rect.cutTop(p.u(6));
+            }
         }
 
         Column rows(p, rect, scroll_, length_);
@@ -115,12 +128,18 @@ private:
         desk_.open(ui::panels::text(desk_, true));
     }
 
-    void restyle() {
+    void cutAgain(int words) {
+        session().tools().preferences.change([words](storage::Preferences& to) { to.captionWords = words; });
+        session().change([&](timeline::Project& project) { captions::setWordsAtOnce(project, language_, words); });
+    }
+
+    // All of them, by one that is selected.
+    void restyle(PanelPtr (*panel)(Desk&)) {
         const timeline::Clip* clip = nearest();
         if (clip == nullptr) return session().say("There are no captions yet");
         if (!clip->covers(session().playhead())) session().seek(clip->start);
         session().select(clip->id);
-        desk_.open(ui::panels::text(desk_, false));
+        desk_.open(panel(desk_));
     }
 
     void import() {
@@ -145,7 +164,7 @@ private:
     }
 
     std::string language_;
-    Scroll scroll_, chips_;
+    Scroll scroll_, chips_, words_;
     float length_ = 0;
 };
 
@@ -185,6 +204,7 @@ private:
             preferences().change([&](storage::Preferences& to) { to.speechLanguage = std::string(choices[static_cast<size_t>(i)].code); });
         });
         if (current < 2) p.label(rows.row(24), "The language is found out by listening, also when it changes", Font::Small, color::faint);
+        drawWordChoice(p, rows.row(40).inset(0, p.u(3)), now.captionWords, words_, [this](int words) { preferences().change([words](storage::Preferences& to) { to.captionWords = words; }); });
         p.toggle(rows.row(48), "English translation too", now.speechToEnglish, [this] { preferences().change([](storage::Preferences& to) { to.speechToEnglish = !to.speechToEnglish; }); });
         const Rect about = rows.row(52);
         p.paragraph(about, "Other languages: + Language in the captions. All is done on this phone. A long movie takes a while.", Font::Small, color::muted);
@@ -226,14 +246,14 @@ private:
         const auto found = std::find_if(all.begin(), all.end(), [](const auto& transcriber) { return transcriber->needsModel(); });
         if (found == all.end()) return;
         const storage::Preferences& now = preferences().get();
-        const captions::Request request{studio::spokenLanguage(session().tools()), now.speechToEnglish};
+        const captions::Request request{studio::spokenLanguage(session().tools()), now.speechToEnglish, now.captionWords};
         replace(host(), !captions::languagesOf(session().project()).empty(),
                 [&session = session(), &worker = host().worker(), transcriber = *found, request] { studio::transcribe(session, worker, transcriber, request); });
         desk_.open(captions(desk_));
     }
 
     bool choosing_ = false;
-    Scroll scroll_, languages_;
+    Scroll scroll_, languages_, words_;
     float length_ = 0;
 };
 

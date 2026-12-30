@@ -85,10 +85,72 @@ TEST(clips_come_and_go_with_their_movements) {
 TEST(every_entrance_ends_where_the_clip_is) {
     for (const EntranceEntry& entrance : entrances()) {
         Pose pose;
-        entrance.pose(0, 3, pose);
+        entrance.pose(0, {3, 7}, pose);
         CHECK(std::fabs(pose.x) + std::fabs(pose.y) + std::fabs(pose.scale - 1) + std::fabs(pose.rotation) + std::fabs(pose.opacity - 1) < 0.001f);
         CHECK(pose.tiltX == 0 && pose.tiltY == 0 && pose.blur == 0 && pose.shown == 1 && pose.letters == 1);
+        CHECK(pose.slipX == 0 && pose.slipY == 0 && std::fabs(pose.stretchX - 1) + std::fabs(pose.stretchY - 1) < 0.001f && pose.lean == 0);
+        CHECK(pose.flash == 0 && pose.split == 0 && pose.blocks == 0 && pose.dissolved == 0 && pose.scrambled == 0);
     }
+}
+
+TEST(every_entrance_begins_unseen_or_somewhere_else) {
+    for (const EntranceEntry& entrance : entrances()) {
+        for (int number = 0; number < 5; number++) {
+            Pose pose;
+            entrance.pose(1, {number, 5}, pose);
+            const bool isUnseen = pose.opacity < 0.1f || pose.scale * pose.stretchX * pose.stretchY < 0.01f || pose.shown <= 0 || pose.letters <= 0 || pose.dissolved >= 1;
+            CHECK(isUnseen || std::fabs(pose.slipX) + std::fabs(pose.slipY) >= 1);
+        }
+    }
+}
+
+TEST(what_only_words_and_letters_can_do_is_not_asked_of_a_clip) {
+    size_t ofTexts = 0;
+    for (const EntranceEntry& entrance : entrances()) {
+        ofTexts += entrance.textOnly ? 1 : 0;
+        if (entrance.unit != Unit::Whole) {
+            CHECK(entrance.textOnly);
+            continue;
+        }
+        for (const float away : {0.2f, 0.5f, 0.8f}) {
+            Pose pose, plain;
+            entrance.pose(away, {}, pose);
+            CHECK(pose.slipX == plain.slipX && pose.slipY == plain.slipY && pose.stretchX == plain.stretchX && pose.stretchY == plain.stretchY && pose.lean == plain.lean);
+            CHECK(pose.flash == plain.flash && pose.split == plain.split && pose.blocks == plain.blocks && pose.dissolved == plain.dissolved);
+        }
+    }
+    CHECK(ofTexts >= 60);
+}
+
+TEST(words_take_turns_in_many_orders) {
+    const auto turn = [](Order order, int number) { return turnOf(order, {number, 5}); };
+    CHECK(turn(Order::Forward, 0) == 0 && turn(Order::Forward, 4) == 1 && turn(Order::Backward, 4) == 0);
+    CHECK(turn(Order::FromMiddle, 2) == 0 && turn(Order::FromMiddle, 0) == 1 && turn(Order::FromEnds, 0) == 0);
+    CHECK(turn(Order::Together, 3) == 0);
+    for (int i = 0; i < 5; i++) CHECK(turn(Order::Mixed, i) >= 0 && turn(Order::Mixed, i) <= 1);
+    CHECK_EQ(0.0f, turnOf(Order::Mixed, {}));
+}
+
+TEST(letters_come_when_their_word_is_said) {
+    timeline::Project project;
+    timeline::TextContent text{"ab cd", {}, timeline::Karaoke::OneByOne, {{"ab", 0, kSecond}, {"cd", kSecond, 2 * kSecond}}};
+    const auto id = edit::addClip(project, text, 0, 3 * kSecond);
+    project.clip(id)->look.motion.in = "letters-fade";
+    const Layer first = layerAt(planFrame(project, kSecond * 9 / 10), 0), all = layerAt(planFrame(project, 2 * kSecond), 0);
+    CHECK_EQ(size_t{4}, first.letters.size());
+    CHECK(first.letters[1].opacity == 1 && first.letters[2].opacity == 0);
+    CHECK(all.letters[3] == Pose{});
+}
+
+TEST(a_text_is_decoded_letter_by_letter) {
+    timeline::Project project;
+    const auto id = edit::addClip(project, timeline::TextContent{"olá mundo", {}, {}, {}}, 0, 4 * kSecond);
+    project.clip(id)->look.motion.in = "decode";
+    project.clip(id)->look.motion.inTime = kSecond;
+    const auto textAt = [&](Micros time) { return std::get<TextSource>(layerAt(planFrame(project, time), 0).source).text; };
+    CHECK(textAt(kSecond / 2).starts_with("olá "));
+    CHECK(textAt(kSecond / 2) != "olá mundo");
+    CHECK_EQ(std::string("olá mundo"), textAt(kSecond));
 }
 
 TEST(captions_know_the_word_being_said) {

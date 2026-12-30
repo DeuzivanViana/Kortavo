@@ -72,6 +72,27 @@ public:
         return unit(points_[static_cast<size_t>(static_cast<std::ptrdiff_t>(first) + step * count)] - points_[first]);
     }
 
+    // The one curve that comes nearest, however far that is.
+    Curve only(size_t first, size_t last, Point leaving, Point arriving) const {
+        const Point a = points_[first], b = points_[last];
+        if (last - first == 1 || isStraight(first, last)) return {a, a, b, b};
+        std::vector<float> places = alongTheWay(first, last);
+        Curve curve = nearest(first, last, places, leaving, arriving);
+        for (int round = 0; round < kRounds; round++) {
+            for (size_t i = 0; i < places.size(); i++) places[i] = improved(curve, points_[first + i], places[i]);
+            curve = nearest(first, last, places, leaving, arriving);
+        }
+        return curve;
+    }
+
+    // The way it leaves `first`, from the bend of the points after it, which lie equally far from each other.
+    Point leaving(size_t first, size_t last) const {
+        const auto step = first < last ? 1 : -1;
+        const auto point = [&](int n) { return points_[static_cast<size_t>(static_cast<std::ptrdiff_t>(first) + step * n)]; };
+        if (std::abs(static_cast<std::ptrdiff_t>(last) - static_cast<std::ptrdiff_t>(first)) < 2) return unit(point(1) - point(0));
+        return unit(point(1) * 4 - point(0) * 3 - point(2));
+    }
+
 private:
     bool isStraight(size_t first, size_t last) const {
         const Point a = points_[first], way = points_[last] - a, normal = unit({-way.y, way.x});
@@ -145,6 +166,18 @@ private:
     const float tolerance_;
 };
 
+Node nodeOf(Point place, Point in, Point out, bool isSmooth) {
+    Node node;
+    node.x = place.x;
+    node.y = place.y;
+    node.inX = in.x;
+    node.inY = in.y;
+    node.outX = out.x;
+    node.outY = out.y;
+    node.smooth = isSmooth && length(in) > kTiny && length(out) > kTiny;
+    return node;
+}
+
 }  // namespace
 
 void findCorners(Run& run, float reach, float degrees) {
@@ -186,6 +219,53 @@ void findCorners(Run& run, float reach, float degrees) {
     }
 }
 
+Contour fittedBetween(const Run& run, const std::vector<char>& marks, float degrees) {
+    Contour contour;
+    contour.closed = run.closed;
+    std::vector<Point> points = run.points;
+    std::vector<size_t> nodes;
+    for (size_t i = 0; i < points.size(); i++) {
+        if (marks[i] != 0 || run.corners[i] != 0) nodes.push_back(i);
+    }
+    if (nodes.size() < 2) return contour;
+    std::vector<char> corners;
+    for (const size_t node : nodes) corners.push_back(run.corners[node]);
+    if (run.closed) {
+        std::rotate(points.begin(), points.begin() + static_cast<std::ptrdiff_t>(nodes.front()), points.end());
+        points.push_back(points.front());
+        const size_t first = nodes.front();
+        for (size_t& node : nodes) node -= first;
+        nodes.push_back(points.size() - 1);
+    }
+
+    const Fitter fitter(points, length(points[nodes[1]] - points[nodes[0]]) * 1e-3f);
+    const size_t parts = nodes.size() - 1, count = run.closed ? parts : parts + 1;
+    std::vector<Point> leaving(parts), arriving(parts);
+    for (size_t i = 0; i < parts; i++) {
+        leaving[i] = fitter.leaving(nodes[i], nodes[i + 1]);
+        arriving[i] = fitter.leaving(nodes[i + 1], nodes[i]);
+    }
+    // On both sides of a node that is no corner it is one line.
+    const float limit = -std::cos(degrees * std::numbers::pi_v<float> / 180);
+    std::vector<char> smooth(count);
+    for (size_t i = 0; i < count; i++) {
+        if (!run.closed && (i == 0 || i == parts)) continue;
+        const size_t before = (i + parts - 1) % parts;
+        if (corners[i] != 0 || dot(leaving[i], arriving[before]) > limit) continue;
+        smooth[i] = 1;
+        leaving[i] = unit(leaving[i] - arriving[before]);
+        arriving[before] = leaving[i] * -1;
+    }
+    std::vector<Curve> curves;
+    for (size_t i = 0; i < parts; i++) curves.push_back(fitter.only(nodes[i], nodes[i + 1], leaving[i], arriving[i]));
+    for (size_t i = 0; i < count; i++) {
+        const Curve *after = i < parts ? &curves[i] : nullptr, *before = i > 0 || run.closed ? &curves[(i + parts - 1) % parts] : nullptr;
+        const Point place = after != nullptr ? (*after)[0] : (*before)[3];
+        contour.nodes.push_back(nodeOf(place, before != nullptr ? (*before)[2] - place : Point{}, after != nullptr ? (*after)[1] - place : Point{}, smooth[i] != 0));
+    }
+    return contour;
+}
+
 Contour fitted(const Run& run, float tolerance) {
     Contour contour;
     contour.closed = run.closed;
@@ -225,17 +305,7 @@ Contour fitted(const Run& run, float tolerance) {
         first = last;
     }
 
-    const auto add = [&](Point place, Point in, Point out, bool isSmooth) {
-        Node node;
-        node.x = place.x;
-        node.y = place.y;
-        node.inX = in.x;
-        node.inY = in.y;
-        node.outX = out.x;
-        node.outY = out.y;
-        node.smooth = isSmooth && length(in) > kTiny && length(out) > kTiny;
-        contour.nodes.push_back(node);
-    };
+    const auto add = [&](Point place, Point in, Point out, bool isSmooth) { contour.nodes.push_back(nodeOf(place, in, out, isSmooth)); };
     const size_t count = curves.size();
     for (size_t i = 0; i < count; i++) {
         const bool hasBefore = i > 0 || run.closed;

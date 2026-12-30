@@ -51,7 +51,14 @@ vec3 pattern(vec2 uv) {
 };
 
 constexpr NamedEntry kFonts[] = {
-    {"sans", "Sans"}, {"serif", "Serif"}, {"mono", "Mono"}, {"script", "Script"}, {"hand", "Hand"}, {"caps", "Small caps"}, {"typewriter", "Typewriter"},
+    // Of the system.
+    {"sans", "Sans"}, {"serif", "Serif"}, {"mono", "Mono"}, {"script", "Script"}, {"hand", "Hand"}, {"caps", "Small caps"},
+    {"typewriter", "Typewriter"},
+    // In the folder fonts/.
+    {"anton", "Anton"}, {"bebas", "Bebas Neue"}, {"montserrat", "Montserrat"}, {"poppins", "Poppins"}, {"oswald", "Oswald"}, {"archivo", "Archivo"},
+    {"bangers", "Bangers"}, {"luckiest", "Luckiest"}, {"bungee", "Bungee"}, {"fredoka", "Fredoka"}, {"righteous", "Righteous"}, {"pacifico", "Pacifico"},
+    {"lobster", "Lobster"}, {"caveat", "Caveat"}, {"marker", "Marker"}, {"playfair", "Playfair"}, {"abril", "Abril"}, {"orbitron", "Orbitron"},
+    {"pixel", "Pixel"}, {"monoton", "Monoton"},
 };
 
 }  // namespace

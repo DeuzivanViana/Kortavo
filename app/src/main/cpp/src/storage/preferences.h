@@ -25,6 +25,7 @@ struct Preferences {
     std::string speechModel;  // a file; empty: none yet
     std::string speechLanguage;  // "auto" or "pt+en": found out by listening; empty: as the phone
     bool speechToEnglish = false;  // a translation besides
+    int captionWords = 3;          // on the screen at once; 0: whole phrases
 
     bool operator==(const Preferences&) const = default;
 };

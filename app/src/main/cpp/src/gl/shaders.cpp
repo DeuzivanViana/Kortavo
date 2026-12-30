@@ -43,6 +43,7 @@ uniform vec2 center, extent;  // in canvas heights; the extent is half the size
 uniform float angle, aspect;
 uniform vec2 more;  // how much is drawn beyond the edges, as a part of the size
 uniform vec2 tilt;  // into the depth, around the lying and the standing axis
+uniform float lean;  // the upper edge to the right, by so much of the height
 uniform float inSpace;  // 1: `place` says where it is, and not the center, the angle and the tilt
 uniform mat4 place;
 out vec2 uv;
@@ -54,6 +55,7 @@ void main() {
         gl_Position = place * vec4(p, 0.0, 1.0);
         return;
     }
+    p.x -= p.y * lean;
     float depth = p.y * sin(tilt.x) + p.x * sin(tilt.y);
     p *= cos(tilt.yx);
     // Seen from one and a half canvas heights away.
@@ -333,18 +335,37 @@ std::string pieceShader() {
     return joined({kHeader, R"(
 uniform sampler2D picture;
 uniform vec4 part;  // left, top, width, height
-uniform float opacity, shown;
-uniform vec2 blur;
+uniform float opacity, shown, split, dissolved;
+uniform vec2 blur, slip, squares, grains;  // in parts of the piece; grains: how many fit
+uniform vec4 flash;                        // a color, and how much of it
+vec4 seen(vec2 place, float level) {
+    vec2 p = part.xy + place * part.zw;
+    vec2 inside = step(part.xy, p) * step(p, part.xy + part.zw);
+    return textureLod(picture, p, level) * inside.x * inside.y;
+}
+vec4 torn(vec2 place, float level) {
+    vec4 middle = seen(place, level);
+    if (split == 0.0) return middle;
+    vec4 left = seen(place - vec2(split, 0.0), level), right = seen(place + vec2(split, 0.0), level);
+    return vec4(left.r, middle.g, right.b, max(middle.a, max(left.a, right.a)));
+}
 void main() {
+    if (uv.x > shown) { color = vec4(0.0); return; }
+    if (dissolved > 0.0) {
+        vec3 q = fract(vec3(floor(uv * grains).xyx + part.x * 97.0) * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        if (fract((q.x + q.y) * q.z) < dissolved) { color = vec4(0.0); return; }
+    }
+    vec2 from = uv - slip;
+    if (squares.x > 0.0) from = 0.5 + (floor((from - 0.5) / squares) + 0.5) * squares;
     vec4 sum = vec4(0.0);
     int count = blur.x > 0.0 ? 16 : 1;
     for (int i = 0; i < count; i++) {
         float r = count == 1 ? 0.0 : sqrt((float(i) + 0.5) / 16.0), a = float(i) * 2.39996;
-        vec2 p = part.xy + (uv + vec2(cos(a), sin(a)) * r * blur) * part.zw;
-        vec2 inside = step(part.xy, p) * step(p, part.xy + part.zw);
-        sum += textureLod(picture, p, count == 1 ? 0.0 : 1.0) * inside.x * inside.y;
+        sum += torn(from + vec2(cos(a), sin(a)) * r * blur, count == 1 ? 0.0 : 1.0);
     }
-    color = sum / float(count) * opacity;
+    color = sum / float(count);
+    color = vec4(mix(color.rgb, flash.rgb * color.a, flash.a), color.a) * opacity;
 })"});
 }
 

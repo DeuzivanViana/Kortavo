@@ -31,9 +31,10 @@ struct Coming {
     Micros passed = 0, time = 0;
     bool leaves = false;
 
-    float away(int number, int of) const {
+    float away(const Place& place) const {
         // One after another, each with time of its own.
-        const Micros each = of <= 1 ? time : time * 2 / 5, begin = of <= 1 ? 0 : (time - each) * number / (of - 1);
+        const bool atOnce = place.of <= 1 || entry->order == Order::Together;
+        const Micros each = atOnce ? time : time * 2 / 5, begin = static_cast<Micros>(static_cast<float>(time - each) * turnOf(entry->order, place));
         const float done = part(passed - begin, each);
         return leaves ? done : 1 - done;
     }
@@ -48,12 +49,12 @@ std::vector<Coming> comingsOf(const Clip& clip, Micros local) {
     return comings;
 }
 
-void poseUnit(const Clip& clip, const std::vector<Coming>& comings, Micros local, Unit unit, int number, int of, Pose& pose) {
+void poseUnit(const Clip& clip, const std::vector<Coming>& comings, Micros local, Unit unit, const Place& place, Pose& pose) {
     for (const Coming& coming : comings) {
-        if (coming.entry->unit == unit) coming.entry->pose(coming.away(number, of), number, pose);
+        if (coming.entry->unit == unit) coming.entry->pose(coming.away(place), place, pose);
     }
     const LoopEntry* loop = findLoop(clip.look.motion.loop);
-    if (loop != nullptr && loop->unit == unit) loop->pose(static_cast<float>(toSeconds(std::max<Micros>(local, 0))), number, pose);
+    if (loop != nullptr && loop->unit == unit) loop->pose(static_cast<float>(toSeconds(std::max<Micros>(local, 0))), place.number, pose);
 }
 
 bool movesUnits(const Clip& clip, const std::vector<Coming>& comings, Unit unit) {
@@ -84,46 +85,83 @@ float swelling(const timeline::TimedWord& word, Micros local) {
     return in * (2 - in) * (1 - out);
 }
 
-// Words and letters that move on their own.
-void moveUnits(const timeline::TextContent& text, const Clip& clip, const std::vector<Coming>& comings, Micros local, Layer& layer) {
-    std::vector<std::string> words;
-    for (const std::string& line : linesOf(text.text)) {
-        for (std::string& word : wordsOf(line)) words.push_back(std::move(word));
+// Words that appear when they are said come with the movement of the text then, and not at the beginning.
+const EntranceEntry* arrivalOf(const timeline::TextContent& text, const Clip& clip) {
+    const EntranceEntry* entrance = findEntrance(clip.look.motion.in);
+    return text.karaoke == timeline::Karaoke::OneByOne && entrance != nullptr && entrance->unit != Unit::Whole ? entrance : nullptr;
+}
+
+void moveWords(const timeline::TextContent& text, const std::vector<std::string>& words, const std::vector<timeline::TimedWord>& times, const EntranceEntry* arrival, Micros local, std::vector<Pose>& poses) {
+    for (size_t i = 0; i < words.size() && i < times.size(); i++) {
+        // Only into the spaces beside it: a long word has less room for each letter.
+        const float room = std::min(kSwell, 0.3f / static_cast<float>(std::max<size_t>(characterCount(words[i]), 1)));
+        if (text.karaoke == timeline::Karaoke::Grow) poses[i].scale *= 1 + room * swelling(times[i], local);
+        if (arrival != nullptr && arrival->unit == Unit::Words) arrival->pose(1 - part(local - times[i].start, kArrival), {static_cast<int>(i), static_cast<int>(words.size())}, poses[i]);
     }
-    const bool swells = text.karaoke == timeline::Karaoke::Grow, oneByOne = text.karaoke == timeline::Karaoke::OneByOne;
-    if (swells || movesUnits(clip, comings, Unit::Words) || (oneByOne && findEntrance(clip.look.motion.in) != nullptr && findEntrance(clip.look.motion.in)->unit == Unit::Words)) {
-        const std::vector<timeline::TimedWord> times = timesOf(text, clip);
-        const EntranceEntry* entrance = findEntrance(clip.look.motion.in);
-        std::vector<Coming> others = comings;
-        // Words that come when they are said do not come one after another at the beginning too.
-        if (oneByOne) std::erase_if(others, [](const Coming& coming) { return !coming.leaves && coming.entry->unit == Unit::Words; });
-        layer.words.resize(words.size());
-        for (size_t i = 0; i < words.size(); i++) {
-            const auto number = static_cast<int>(i);
-            poseUnit(clip, others, local, Unit::Words, number, static_cast<int>(words.size()), layer.words[i]);
+}
+
+// The letters of a word one after another, once it is said.
+void bringLetters(const std::vector<std::string>& words, const std::vector<timeline::TimedWord>& times, const EntranceEntry& arrival, Micros local, std::vector<Pose>& poses) {
+    size_t letter = 0;
+    for (size_t i = 0; i < words.size(); i++) {
+        const auto count = static_cast<int>(characterCount(words[i]));
+        for (int n = 0; n < count; n++, letter++) {
             if (i >= times.size()) continue;
-            // Only into the spaces beside it: a long word has less room for each letter.
-            const float room = std::min(kSwell, 0.3f / static_cast<float>(std::max<size_t>(characterCount(words[i]), 1)));
-            if (swells) layer.words[i].scale *= 1 + room * swelling(times[i], local);
-            if (oneByOne && entrance != nullptr && entrance->unit == Unit::Words) entrance->pose(1 - part(local - times[i].start, kArrival), number, layer.words[i]);
+            const Place inWord{n, count};
+            const Micros begin = times[i].start + static_cast<Micros>(turnOf(arrival.order, inWord) * static_cast<float>(kArrival) / 2);
+            arrival.pose(1 - part(local - begin, kArrival), inWord, poses[letter]);
         }
     }
-    if (movesUnits(clip, comings, Unit::Letters)) {
+}
+
+// Words and letters that move on their own.
+void moveUnits(const timeline::TextContent& text, const Clip& clip, std::vector<Coming> comings, Micros local, Layer& layer) {
+    const std::vector<std::string> words = wordsOf(text.text);
+    const EntranceEntry* arrival = arrivalOf(text, clip);
+    if (arrival != nullptr) std::erase_if(comings, [](const Coming& coming) { return !coming.leaves; });
+    const auto arrives = [arrival](Unit unit) { return arrival != nullptr && arrival->unit == unit; };
+    const auto fill = [&](Unit unit, size_t count, std::vector<Pose>& poses) {
+        poses.resize(count);
+        for (size_t i = 0; i < count; i++) poseUnit(clip, comings, local, unit, {static_cast<int>(i), static_cast<int>(count)}, poses[i]);
+    };
+    if (text.karaoke == timeline::Karaoke::Grow || arrives(Unit::Words) || movesUnits(clip, comings, Unit::Words)) {
+        fill(Unit::Words, words.size(), layer.words);
+        moveWords(text, words, timesOf(text, clip), arrival, local, layer.words);
+    }
+    if (arrives(Unit::Letters) || movesUnits(clip, comings, Unit::Letters)) {
         size_t count = 0;
         for (const std::string& word : words) count += characterCount(word);
-        layer.letters.resize(count);
-        for (size_t i = 0; i < count; i++) poseUnit(clip, comings, local, Unit::Letters, static_cast<int>(i), static_cast<int>(count), layer.letters[i]);
+        fill(Unit::Letters, count, layer.letters);
+        if (arrives(Unit::Letters)) bringLetters(words, timesOf(text, clip), *arrival, local, layer.letters);
     }
+}
+
+// The text while it is being decoded: what is still other letters changes a few times a second.
+std::string scrambled(std::string_view text, float part, Micros local) {
+    constexpr std::string_view kOthers = "ABCDEFGHKLMNPRSTUVXYZ0123456789#%&$";
+    constexpr int kTimesASecond = 15;
+    const auto total = static_cast<float>(characterCount(text));
+    const int tick = static_cast<int>(local * kTimesASecond / kSecond);
+    std::string result;
+    int number = 0;
+    for (size_t at = 0; at < text.size(); number++) {
+        const size_t next = nextCharacter(text, at);
+        const bool isSpace = next - at == 1 && static_cast<unsigned char>(text[at]) <= ' ';
+        if (isSpace || static_cast<float>(number) < (1 - part) * total) result += text.substr(at, next - at);
+        else result += kOthers[static_cast<size_t>(Place{number}.chance(tick) * static_cast<float>(kOthers.size())) % kOthers.size()];
+        at = next;
+    }
+    return result;
 }
 
 void refine(TextSource& source, float scale) {
     while (source.detail < kMostDetail && static_cast<float>(source.detail) < scale * 0.8f) source.detail *= 2;
 }
 
-TextSource textOf(const timeline::TextContent& text, const Clip& clip, Micros local, float letters, float scale, float maxWidth) {
-    TextSource source{text.text, text.style, text.karaoke, -1, std::string::npos, maxWidth, 1, TextSource::Part::All};
+TextSource textOf(const timeline::TextContent& text, const Clip& clip, Micros local, const Pose& pose, float scale, float maxWidth) {
+    TextSource source{pose.scrambled > 0 ? scrambled(text.text, pose.scrambled, local) : text.text, text.style, text.karaoke, -1, std::string::npos, maxWidth, 1, TextSource::Part::All};
     if (text.karaoke != timeline::Karaoke::None) source.spokenWord = spokenWord(timesOf(text, clip), local);
-    if (letters < 1) source.characters = static_cast<size_t>(letters * static_cast<float>(characterCount(text.text)));
+    if (pose.letters < 1) source.characters = static_cast<size_t>(pose.letters * static_cast<float>(characterCount(text.text)));
     refine(source, scale);
     return source;
 }
@@ -153,7 +191,7 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
     const Micros inside = std::clamp<Micros>(local, 0, clip.duration);
     const std::vector<Coming> comings = comingsOf(clip, inside);
     Pose pose;
-    poseUnit(clip, comings, inside, Unit::Whole, 0, 1, pose);
+    poseUnit(clip, comings, inside, Unit::Whole, {}, pose);
     Layer layer;
     layer.clip = clip.id;
     layer.x = transform.x.at(inside) + pose.x;
@@ -196,7 +234,7 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
         }
         if (isMain) layer.backdrop = project.canvas.blur;
     } else if (const auto* text = clip.as<timeline::TextContent>()) {
-        layer.source = textOf(*text, clip, inside, pose.letters, transform.scale.at(inside), canvas * kTextRoom);
+        layer.source = textOf(*text, clip, inside, pose, transform.scale.at(inside), canvas * kTextRoom);
         moveUnits(*text, clip, comings, inside, layer);
     } else if (const auto* shape = clip.as<timeline::ShapeContent>()) {
         layer.source = shapeAt(*shape, inside);

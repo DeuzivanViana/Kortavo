@@ -2,6 +2,9 @@
 
 #include <algorithm>
 
+#include "base/text.h"
+#include "captions/cue_layout.h"
+#include "captions/languages.h"
 #include "edit/placement.h"
 
 namespace kortavo::captions {
@@ -12,7 +15,7 @@ using timeline::TextContent;
 using timeline::Track;
 using timeline::TrackKind;
 
-constexpr float kSizeOfWidth = 0.06f, kLargest = 0.055f;
+constexpr float kSizeOfWidth = 0.075f, kLargest = 0.065f;  // a few words at a time have room
 
 bool holds(const Track& track, const std::string& language) { return track.kind == TrackKind::Caption && track.language == language; }
 
@@ -121,6 +124,24 @@ void styleAll(timeline::Project& project, const Clip& like) {
             clip.look = source.look;
         }
     }
+}
+
+void shareStyle(timeline::Project& project, timeline::ClipId clip) {
+    const Track* track = project.trackOf(clip);
+    if (track != nullptr && track->kind == TrackKind::Caption) styleAll(project, *project.clip(clip));
+}
+
+size_t wordsAtOnce(const timeline::Project& project, const std::string& language) {
+    size_t most = 0;
+    for (const Cue& cue : fromProject(project, language)) most = std::max(most, wordsOf(cue.text).size());
+    return most;
+}
+
+void setWordsAtOnce(timeline::Project& project, const std::string& language, int words) {
+    // Without spaces there is nothing to cut at any more.
+    if (!writesSpaces(language)) return;
+    const std::vector<Cue> cues = fromProject(project, language);
+    if (!cues.empty()) addToProject(project, regroup(cues, limitsFor(language, words)), true, language);
 }
 
 }  // namespace kortavo::captions

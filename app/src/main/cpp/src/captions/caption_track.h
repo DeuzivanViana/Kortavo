@@ -19,6 +19,13 @@ void removeLanguage(timeline::Project& project, const std::string& language);
 
 // Every caption of a language looks the same: a change of one goes to all.
 void styleAll(timeline::Project& project, const timeline::Clip& like);
+// The same when the clip is a caption; other clips keep their looks to themselves.
+void shareStyle(timeline::Project& project, timeline::ClipId clip);
+
+// How many words the longest caption of a language has. Fewer or more: cut again where the voice allows it.
+size_t wordsAtOnce(const timeline::Project& project, const std::string& language);
+void setWordsAtOnce(timeline::Project& project, const std::string& language, int words);  // 0: whole phrases
+
 // Of a size that can be read on a canvas of this shape.
 timeline::Clip defaultCaption(const timeline::Canvas& canvas);
 

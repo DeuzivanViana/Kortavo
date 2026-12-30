@@ -22,7 +22,7 @@ constexpr int kMostSteps = 24, kCornerSteps = 9;
 float distance(Point a, Point b) { return std::hypot(b.x - a.x, b.y - a.y); }
 Point between(Point a, Point b, float part) { return {a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part}; }
 
-std::vector<OutlinePoint> outlineOf(const ShapeContent& shape, const OutlineEntry& entry, Micros time) {
+std::vector<OutlinePoint> outlineOf(const ShapeContent& shape, const OutlineEntry& entry, Micros time, int round) {
     std::vector<OutlinePoint> points;
     if (entry.draw == nullptr) {
         for (const Point& point : shape.drawn) points.push_back({point.x, point.y, true});
@@ -32,7 +32,7 @@ std::vector<OutlinePoint> outlineOf(const ShapeContent& shape, const OutlineEntr
             const Dial& dial = entry.dials[i];
             if (!dial.label.empty()) dials[i] = std::clamp(shape.dials[i].at(time), dial.from, dial.to);
         }
-        entry.draw(dials, points);
+        entry.draw(dials, round, points);
     }
     return points;
 }
@@ -229,9 +229,9 @@ Way wayOf(const timeline::Contour& contour, Micros time, float width, float heig
     return way;
 }
 
-std::vector<OutlinePoint> outlineAt(const ShapeContent& shape, Micros time) {
+std::vector<OutlinePoint> outlineAt(const ShapeContent& shape, Micros time, int round) {
     const OutlineEntry* entry = findOutline(shape.outline);
-    return entry == nullptr ? std::vector<OutlinePoint>() : outlineOf(shape, *entry, time);
+    return entry == nullptr ? std::vector<OutlinePoint>() : outlineOf(shape, *entry, time, round);
 }
 
 ShapeSource shapeAt(const ShapeContent& shape, Micros time) {
@@ -250,7 +250,7 @@ ShapeSource shapeAt(const ShapeContent& shape, Micros time) {
             if (contour.nodes.size() > 1) loops.push_back({flattened(contour, time, width, height, shape.corner.at(time)), contour.closed});
         }
     } else {
-        std::vector<OutlinePoint> outline = outlineOf(shape, *entry, time);
+        std::vector<OutlinePoint> outline = outlineOf(shape, *entry, time, kRoundOfOutlines);
         for (OutlinePoint& point : outline) {
             point.x *= width / 2;
             point.y *= height / 2;

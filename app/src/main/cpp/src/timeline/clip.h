@@ -45,6 +45,10 @@ struct TextStyle {
     float outline = 0;  // width as a part of the size
     Color outlineColor{0, 0, 0};
     float shadow = 0;  // distance as a part of the size
+    Color shadowColor{0, 0, 0, 150};
+    Color second{0, 0, 0, 0};  // of the lower edge of each line, with the color above it; transparent: only one color
+    float glow = 0;            // how far around the letters, as a part of the size
+    Color glowColor{255, 255, 255};
     Color box{0, 0, 0, 0};
     Color highlight{255, 210, 40};  // of the word being said, in captions
     Align align = Align::Center;

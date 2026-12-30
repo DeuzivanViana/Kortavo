@@ -24,6 +24,8 @@ constexpr float kOnTheWay = 16;    // so near to the outline, a new point lies o
 constexpr float kFine = 0.3f;      // how much slower than the finger the pad moves a point
 constexpr float kSticks = 7, kSticksFine = 3;  // how far a line pulls, in units: under the finger, and from the pad
 constexpr float kMagnified = 4;
+// How far a finger may slip before a point goes with it, in units: less for a point that is chosen already.
+constexpr float kSlips = 22, kSlipsChosen = 12;
 constexpr Color kShade{0, 0, 0, 150}, kUnderLine{40, 40, 40, 255};  // behind points and lines, which may lie on any picture
 constexpr float kRoomy = 15;       // with less room for each point, those of the other contours are drawn small
 
@@ -508,6 +510,8 @@ private:
         held_.reset();
         heldHandle_.reset();
         box_.reset();
+        slip_ = kSlipsChosen * unit_;
+        slipped_ = {};
         if (adds_) return;
         // Locked, a finger that slips changes nothing: it chooses, or draws a box.
         if (preferences().get().pointLock) {
@@ -544,7 +548,10 @@ private:
         }
         held_ = nearestNode(at);
         if (held_) {
-            if (!chosen_.contains(*held_)) choose(*held_);
+            if (!chosen_.contains(*held_)) {
+                choose(*held_);
+                slip_ = kSlips * unit_;
+            }
             start_ = placeOf(*held_);
         } else {
             beginBox(at);
@@ -562,6 +569,13 @@ private:
             return;
         }
         if (!held_ || !edit::exists(shape(), *held_)) return;
+        // Whoever only wants to choose a point does not move it. It begins where it lies, without a jump.
+        if (slip_ > 0) {
+            if (std::hypot(delta.x, delta.y) < slip_) return;
+            slip_ = 0;
+            slipped_ = delta;
+        }
+        delta = {delta.x - slipped_.x, delta.y - slipped_.y};
         if (heldHandle_) {
             const Point way = view_.inverse(delta);
             timeline::Point end{start_.x + way.x, start_.y + way.y};
@@ -603,6 +617,8 @@ private:
     std::optional<Handle> heldHandle_;
     std::optional<Rect> box_;
     Point corner_;
+    float slip_ = 0;  // pixels until it moves something
+    Point slipped_;
     timeline::Point start_;  // of the point or handle it holds
     edit::PointSnap guides_{};
 };

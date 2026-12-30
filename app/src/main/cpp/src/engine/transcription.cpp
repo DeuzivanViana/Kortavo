@@ -68,7 +68,7 @@ Status transcribe(const timeline::Project& project, bool musicToo, captions::Tra
     std::erase_if(found, [](const captions::Transcript& transcript) { return transcript.cues.empty(); });
     if (found.empty()) return Status::failure("No speech was found in this project");
     if (transcriber.writesText()) {
-        for (captions::Transcript& transcript : found) transcript.cues = captions::reflow(transcript.cues, captions::limitsFor(transcript.language));
+        for (captions::Transcript& transcript : found) transcript.cues = captions::reflow(transcript.cues, captions::limitsFor(transcript.language, request.wordsAtOnce));
     }
     return Status::success();
 }
