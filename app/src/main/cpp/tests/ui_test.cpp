@@ -207,6 +207,49 @@ TEST(a_background_is_made_without_any_file) {
     CHECK(!user.sees("Distortion"));
 }
 
+TEST(a_panel_opened_from_another_leads_back_to_it) {
+    User user;
+    const auto goBack = [&] {
+        user.app.onKey(Key::Back);
+        user.look();
+    };
+    user.beginProject();
+    user.tap("Text");
+    user.app.onText("Hello");
+    user.look();
+    user.tap("Font");
+    for (const bool byKey : {false, true}) {
+        user.tap("Animation");
+        CHECK(user.sees("All the time") && !user.sees("Ready"));
+        const Point title = user.placeOf("Animation");
+        if (byKey) goBack();
+        else user.tap(Point{20, title.y});
+        CHECK(user.sees("Ready") && !user.sees("All the time"));
+        CHECK(!user.app.wantsKeyboard());  // still at the fonts, not at the writing
+    }
+    goBack();
+    CHECK(!user.sees("Ready"));
+
+    goBack();  // nothing is selected
+
+    user.tap("Media");
+    user.tap("Create");
+    CHECK(user.sees("Surprise") && !user.sees("Import"));
+    goBack();
+    CHECK(user.sees("Import") && !user.sees("Surprise"));
+    // The hook at the right closes all of them.
+    user.tap("Create");
+    user.tap(Point{363, user.placeOf("Backgrounds").y});
+    CHECK(!user.sees("Surprise") && !user.sees("Import"));
+    // What was chosen from is done with once something is chosen.
+    user.tap("Media");
+    user.tap("Create");
+    user.tap("Waving grid");
+    CHECK(user.sees("Distortion"));
+    goBack();
+    CHECK(!user.sees("Surprise") && !user.sees("Distortion") && !user.sees("Import"));
+}
+
 TEST(an_empty_project_tells_what_is_missing_in_a_message) {
     User user;
     user.beginProject();

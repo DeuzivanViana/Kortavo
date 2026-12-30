@@ -33,6 +33,7 @@ public:
                 project.clip(added)->look.transform.tiltY = kTurnAside;
             });
             session().select(added);
+            desk_.closePanel();  // closed first: to go back and tap another would add a second one
             desk_.open(body(desk_));
         });
     }

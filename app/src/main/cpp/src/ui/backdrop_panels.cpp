@@ -14,7 +14,6 @@ using timeline::Clip;
 using timeline::ClipId;
 
 constexpr Micros kNewClip = 5 * kSecond;
-constexpr const char* kShown = "drifting-grid";  // on the button that leads to all of them
 
 enum class Where { Main, Over };
 
@@ -30,6 +29,7 @@ void addBackdrop(Desk& desk, BackdropContent content, Where where) {
     if (clip == nullptr) return;
     session.seek(clip->start);
     session.select(added);
+    desk.closePanel();  // closed first: to go back and tap another would add a second one
     desk.open(backdrop(desk));
     session.play();
 }
@@ -94,43 +94,22 @@ public:
     SourcePanel(Desk& desk, Where where) : Panel(desk), where_(where) {}
 
     std::string_view title() const override { return where_ == Where::Main ? "Add to the movie" : "Add over the movie"; }
-    float height() const override { return 236; }
+    float height() const override { return 190; }
 
     void draw(Painter& p, Rect rect) override {
-        rect = rect.inset(0, p.u(4));
-        const float gap = p.u(10);
-        const Rect left = rect.cutLeft((rect.w - gap) / 2);
-        rect.cutLeft(gap);
-        drawChoice(p, left, Icon::Import, "Import", "Videos and photos", nullptr, [this] {
+        drawEntry(p, rect.cutTop(p.u(kEntry)), Icon::Import, "Import", "Videos and photos from this phone", [this] {
             desk_.closePanel();
             if (where_ == Where::Main) importMedia(desk_);
             else importOverlay(desk_);
-        });
-        const auto film = host().samples().film(engine::SampleKind::Backdrop, kShown);
-        if (film && film->size() > 1) p.lookAgainIn(kPictureTime);
-        drawChoice(p, rect, Icon::Create, "Create", "Moving backgrounds", film ? (*film)[film->size() > 1 ? static_cast<size_t>(swingAt(p.seconds)) : 0] : nullptr,
-                   [this] { desk_.open(std::make_unique<GalleryPanel>(desk_, where_)); });
+        }, true);
+        rect.cutTop(p.u(8));
+        drawEntry(p, rect.cutTop(p.u(kEntry)), Icon::Background, "Create", kinds_, [this] { desk_.open(std::make_unique<GalleryPanel>(desk_, where_)); }, true);
     }
 
 private:
-    // What it leads to fills the upper part, or its sign does.
-    static void drawChoice(Painter& p, const Rect& rect, Icon icon, std::string_view name, std::string_view about, const std::shared_ptr<const Pixels>& picture, Painter::Action action) {
-        p.canvas.fill(rect, color::raised, p.u(radius::large));
-        p.canvas.outline(rect, color::line, p.u(radius::large), p.u(1));
-        Rect inner = rect.inset(p.u(8), p.u(8));
-        Rect words = inner.cutBottom(p.u(46));
-        words.cutTop(p.u(6));
-        const Rect stage = inner;
-        p.canvas.fill(stage, color::surface, p.u(radius::medium));
-        if (picture) p.canvas.picture(picture, stage, p.u(radius::medium));
-        const Rect sign = stage.centered(p.u(48));
-        p.canvas.fill(sign, color::accent, sign.w / 2);
-        p.icon(sign, icon, color::onAccent, 26);
-        p.label(words.cutTop(words.h * 0.55f), name, Font::Body, color::text, Side::Center);
-        p.label(words, about, Font::Small, color::muted, Side::Center);
-        p.onTap(rect, std::move(action));
-    }
+    static constexpr float kEntry = 60;
 
+    const std::string kinds_ = "Moving backgrounds  \u00B7  " + std::to_string(render::backdropPresets().size()) + " ready, " + std::to_string(render::patterns().size()) + " patterns";
     Where where_;
 };
 

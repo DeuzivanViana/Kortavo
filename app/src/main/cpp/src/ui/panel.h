@@ -25,6 +25,8 @@ public:
     virtual void draw(Painter& p, Rect rect) = 0;
     // False when what it is about is gone, and it closes.
     virtual bool stillFits() const { return true; }
+    // Another panel now lies over it: it is neither updated nor drawn until the user comes back.
+    virtual void onCovered() {}
     // True when one looks closely at the clip on the preview: fingers enlarge the picture there, not the clip.
     virtual bool looksClosely() const { return false; }
     // Draws over the preview, whose movie is at `movie`, and takes its touches.
@@ -115,6 +117,9 @@ std::vector<Tile> tilesOf(const Entries& entries) {
     for (const auto& entry : entries) tiles.push_back({entry.id, entry.label});
     return tiles;
 }
+
+// One of a few ways to go on: an icon, a name and a line about it. An arrow at the end when more is chosen after it.
+void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action, bool leadsOn = false);
 
 // Round colors to choose from, in a row that scrolls.
 void drawColors(Painter& p, const Rect& rect, Color current, Scroll& scroll, const std::function<void(Color)>& pick);

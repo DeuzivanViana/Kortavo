@@ -25,17 +25,6 @@ void startWriting(Host& host, studio::Session& session, const std::shared_ptr<ca
     host.showWork(std::make_unique<TranscriptionProgress>(std::move(watch), transcriber->writesText()));
 }
 
-// A row that leads somewhere: an icon, a name and a line about it.
-void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action) {
-    p.canvas.fill(row, color::raised, p.u(radius::medium));
-    Rect inner = row.inset(p.u(12), p.u(7));
-    p.icon(inner.cutLeft(p.u(26)), icon, color::accent);
-    inner.cutLeft(p.u(12));
-    p.label(inner.cutTop(inner.h / 2), name);
-    p.label(inner, about, Font::Small, color::muted);
-    p.onTap(row, std::move(action));
-}
-
 // How many words are on the screen at once. `chosen` gets the number, 0 for whole phrases.
 void drawWordChoice(Painter& p, Rect row, int current, Scroll& scroll, const std::function<void(int)>& chosen) {
     static constexpr std::array<std::string_view, 6> kNames{"1", "2", "3", "4", "5 words", "Phrase"};

@@ -37,6 +37,7 @@ public:
             timeline::ClipId added = timeline::ClipId::None;
             session().change([&](timeline::Project& project) { added = edit::addClip(project, render::makeShape(id, kNewColor), session().playhead(), kNewClip); });
             session().select(added);
+            desk_.closePanel();  // closed first: to go back and tap another would add a second one
             desk_.open(shape(desk_));
         });
     }
