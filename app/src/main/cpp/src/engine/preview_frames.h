@@ -41,6 +41,8 @@ public:
     void setPlaying(bool playing) { playing_ = playing; }
     // Closes everything, and waits until the decoders are free.
     void forgetAll();
+    // The same without waiting.
+    void closeAll();
 
 private:
     // One file being decoded. The thread works on the latest wish and skips those it had no time for.

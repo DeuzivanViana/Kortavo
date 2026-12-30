@@ -11,6 +11,7 @@ namespace {
 constexpr int kSharpest = 1080, kSharpestPlaying = 720, kSmooth = 360;  // pixels of the short side: more only costs battery
 constexpr double kMeasureEvery = 0.12;  // seconds between two looks of the scopes
 constexpr double kStill = 0.15;  // seconds without a new time, after which the picture gets sharp
+constexpr double kQuiet = 1.5;  // seconds without a new picture, after which work nobody waits for goes on
 constexpr float kOrbit = 180, kHalfTurn = 180, kOverhead = 89;  // degrees; the first for a finger that crosses the movie
 constexpr float kDeepest = 6;  // as far as the slider goes
 constexpr float kStickMove = 0.012f, kStickTurn = 3, kSmallest = 0.05f, kLargest = 12;
@@ -45,13 +46,6 @@ void PreviewView::draw(Painter& p, const Rect& rect, Use use) {
     if (use == Use::Arrange) drawGuides(p);
     if (scopes_) p.canvas.picture(scopes_, {rect.x + p.u(8), rect.y + p.u(8), p.u(196), p.u(72)}, p.u(radius::small));
     if (use != Use::Arrange || session_.playing()) return;
-    if (const std::optional<float> part = session_.stage().copying()) {
-        const Rect note{rect.x + p.u(8), rect.bottom() - p.u(28), p.u(140), p.u(20)};
-        p.canvas.fill(note, Color{0, 0, 0, 150}, p.u(radius::small));
-        p.label(note, "Lighter preview  " + percent(*part), Font::Small, color::onPicture, Side::Center);
-        p.lookAgainIn(0.5f);
-    }
-
     if (session_.selected() != nullptr && session_.selected()->as<timeline::CameraContent>() != nullptr) return noteCamera(p, rect);
     noteTouches(p, rect);
     if (const render::Outline* outline = outlineOf(session_.selection())) drawSelection(p, *outline);
@@ -101,6 +95,9 @@ void PreviewView::paint(Painter& p) {
     studio::Stage& stage = session_.stage();
     // Asked before painting: a picture that comes in between is painted with the next frame.
     const bool settled = stage.settled();
+    if (session_.playing() || now != painted_ || !complete_) quietAt_ = p.seconds + kQuiet;
+    stage.setQuiet(p.seconds >= quietAt_);
+    if (p.seconds < quietAt_) p.lookAgainIn(static_cast<float>(quietAt_ - p.seconds));
     if (texture_ == 0 || now != painted_ || !complete_) {
         const bool whole = session_.showsWhole();
         texture_ = stage.paint(whole ? session_.whole() : session_.project(), whole ? session_.wholeTime(std::get<1>(now)) : std::get<1>(now), std::get<2>(now), std::get<3>(now));

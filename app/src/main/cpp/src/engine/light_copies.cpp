@@ -12,7 +12,8 @@ namespace kortavo::engine {
 namespace {
 
 constexpr int kShortSide = 540;      // of a copy
-constexpr int kLarge = 720;          // videos over this are worth one
+constexpr int kLarge = 1080;         // phones play videos up to this without one
+constexpr int kTries = 2;            // the phone may take the encoder away for another app
 constexpr int kFramesPerSecond = 30;
 constexpr double kBitsPerPixel = 0.3;
 constexpr Micros kLongest = 20 * 60 * kSecond;  // a longer one would take too much room
@@ -61,7 +62,7 @@ std::string LightCopies::fileOf(const timeline::Asset& asset) {
         copy.isReady = files::exists(copy.path);
     }
     if (copy.isReady) return copy.path;
-    if (!copy.isWished && !copy.hasFailed) {
+    if (!copy.isWished && copy.failures < kTries) {
         copy.isWished = true;
         wishes_.push_back(asset);
         changed_.notify_all();
@@ -129,7 +130,7 @@ void LightCopies::work() {
         Copy& copy = copies_[asset.path];
         copy.isWished = false;
         copy.isReady = status.ok();
-        copy.hasFailed = !status.ok() && !status.wasCancelled();
+        if (!status.ok() && !status.wasCancelled()) copy.failures++;
         changed_.notify_all();
         lock.unlock();
         if (status.ok() && ready_) ready_();

@@ -48,6 +48,11 @@ SdlLibrary::SdlLibrary() {
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     // The music goes on being heard where it is, and other apps stop theirs.
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "movie");
+    // The fast way to the loudspeaker is for instruments: its buffers are so short that a busy phone leaves gaps, which click.
+    SDL_SetHint(SDL_HINT_ANDROID_LOW_LATENCY_AUDIO, "0");
+#ifdef SDL_PLATFORM_ANDROID
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "1024");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO) || !TTF_Init()) throw std::runtime_error(SDL_GetError());
     SDL_InitSubSystem(SDL_INIT_AUDIO);  // without sound there is still a picture
 }
@@ -79,7 +84,9 @@ SdlWindow::~SdlWindow() {
 void SdlWindow::wake() {
     SDL_Event event{};
     event.type = SDL_EVENT_USER;
-    SDL_PushEvent(&event);
+    // Not SDL_PushEvent(): that waits for onLeaving(), which may be waiting for the thread that is here, and the program
+    // would never come back.
+    SDL_PeepEvents(&event, 1, SDL_ADDEVENT, 0, 0);
 }
 
 bool SdlWindow::onLeaving(void* app, SDL_Event* event) {

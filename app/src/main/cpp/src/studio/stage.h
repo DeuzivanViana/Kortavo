@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <optional>
 #include <vector>
 
 #include "engine/light_copies.h"
@@ -27,15 +26,13 @@ public:
     // False while pictures are still on their way.
     bool settled() const { return frames_.settled(); }
 
+    // The program goes out of sight: other apps may need the decoders. Does not wait, as Android does not either.
+    void leave();
     // Lets go of all decoders, which an export needs more.
     void rest();
-    // While the movie plays, everything else waits.
-    void setPlaying(bool playing) {
-        copies_.hold(playing);
-        frames_.setPlaying(playing);
-    }
-    // How far a light copy is that is being made.
-    std::optional<float> copying() const { return copies_.progress(); }
+    void setPlaying(bool playing) { frames_.setPlaying(playing); }
+    // While somebody works with the preview, light copies wait.
+    void setQuiet(bool quiet) { copies_.hold(!quiet); }
     // The graphics chip has lost everything: the next picture begins from nothing.
     void onGraphicsLost() { painter_.reset(); }
 

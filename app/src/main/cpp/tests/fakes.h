@@ -77,7 +77,7 @@ public:
     unsigned beginFrame() override { return 0; }
     Status endFrame(Micros time) override {
         written_.pictures.push_back(time);
-        return static_cast<int>(written_.pictures.size()) == failAt_ ? Status::failure("The disk is full") : Status::success();
+        return failAt_ > 0 && static_cast<int>(written_.pictures.size()) >= failAt_ ? Status::failure("The disk is full") : Status::success();
     }
     Status addSound(const float* samples, size_t frames) override {
         written_.soundFrames += frames;
@@ -98,7 +98,7 @@ private:
 class FakeWriters final : public media::MovieWriterFactory {
 public:
     Written written;
-    int failAt = 0;  // the picture that cannot be written
+    int failAt = 0;  // the first picture that cannot be written
     std::unique_ptr<media::MovieWriter> create(const std::string& path, const media::MovieFormat&, Status&) override {
         return std::make_unique<FakeWriter>(path, written, failAt);
     }

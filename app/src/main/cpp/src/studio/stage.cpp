@@ -60,6 +60,11 @@ Stage::Stage(const Tools& tools, std::string folder)
     : graphics_(tools.graphics), preferences_(tools.preferences), copies_({tools.library, tools.writers, tools.graphics}, std::move(folder), tools.wake),
       frames_(tools.library, tools.wake, [this](const timeline::Asset& asset) { return copies_.fileOf(asset); }) {}
 
+void Stage::leave() {
+    copies_.hold(true);
+    frames_.closeAll();
+}
+
 void Stage::rest() {
     copies_.stop();
     frames_.forgetAll();

@@ -56,6 +56,7 @@ private:
     Moment painted_{};
     FramePace pace_;
     double stillAt_ = 0;     // when the picture gets sharp again
+    double quietAt_ = 0;     // when nobody has worked here for a while
     std::shared_ptr<const Pixels> scopes_;  // while they are wanted
     bool measured_ = false;                 // they are of the picture there is
     double measuredAt_ = 0;

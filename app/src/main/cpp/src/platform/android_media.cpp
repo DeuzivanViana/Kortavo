@@ -176,11 +176,12 @@ public:
     explicit CodecAudio(std::unique_ptr<TrackDecoder> decoder) : decoder_(std::move(decoder)) {}
 
     void seek(Micros time) override {
-        decoder_->seek(time);
+        decoder_->seek(std::max<Micros>(time - kRunUp, 0));
         ready_.clear();
         taken_ = 0;
         converter_.reset();
         startAt_ = time;
+        ended_ = false;
     }
 
     size_t read(float* samples, size_t frames) override {
@@ -197,11 +198,15 @@ public:
 
 private:
     static constexpr size_t kKeep = 16'384;
+    static constexpr Micros kRunUp = kSecond / 10;  // compressed sound is only right when what was before it is known
     static constexpr int kFloat = 4;  // AudioFormat.ENCODING_PCM_FLOAT
 
     bool decodeMore() {
         TrackDecoder::Output output;
-        if (!decoder_->next(output)) return false;
+        if (!decoder_->next(output)) {
+            if (converter_ && !std::exchange(ended_, true)) converter_->finish(ready_);
+            return false;
+        }
         const int channels = std::max(1, intOf(decoder_->format(), AMEDIAFORMAT_KEY_CHANNEL_COUNT, 2));
         const int rate = std::max(1, intOf(decoder_->format(), AMEDIAFORMAT_KEY_SAMPLE_RATE, media::kSampleRate));
         const bool isFloat = intOf(decoder_->format(), "pcm-encoding", 2) == kFloat;
@@ -236,6 +241,7 @@ private:
     std::optional<Micros> startAt_ = 0;             // until the first sound after a seek
     std::vector<float> decoded_, ready_;
     size_t taken_ = 0;  // pairs of ready_
+    bool ended_ = false;
 };
 
 class AndroidLibrary final : public media::MediaLibrary {

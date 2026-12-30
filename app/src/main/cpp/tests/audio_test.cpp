@@ -1,12 +1,14 @@
 #include <cmath>
+#include <mutex>
 #include <numbers>
-#include <numbers>
+#include <thread>
 
 #include "audio/analysis.h"
 #include "audio/mixer.h"
 #include "audio/rhythm.h"
 #include "check.h"
 #include "edit/groups.h"
+#include "engine/player.h"
 #include "samples.h"
 
 using namespace kortavo;
@@ -80,7 +82,7 @@ TEST(a_file_is_opened_once_while_it_plays_on) {
     CHECK_EQ(2, library.opened);
 }
 
-TEST(loud_mixes_are_bent_and_not_cut) {
+TEST(loud_mixes_are_turned_down_and_not_cut) {
     timeline::Project project;
     const auto song = edit::addAsset(project, samples::music());
     for (int i = 0; i < 6; i++) edit::addMedia(project, song, 0);
@@ -222,4 +224,138 @@ TEST(a_group_sounds_like_what_is_in_it_as_loud_as_it_is) {
     project.clip(group)->sound.muted = true;
     mixer.mix(project, 2 * kSecond, second.data(), media::kSampleRate);
     CHECK_EQ(0.0f, loudest(second, 0, second.size()));
+}
+
+namespace {
+
+// The largest step from one sample to the next, which is what clicks.
+float steepest(const std::vector<float>& sound) {
+    float most = 0;
+    for (size_t i = 2; i < sound.size(); i++) most = std::max(most, std::fabs(sound[i] - sound[i - 2]));
+    return most;
+}
+
+// A loudspeaker that asks when the test says so.
+class HandSpeaker final : public engine::AudioOutput {
+public:
+    bool start(std::function<void(float*, size_t)> fill) override {
+        const std::lock_guard lock(mutex_);
+        fill_ = std::move(fill);
+        return true;
+    }
+    void stop() override {
+        const std::lock_guard lock(mutex_);
+        fill_ = nullptr;
+    }
+    Micros latency() const override { return 0; }
+    bool isOpen() {
+        const std::lock_guard lock(mutex_);
+        return fill_ != nullptr;
+    }
+    void ask(std::vector<float>& heard, size_t frames) {
+        const std::lock_guard lock(mutex_);
+        std::vector<float> block(frames * 2);
+        if (fill_) fill_(block.data(), frames);
+        heard.insert(heard.end(), block.begin(), block.end());
+    }
+
+private:
+    std::mutex mutex_;
+    std::function<void(float*, size_t)> fill_;
+};
+
+}  // namespace
+
+TEST(blocks_follow_each_other_without_a_gap) {
+    timeline::Project project;
+    const auto song = edit::addMedia(project, edit::addAsset(project, samples::music(8 * kSecond)), 0);
+    timeline::Project grouped = project;
+    CHECK(edit::makeGroup(grouped, {song}, "Music", nullptr).ok());
+    for (const timeline::Project* each : {&project, &grouped}) {
+        for (const size_t length : {size_t{1024}, size_t{1000}, size_t{441}}) {
+            samples::FakeLibrary library;
+            Mixer mixer(library);
+            std::vector<float> all, block(length * 2);
+            for (int64_t i = 0; i < 100; i++) {
+                mixer.mix(*each, media::samplesToTime(i * static_cast<int64_t>(length)), block.data(), length);
+                all.insert(all.end(), block.begin(), block.end());
+            }
+            CHECK(steepest(all) < 0.03f);
+            CHECK_EQ(1, library.opened);
+        }
+    }
+}
+
+TEST(a_split_is_not_heard) {
+    timeline::Project project;
+    const auto song = edit::addMedia(project, edit::addAsset(project, samples::music(4 * kSecond)), 0);
+    timeline::Project whole = project;
+    CHECK(edit::split(project, song, kSecond + 12'345).ok());
+    samples::FakeLibrary library, other;
+    Mixer mixer(library), plain(other);
+    std::vector<float> all, expected, block(1024 * 2);
+    for (int i = 0; i < 90; i++) {
+        mixer.mix(project, media::samplesToTime(i * 1024), block.data(), 1024);
+        all.insert(all.end(), block.begin(), block.end());
+        plain.mix(whole, media::samplesToTime(i * 1024), block.data(), 1024);
+        expected.insert(expected.end(), block.begin(), block.end());
+    }
+    float most = 0;
+    for (size_t i = 0; i < all.size(); i++) most = std::max(most, std::fabs(all[i] - expected[i]));
+    CHECK(most < 0.001f);
+    CHECK(steepest(all) < 0.04f);
+    CHECK_EQ(1, library.opened);
+}
+
+TEST(the_file_of_the_next_clip_is_open_before_its_cut) {
+    timeline::Project project;
+    edit::addMedia(project, edit::addAsset(project, samples::music(kSecond)), 2 * kSecond);
+    samples::FakeLibrary library;
+    Mixer mixer(library);
+    std::vector<float> block(1024 * 2);
+    mixer.mix(project, 0, block.data(), 1024);
+    CHECK_EQ(0, library.opened);
+    for (int i = 60; i < 110; i++) {
+        mixer.mix(project, media::samplesToTime(i * 1024), block.data(), 1024);
+        CHECK_EQ(1, library.opened);
+    }
+}
+
+TEST(what_one_file_plays_is_left_as_it_is) {
+    std::vector<float> loud(2000);
+    for (size_t i = 0; i < loud.size(); i++) loud[i] = 0.99f * std::sin(static_cast<float>(i) * 0.05f);
+    const std::vector<float> before = loud;
+    Limiter limiter;
+    limiter.apply(loud.data(), loud.size() / 2);
+    CHECK(loud == before);
+}
+
+TEST(playing_never_clicks) {
+    timeline::Project project;
+    edit::addMedia(project, edit::addAsset(project, samples::music(20 * kSecond)), 0);
+    samples::FakeLibrary library;
+    HandSpeaker speaker;
+    engine::Player player(library, speaker);
+    player.setProject(std::make_shared<timeline::Project>(project));
+    std::vector<float> heard;
+    const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
+    for (int turn = 0; turn < 3; turn++) {
+        player.play(kSecond * turn + 777);
+        for (int i = 0; i < 100 && !speaker.isOpen(); i++) wait();
+        wait();
+        for (int i = 0; i < 20; i++) {
+            speaker.ask(heard, 960);
+            if (i % 2 == 0) wait();
+        }
+        for (int i = 0; i < 40; i++) speaker.ask(heard, 960);  // faster than anybody can mix
+        wait();
+        for (int i = 0; i < 5; i++) speaker.ask(heard, 960);
+        player.pause();
+        for (int i = 0; i < 3; i++) speaker.ask(heard, 960);
+        CHECK_EQ(0.0f, heard.back());
+    }
+    CHECK(loudest(heard, 0, heard.size()) > 0.4f);
+    CHECK(steepest(heard) < 0.06f);  // of the tone itself 0.03
+    for (int i = 0; i < 100 && speaker.isOpen(); i++) wait();
+    CHECK(!speaker.isOpen());
 }

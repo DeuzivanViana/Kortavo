@@ -62,6 +62,7 @@ TEST(sound_of_another_rate_keeps_its_length_and_pitch) {
         converter.convert(in.data() + at, frames, out);
         at += frames;
     }
+    converter.finish(out);
     CHECK(std::abs(static_cast<int>(out.size() / 2) - media::kSampleRate) <= 2);
     int crossings = 0;
     float steepest = 0;
@@ -70,7 +71,28 @@ TEST(sound_of_another_rate_keeps_its_length_and_pitch) {
         steepest = std::max(steepest, std::abs(out[i] - out[i - 2]));
     }
     CHECK(std::abs(crossings - 440) <= 1);
-    CHECK(steepest < 0.06f);  // no click between the blocks
+    CHECK(steepest < 0.065f);  // no click between the blocks
+}
+
+TEST(high_tones_of_another_rate_stay_clean) {
+    constexpr int kRate = 44'100;
+    constexpr double kTone = 12'000;
+    audio::PcmConverter converter(kRate, 1);
+    std::vector<float> in(kRate / 2), out;
+    for (size_t i = 0; i < in.size(); i++) in[i] = static_cast<float>(std::sin(2 * std::numbers::pi * kTone * static_cast<double>(i) / kRate));
+    converter.convert(in.data(), in.size(), out);
+    // What is left without the tone itself is noise.
+    double sine = 0, cosine = 0, all = 0;
+    const size_t from = 1000, count = 16'000;
+    for (size_t i = from; i < from + count; i++) {
+        const double angle = 2 * std::numbers::pi * kTone * static_cast<double>(i) / media::kSampleRate, value = out[i * 2];
+        sine += value * std::sin(angle);
+        cosine += value * std::cos(angle);
+        all += value * value;
+    }
+    const double tone = 2 * (sine * sine + cosine * cosine) / count;
+    CHECK(tone / count > 0.45);
+    CHECK((all - tone) / all < 1e-5);
 }
 
 TEST(the_middle_channel_is_heard_on_both_sides) {

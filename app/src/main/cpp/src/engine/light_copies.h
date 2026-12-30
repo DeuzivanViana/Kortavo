@@ -31,7 +31,7 @@ public:
     void want(Wanted wanted);
     // The file the preview reads: a copy when there is one, which is otherwise made if it is worth it.
     std::string fileOf(const timeline::Asset& asset);
-    // Stands still while the movie plays: the decoders are needed.
+    // Stands still while somebody works with the preview: the decoders and the chip are needed.
     void hold(bool held);
     // Ends what is being made and waits for it, to leave everything to an export. The next fileOf() goes on.
     void stop();
@@ -41,7 +41,8 @@ public:
 private:
     struct Copy {
         std::string path;
-        bool isReady = false, isWished = false, hasFailed = false;
+        bool isReady = false, isWished = false;
+        int failures = 0;
     };
 
     bool isWorthIt(const timeline::Asset& asset) const;

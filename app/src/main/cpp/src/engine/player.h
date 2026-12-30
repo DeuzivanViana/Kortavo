@@ -15,6 +15,9 @@ namespace kortavo::engine {
 
 // Plays the sound of a project and is the clock of the preview: pictures follow what is heard, because an ear notices
 // a gap that an eye does not.
+//
+// Sound never begins or ends in the middle of a wave, which would click: it fades for a moment at a pause, and when a
+// busy phone has no more of it. The loudspeaker is closed a little after a pause, when all of that was heard.
 class Player {
 public:
     Player(media::MediaLibrary& library, AudioOutput& output);
@@ -31,23 +34,30 @@ public:
 private:
     using Clock = std::chrono::steady_clock;
 
-    void mixAhead();                              // the mixing thread
+    void work();                                  // the mixing thread, which also opens and closes the loudspeaker
+    void openOutput(std::unique_lock<std::mutex>& lock);
+    void mixBlock(std::unique_lock<std::mutex>& lock, std::vector<float>& block);
+    bool hasRoom() const;
     void take(float* samples, size_t frames);     // the thread of the loudspeaker
+    void copyOut(float* samples, size_t count);
     void correctClock(Micros heard);
+    Micros positionNow() const;
 
     AudioOutput& output_;
     audio::Mixer mixer_;  // used by the mixing thread only
     std::atomic<bool> playing_{false};
 
     mutable std::mutex mutex_;  // of everything below
-    std::condition_variable room_;
+    std::condition_variable changed_;
     std::shared_ptr<const timeline::Project> project_;
     std::vector<float> ring_;
     size_t readAt_ = 0, filled_ = 0;  // in samples
+    bool flows_ = false;              // sound comes out; otherwise it waits until there is enough of it
+    uint64_t run_ = 0;                // a new one with each play(): what was mixed for the last is of no use
     Micros mixedTo_ = 0, heardTo_ = 0;
     Micros clockTime_ = 0;  // the position at clockStart_
-    Clock::time_point clockStart_;
-    bool clockRuns_ = false;
+    Clock::time_point clockStart_, closeAt_;
+    bool clockRuns_ = false, isOpen_ = false, ends_ = false;
     std::thread thread_;
 };
 

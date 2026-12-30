@@ -138,8 +138,8 @@ TEST(large_videos_get_a_light_copy_that_only_the_preview_reads) {
         for (int i = 0; i < 5000 && ready == 0; i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     };
     timeline::Asset large = samples::video("large.mp4", kSecond), small = samples::video("small.mp4", kSecond);
-    small.width = 1280;
-    small.height = 720;
+    large.width = 3840;
+    large.height = 2160;
 
     CHECK_EQ(large.path, copies.fileOf(large));  // not wanted yet
     copies.want(engine::LightCopies::Wanted::ForLargeOnes);

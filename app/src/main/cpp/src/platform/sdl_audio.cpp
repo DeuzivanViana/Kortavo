@@ -11,6 +11,11 @@
 namespace kortavo::platform {
 namespace {
 
+#ifdef SDL_PLATFORM_ANDROID
+constexpr int kBuffersAhead = 4;  // two of SDL and two of the phone lie between what is asked for and what is heard
+#else
+constexpr int kBuffersAhead = 2;
+#endif
 constexpr int kRecordRate = 48'000;
 constexpr size_t kLongest = static_cast<size_t>(kRecordRate) * 60 * 30;  // half an hour
 
@@ -29,10 +34,9 @@ bool SdlSpeaker::start(std::function<void(float*, size_t)> fill) {
     constexpr SDL_AudioSpec wanted{SDL_AUDIO_F32, media::kChannels, media::kSampleRate};
     stream_.reset(SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &wanted, onWanted, this));
     if (!stream_) return false;
-    // What the device holds is heard after what is asked for now; phones add about as much again on the way.
     SDL_AudioSpec device{};
     int frames = 0;
-    if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream_.get()), &device, &frames) && device.freq > 0) latency_ = 2 * frames * kSecond / device.freq;
+    if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream_.get()), &device, &frames) && device.freq > 0) latency_ = static_cast<Micros>(kBuffersAhead) * frames * kSecond / device.freq;
     return SDL_ResumeAudioStreamDevice(stream_.get());
 }
 

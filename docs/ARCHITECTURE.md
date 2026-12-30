@@ -84,7 +84,7 @@ and only the pieces of it move.
 (`VideoReader::frameNear`) until the exact one is there. The pictures on the way from one to the other are only shown
 while the movie plays: with a finger that has stopped, they would look like a movie that goes on by itself. While a finger runs over the timeline the picture is painted smaller.
 
-Large videos get a light copy in the background (`engine::LightCopies`: 540 rows, every picture whole), and only the preview reads it.
+Videos over 1080 rows get a light copy in the background (`engine::LightCopies`: 540 rows, every picture whole), and only the preview reads it.
 `ExactFrames` has no way to it, so nothing of a copy can get into a movie. A decoder that fails is not the end of a video:
 `VideoReader` says so with a null, and the preview opens the file again.
 
@@ -102,8 +102,9 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | one that closes | ends decoders nobody needs, which takes a phone a moment |
 | two for thumbnails, one for waveforms | `engine::AssetPreviews`, first rough and then exact; kept in `previews/` of the project |
 | samples | the small pictures of effects and filters |
-| one for light copies | `engine::LightCopies`, one video after the other; it waits while the movie plays |
-| the loudspeaker's | `audio::Mixer`, through a buffer that `engine::Player` fills |
+| one for light copies | `engine::LightCopies`, one video after the other; it waits while somebody works with the preview |
+| the sound's | `audio::Mixer` fills the buffer of `engine::Player`, which opens and closes the loudspeaker |
+| the loudspeaker's | takes from that buffer, and fades where there is nothing more, so that no gap clicks |
 | one that saves | `studio::Saver` writes the project |
 | one for each 3D file | `engine::ModelShelf` reads it once |
 | workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer |
@@ -176,6 +177,8 @@ New files are picked up by CMake on their own. Effects show up in their panel, w
 ## Rules that keep it simple
 
 * **Errors are values.** What can fail returns a `Status` with a sentence for the user.
+* **Threads wake the screen with `SdlWindow::wake`.** It must not use `SDL_PushEvent`: that waits for whoever watches events, and the one
+  that is told when the program leaves the screen waits for the threads.
 * **The screen never waits.** Long work goes to a `studio::Worker`: it gets a `Progress`, touches only what it was given, and what
   follows runs back on the thread of the screen.
 * **Each thread has its own.** A reader, a mixer or a painter belongs to the thread that made it. What crosses threads is a value or

@@ -1,6 +1,7 @@
 // Writes MP4 files with the encoders of the phone. OpenGL draws right into the input of the video encoder.
 #ifdef __ANDROID__
 
+#include <android/api-level.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -21,6 +22,8 @@ namespace kortavo::platform {
 namespace {
 
 constexpr int32_t kFromSurface = 0x7F000789;  // MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
+constexpr int32_t kHurry = 1000;   // frames a second asked of an encoder: as fast as it can
+constexpr int kFirstApi = 26;      // the encoders of Android 8.0 do not understand that
 constexpr int64_t kWait = 10'000;
 constexpr auto kGiveUp = std::chrono::seconds(10);  // of an encoder that says nothing at the end
 
@@ -108,8 +111,6 @@ private:
 
         const bool hevc = format.codec == media::VideoCodec::Hevc;
         const char* const type = typeOf(format.codec);
-        video_.codec.reset(AMediaCodec_createEncoderByType(type));
-        if (!video_.codec) return Status::failure(hevc ? "This phone has no H.265 encoder. Choose H.264" : "This phone has no H.264 encoder");
         const FormatHandle video(AMediaFormat_new());
         AMediaFormat_setString(video.get(), AMEDIAFORMAT_KEY_MIME, type);
         AMediaFormat_setInt32(video.get(), AMEDIAFORMAT_KEY_WIDTH, format.width);
@@ -122,11 +123,16 @@ private:
         AMediaFormat_setInt32(video.get(), "color-standard", 1);
         AMediaFormat_setInt32(video.get(), "color-transfer", 3);
         AMediaFormat_setInt32(video.get(), "color-range", 2);
-        if (AMediaCodec_configure(video_.codec.get(), video.get(), nullptr, nullptr, AMEDIACODEC_CONFIGURE_FLAG_ENCODE) != AMEDIA_OK) return unsupported(format);
-        ANativeWindow* window = nullptr;
-        if (android->createInputSurface(video_.codec.get(), &window) != AMEDIA_OK) return unsupported(format);
-        window_.reset(window);
-        if (AMediaCodec_start(video_.codec.get()) != AMEDIA_OK) return unsupported(format);
+        // Without this many chips take their time, as if they were filming. Some refuse it.
+        const bool canHurry = android_get_device_api_level() > kFirstApi;
+        if (canHurry) AMediaFormat_setInt32(video.get(), "operating-rate", kHurry);
+        bool started = startVideo(*android, type, video.get());
+        if (!started && canHurry) {
+            AMediaFormat_setInt32(video.get(), "operating-rate", format.framesPerSecond);
+            started = startVideo(*android, type, video.get());
+        }
+        if (!video_.codec) return Status::failure(hevc ? "This phone has no H.265 encoder. Choose H.264" : "This phone has no H.264 encoder");
+        if (!started) return unsupported(format);
 
         audio_.codec.reset(AMediaCodec_createEncoderByType("audio/mp4a-latm"));
         const FormatHandle audio(AMediaFormat_new());
@@ -141,6 +147,16 @@ private:
         }
         context_ = EglContext::create(window_.get());
         return context_ ? Status::success() : Status::failure("OpenGL cannot draw for the video encoder");
+    }
+
+    bool startVideo(const Android8& android, const char* type, AMediaFormat* format) {
+        window_.reset();
+        video_.codec.reset(AMediaCodec_createEncoderByType(type));
+        if (!video_.codec || AMediaCodec_configure(video_.codec.get(), format, nullptr, nullptr, AMEDIACODEC_CONFIGURE_FLAG_ENCODE) != AMEDIA_OK) return false;
+        ANativeWindow* window = nullptr;
+        if (android.createInputSurface(video_.codec.get(), &window) != AMEDIA_OK) return false;
+        window_.reset(window);
+        return AMediaCodec_start(video_.codec.get()) == AMEDIA_OK;
     }
 
     static Status unsupported(const media::MovieFormat& format) {

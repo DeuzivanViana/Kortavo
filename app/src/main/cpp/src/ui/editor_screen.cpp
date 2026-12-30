@@ -10,7 +10,7 @@
 namespace kortavo::ui {
 namespace {
 
-constexpr std::chrono::milliseconds kCoverWait{1500};  // Android gives a program that leaves the screen a few seconds
+constexpr std::chrono::milliseconds kCoverWait{300};  // Android takes the window away after half a second; a slow cover is finished out of sight
 constexpr float kTransport = 40, kTimeline = 208, kPanelBar = 38;
 
 // What a keyframe of the picture holds.
@@ -55,7 +55,7 @@ void EditorScreen::onPause() {
     // Android may end a program that is out of sight without another word, so all is done before that.
     studio::makeCover(host_.tools(), host_.background(), session_.id(), session_.whole());
     host_.background().settle(kCoverWait);
-    session_.stage().rest();  // other apps may need the decoders
+    session_.stage().leave();
 }
 
 void EditorScreen::onGraphicsLost() {

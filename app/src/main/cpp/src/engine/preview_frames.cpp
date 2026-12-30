@@ -244,9 +244,13 @@ void PreviewFrames::closeIdle(size_t keep) {
     }
 }
 
-void PreviewFrames::forgetAll() {
+void PreviewFrames::closeAll() {
     for (auto& [clip, stream] : streams_) closer_.close(std::move(stream));
     streams_.clear();
+}
+
+void PreviewFrames::forgetAll() {
+    closeAll();
     closer_.waitUntilDone();
 }
 
