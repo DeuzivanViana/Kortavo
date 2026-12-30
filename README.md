@@ -83,6 +83,16 @@ has that permission.
 
 **Run tests (CTest)** checks everything but the drawing and the codecs.
 
+### On GitHub
+
+Every commit and pull request gets an APK for arm64-v8a and armeabi-v7a: open its run under
+[Actions](https://github.com/DeuzivanViana/Kortavo/actions/workflows/apk.yml) and download it below *Artifacts*. It is made by NativeForge's
+own export code, see [tools/apk](tools/apk).
+
+Android updates an app only with one signed by the same key. The workflow uses the key in the secrets `RELEASE_KEYSTORE_BASE64`,
+`RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`; without them each APK gets a key of its own, and the
+app before it has to be uninstalled first.
+
 ### On a computer
 
 For work on the interface and for the tests, on Linux. It needs CMake 3.22, a C++20 compiler, SDL3, SDL3_image, SDL3_ttf, nlohmann-json,
@@ -102,6 +112,7 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 | --- | --- |
 | `src/` | fourteen layers, each a library that may only use the ones below it |
 | `tests/` | tests of the layers, and of the whole program by what is written on its screen |
+| `tools/apk/` | makes the APK on GitHub, with NativeForge's code and the compiler of the NDK |
 | `docs/` | how it is built, and the screenshots |
 
 ## License

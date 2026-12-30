@@ -1,0 +1,83 @@
+# An APK of every commit and pull request, made by NativeForge's own export code (see tools/apk).
+name: APK
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+# Every commit keeps its APK; of a pull request only the newest state counts.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # A commit, not a branch: a change in NativeForge gets here only when this line changes.
+  # It takes one newer than 0.17.0, with the libraries whisper and android-bridge 1.4.
+  NATIVEFORGE_COMMIT: 7d18d7892e4b72704e56b518834e6d51d07ac5b1
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: DeuzivanViana/NativeForge
+          ref: ${{ env.NATIVEFORGE_COMMIT }}
+          path: tools/apk/nativeforge
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Install the NDK
+        run: |
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -x "$ndk/ndk-build" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+
+      - name: Test the tool that makes the APK
+        working-directory: tools/apk
+        run: ./nativeforge/gradlew -p . test
+
+      # Without the secrets, as in pull requests from forks, the APK gets a key of its own:
+      # it installs, but cannot update an app that is already there.
+      - name: Make the APK
+        working-directory: tools/apk
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./nativeforge/gradlew -p . run
+
+      - name: Check and name the APK
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir dist
+          apk="dist/Kortavo-${COMMIT::7}.apk"
+          mv tools/apk/build/apk/*.apk "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/apksigner" verify --print-certs "$apk" | grep SHA-256 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Not zipped, so that a phone can open the download.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.apk
+          archive: false
+          if-no-files-found: error

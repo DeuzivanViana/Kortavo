@@ -33,3 +33,6 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# The checkout of NativeForge that makes the APK (tools/apk)
+/tools/apk/nativeforge/
