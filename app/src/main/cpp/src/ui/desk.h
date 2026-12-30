@@ -16,7 +16,9 @@ public:
 
     virtual studio::Session& session() = 0;
     virtual Host& host() = 0;
+    // Over the one that is open, which the user can go back to.
     virtual void open(std::unique_ptr<Panel> panel) = 0;
+    // With all it lies over.
     virtual void closePanel() = 0;
     virtual void showSettings() = 0;
 };

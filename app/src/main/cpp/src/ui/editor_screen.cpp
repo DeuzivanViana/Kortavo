@@ -1,6 +1,7 @@
 #include "ui/editor_screen.h"
 
 #include <algorithm>
+#include <typeinfo>
 
 #include "edit/cuts.h"
 #include "edit/operations.h"
@@ -81,13 +82,43 @@ void EditorScreen::leave() {
 }
 
 void EditorScreen::open(std::unique_ptr<Panel> panel) {
-    closePanel();
+    session_.release();
+    if (panel_) {
+        panel_->onCovered();
+        covered_.push_back(std::move(panel_));
+    }
+    // One that is there already is not opened over itself: the way back would go round in circles.
+    const Panel& opened = *panel;
+    const auto same = std::find_if(covered_.begin(), covered_.end(), [&](const auto& other) {
+        const Panel& one = *other;
+        return typeid(one) == typeid(opened);
+    });
+    std::move(same, covered_.end(), std::back_inserter(oldPanels_));
+    covered_.erase(same, covered_.end());
     panel_ = std::move(panel);
 }
 
 void EditorScreen::closePanel() {
     session_.release();
     if (panel_) oldPanels_.push_back(std::move(panel_));
+    std::move(covered_.begin(), covered_.end(), std::back_inserter(oldPanels_));
+    covered_.clear();
+}
+
+bool EditorScreen::canGoBack() const {
+    return std::any_of(covered_.begin(), covered_.end(), [](const auto& panel) { return panel->stillFits(); });
+}
+
+// To the last panel whose clip is still the selected one.
+void EditorScreen::goBack() {
+    session_.release();
+    oldPanels_.push_back(std::move(panel_));
+    while (!panel_ && !covered_.empty()) {
+        std::unique_ptr<Panel> last = std::move(covered_.back());
+        covered_.pop_back();
+        if (last->stillFits()) panel_ = std::move(last);
+        else oldPanels_.push_back(std::move(last));
+    }
 }
 
 // ---------------------------------------------------------------- keys
@@ -110,7 +141,7 @@ bool EditorScreen::onKey(Key key) {
     if (panel_ && panel_->onKey(key)) return true;
     switch (key) {
         case Key::Back:
-            if (panel_) closePanel();
+            if (panel_) goBack();
             else if (wide_) wide_ = false;
             else if (session_.choosing()) session_.stopChoosing();
             else if (session_.selected() != nullptr) session_.select(timeline::ClipId::None);
@@ -333,6 +364,7 @@ void EditorScreen::drawPanel(Painter& p, Rect rect) {
     const Rect done = bar.cutRight(p.u(34));
     p.iconButton(done, Icon::Check, [this] { closePanel(); }, color::accent);
     if (auto forAll = panel_->forAll()) p.button(bar.cutRight(p.u(58)).inset(0, p.u(5)), "To all", std::move(forAll));
+    if (canGoBack()) p.iconButton(bar.cutLeft(p.u(34)).movedBy(-p.u(8), 0), Icon::Back, [this] { goBack(); });
     p.label(bar, panel_->title(), Font::Body, color::text);
     rect.cutBottom(p.u(6));
     panel_->draw(p, rect);

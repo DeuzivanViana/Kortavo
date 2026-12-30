@@ -80,6 +80,10 @@ public:
     }
 
     std::string_view title() const override { return "Voice over"; }
+    void onCovered() override {
+        alive_ = std::make_shared<bool>(true);  // a permission that comes now is too late
+        if (recording_) stop();
+    }
     float height() const override { return 212; }
 
     void draw(Painter& p, Rect rect) override {

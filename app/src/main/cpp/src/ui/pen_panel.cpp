@@ -188,7 +188,8 @@ private:
     }
 
     void finish() {
-        if (clip() == nullptr) return desk_.closePanel();
+        desk_.closePanel();
+        if (clip() == nullptr) return;
         session().select(made_);
         desk_.open(shape(desk_));
     }
