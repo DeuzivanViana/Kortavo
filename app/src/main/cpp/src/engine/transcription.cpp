@@ -14,6 +14,7 @@ constexpr int kStep = media::kSampleRate / captions::Speech::kRate;
 static_assert(kStep * captions::Speech::kRate == media::kSampleRate);
 constexpr size_t kTaps = 48;
 constexpr size_t kBlock = 4800;
+constexpr double kListening = 0.1;  // of the work of a transcription
 
 // Takes away what a third of the samples cannot hold, over 7 kHz, which would come back as noise.
 std::array<float, kTaps> lowPass() {
@@ -59,7 +60,9 @@ Status listen(const timeline::Project& project, bool musicToo, media::MediaLibra
 Status transcribe(const timeline::Project& project, bool musicToo, captions::Transcriber& transcriber, const captions::Request& request, media::MediaLibrary& library,
                   Progress& progress, std::vector<captions::Transcript>& found) {
     captions::Speech speech;
+    progress.beginPart(0, kListening);
     if (Status status = listen(project, musicToo, library, progress, speech); !status.ok()) return status;
+    progress.beginPart(kListening, 1);
     progress.report(0);
     if (Status status = transcriber.transcribe(speech, request, progress, found); !status.ok()) return status;
     std::erase_if(found, [](const captions::Transcript& transcript) { return transcript.cues.empty(); });

@@ -35,7 +35,7 @@ void saveStill(Tools& tools, Worker& worker, const timeline::Project& project, M
             const int height = aspect >= 1 ? kStillSide : static_cast<int>(kStillSide / aspect);
             const Pixels pixels = engine::paintStill(project, time, height, tools.library, tools.graphics);
             if (pixels.empty()) return Status::failure("The picture could not be made");
-            const std::string path = files::freePath(tools.store.exportFolder(), (project.name.empty() ? "Picture" : project.name) + ".png");
+            const std::string path = files::freePath(tools.store.exportFolder(), files::safeName((project.name.empty() ? "Picture" : project.name) + ".png"));
             Status status = tools.phone.savePicture(pixels, path);
             if (status.ok()) status = tools.phone.publish(path, progress, *place);
             std::remove(path.c_str());

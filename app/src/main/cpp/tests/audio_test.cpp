@@ -131,7 +131,9 @@ private:
 
 TEST(finds_the_beats) {
     Drums drums;
-    const std::vector<Micros> beats = beatsOf(drums, Progress());
+    Progress progress;
+    const std::vector<Micros> beats = beatsOf(drums, 8 * kSecond, progress);
+    CHECK(progress.fraction() > 0.9f);
     CHECK(beats.size() >= 14 && beats.size() <= 16);
     for (const Micros beat : beats) CHECK((beat + 30'000) % (kSecond / 2) < 60'000);
 }
@@ -139,7 +141,9 @@ TEST(finds_the_beats) {
 TEST(loudness_leaves_out_the_silence) {
     // A tone at half the loudness, and twice as long nothing.
     samples::ToneReader tone(2 * kSecond);
-    const audio::Loudness loudness = audio::loudnessOf(tone, kSecond, 5 * kSecond, Progress());
+    Progress progress;
+    const audio::Loudness loudness = audio::loudnessOf(tone, kSecond, 3 * kSecond, progress);
+    CHECK(std::abs(progress.fraction() - 0.5f) < 0.01f);  // the tone ends half way
     CHECK(std::abs(loudness.level - 0.5f / std::numbers::sqrt2_v<float>) < 0.01f);
     CHECK(std::abs(loudness.peak - 0.5f) < 0.01f);
 }

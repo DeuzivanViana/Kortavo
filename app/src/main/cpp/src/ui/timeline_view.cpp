@@ -9,6 +9,7 @@
 #include "edit/points.h"
 #include "edit/snapping.h"
 #include "timeline/properties.h"
+#include "ui/throw.h"
 
 namespace kortavo::ui {
 namespace {
@@ -22,7 +23,6 @@ constexpr float kRuler = 26, kLaneGap = 5, kAddButton = 40;
 constexpr float kNearest = 600, kFarthest = 3;     // zoom, units per second
 constexpr float kSnapReach = 8;                    // units
 constexpr float kHandle = 13, kHandleReach = 26;
-constexpr float kFriction = 3.2f, kSlowestGlide = 0.05f;
 constexpr float kEdge = 44, kEdgeSpeed = 260;      // where a carried clip pushes the time, and how fast at most
 constexpr Micros kLastFrame = kSecond / 30;
 constexpr std::array<double, 12> kSteps{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300};
@@ -133,7 +133,7 @@ void TimelineView::noteTouches(Painter& p, const Rect& rect) {
                   scrubStart_ = session_.playhead();
               },
               .move = [this](Point, Point delta) { session_.seek(scrubStart_ - spanOf(delta.x)); },
-              .end = [this](Point velocity) { glide_ = -velocity.x / (perSecond_ * unit_); }},
+              .end = [this](Point velocity) { glide_ = -velocity.x / unit_; }},
              Axis::Across);
     p.touch.onPinch(rect, {.move = [this](const Pinch& pinch) { perSecond_ = std::clamp(perSecond_ * pinch.scale, kFarthest, kNearest); }, .end = {}});
 }
@@ -141,10 +141,10 @@ void TimelineView::noteTouches(Painter& p, const Rect& rect) {
 void TimelineView::glide(Painter& p) {
     if (glide_ == 0) return;
     const Micros before = session_.playhead();
-    session_.seek(before + fromSeconds(glide_ * p.elapsed));
-    glide_ *= std::exp(-kFriction * p.elapsed);
-    if (std::abs(glide_) < kSlowestGlide * kNearest / perSecond_ / 10 || (p.elapsed > 0 && session_.playhead() == before)) glide_ = 0;
-    else p.keepMoving();
+    session_.seek(before + spanOf(glide_ * unit_ * p.elapsed));
+    glide_ = slowed(glide_, p.elapsed);
+    if (p.elapsed > 0 && session_.playhead() == before) glide_ = 0;  // at an end of the movie
+    if (glide_ != 0) p.keepMoving();
 }
 
 void TimelineView::drawRuler(Painter& p, const Rect& rect) {

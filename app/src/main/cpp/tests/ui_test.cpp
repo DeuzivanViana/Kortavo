@@ -5,6 +5,7 @@
 #include "ui/app.h"
 #include "ui/frame_pace.h"
 #include "ui/theme.h"
+#include "ui/throw.h"
 
 using namespace kortavo;
 using namespace kortavo::ui;
@@ -19,9 +20,10 @@ public:
         Point at;
     };
     std::vector<Text> texts;
+    std::vector<Rect> outlines;
 
     void fill(const Rect&, Color, float) override {}
-    void outline(const Rect&, Color, float, float) override {}
+    void outline(const Rect& rect, Color, float, float) override { outlines.push_back(rect); }
     void line(Point, Point, Color, float) override {}
     void icon(Icon, const Rect&, Color) override {}
     void text(Font font, std::string_view text, Point topLeft, Color) override {
@@ -49,9 +51,14 @@ public:
         now_ += 16;
         app.update(now_);
         canvas_.texts.clear();
+        canvas_.outlines.clear();
         app.draw(canvas_, now_);
     }
     bool sees(const std::string& text) const { return find(text) != nullptr; }
+    // Something like a message, right below the bar at the top.
+    bool seesMessage() const {
+        return std::any_of(canvas_.outlines.begin(), canvas_.outlines.end(), [](const Rect& rect) { return rect.y == 52 && rect.w == 320; });
+    }
     // Whether there is one of `text` in time, for what work brings.
     bool waitsFor(const std::string& text) {
         for (int i = 0; i < 3000 && !sees(text); i++) {
@@ -128,11 +135,20 @@ TEST(a_movie_is_made_from_the_first_tap_to_the_file) {
     CHECK(user.sees("Saved in Gallery"));
     user.tap("Share");
     CHECK_EQ(std::string("Project 1.mp4"), files::nameOf(user.device.phone.shared));
+    CHECK(user.device.phone.publishing > 0.9f);  // the bar does not begin again for the gallery
+    CHECK(!user.seesMessage());                  // nothing to tell when it worked
     user.tap("Back to the editor");
     user.app.onKey(Key::Back);
     user.look();
     CHECK(user.sees("Your projects"));
     CHECK(user.app.isRunning());
+}
+
+TEST(an_empty_project_tells_what_is_missing_in_a_message) {
+    User user;
+    user.beginProject();
+    user.tap("Export");
+    CHECK(user.seesMessage());
 }
 
 TEST(text_goes_to_the_timeline) {
@@ -186,6 +202,21 @@ TEST(the_preview_gets_coarser_on_a_slow_phone_and_finer_again) {
     CHECK_EQ(1.0f, pace.detail());
     pace.note(9);  // it was paused
     CHECK_EQ(1.0f, pace.detail());
+}
+
+TEST(a_thrown_timeline_stops_soon_on_every_phone) {
+    const auto thrown = [](float speed, float frame) {
+        float time = 0, way = 0;
+        for (; speed != 0 && time < 10; time += frame) {
+            way += std::abs(speed) * frame;
+            speed = slowed(speed, frame);
+        }
+        return std::pair{time, way};
+    };
+    const auto [strong, far] = thrown(3000, 1.0f / 120);
+    CHECK(strong > 0.35f && strong < 0.6f);
+    CHECK(std::abs(thrown(-3000, 1.0f / 30).first - strong) < 0.05f);
+    CHECK(thrown(400, 1.0f / 60).second > 20 && far > 400);  // it still glides
 }
 
 TEST(a_project_is_safe_when_the_program_goes_out_of_sight) {
@@ -324,10 +355,15 @@ TEST(effects_are_stacked_and_points_moved) {
     user.look();
     user.tap("Effects");
     user.tap("Glitch");
-    CHECK(user.sees("Whole clip") || user.sees("From here"));
+    CHECK(user.sees("Add effect") && user.sees("Glitch"));  // in the list, not in its settings
     user.app.onKey(Key::Back);
     user.look();
-    CHECK(user.sees("Add effect"));
+    user.tap("Effects");
+    CHECK(user.sees("Add effect"));  // a single one too
+    user.tap("Glitch");
+    CHECK(user.sees("Whole clip"));
+    user.app.onKey(Key::Back);
+    user.look();
     user.app.onKey(Key::Back);
     user.look();
     user.app.onPause();

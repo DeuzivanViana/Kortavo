@@ -10,6 +10,8 @@
 namespace kortavo::ui {
 namespace {
 
+constexpr double kMovieShare = 0.95;  // of the work; the rest is the copy for the gallery
+
 std::string sizeText(int64_t bytes) {
     char text[32];
     const double megabytes = static_cast<double>(bytes) / 1e6;
@@ -57,7 +59,7 @@ void ExportSheet::start() {
     const media::MovieFormat format = engine::formatFor(session_.project(), settings_);
     studio::Tools& tools = session_.tools();
     const std::string name = session_.project().name.empty() ? "Movie" : session_.project().name;
-    path_ = files::freePath(tools.store.exportFolder(), files::nameOf(name) + ".mp4");
+    path_ = files::freePath(tools.store.exportFolder(), files::safeName(name + ".mp4"));
     tools.phone.keepAwake(true);
     step_ = Step::Running;
     startedSeconds_ = 0;
@@ -65,7 +67,9 @@ void ExportSheet::start() {
     job_ = std::make_unique<Job>(
         "Exporting",
         [&tools, project = session_.project(), format, path = path_, found = found_](Progress& progress) {
+            progress.beginPart(0, kMovieShare);
             Status status = engine::exportMovie(project, format, path, {tools.library, tools.writers, tools.graphics}, progress);
+            progress.beginPart(kMovieShare, 1);
             // A movie the gallery refuses is still there: the user can keep it another way.
             if (status.ok() && !tools.phone.publish(path, progress, *found).ok()) found->clear();
             return status;

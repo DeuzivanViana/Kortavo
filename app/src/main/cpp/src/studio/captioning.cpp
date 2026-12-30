@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 
 #include "base/files.h"
 #include "base/sha256.h"
@@ -13,13 +14,21 @@
 #include "engine/transcription.h"
 
 namespace kortavo::studio {
+namespace {
+
+constexpr std::uintmax_t kLargestSubtitles = 16 << 20;  // bytes: more than any movie has
+
+}  // namespace
 
 void importSubtitles(Session& session, const PickedFile& file, bool replace) {
     Tools& tools = session.tools();
     const std::string path = files::freePath(tools.store.exportFolder(), "subtitles");
     Progress progress;
     const Status copied = tools.phone.copy(file.source, path, progress);
-    const std::optional<std::string> text = copied.ok() ? files::read(path) : std::nullopt;
+    // Any file can be chosen, and a movie would not fit into the memory.
+    std::error_code error;
+    const bool isText = copied.ok() && std::filesystem::file_size(path, error) <= kLargestSubtitles && !error;
+    const std::optional<std::string> text = isText ? files::read(path) : std::nullopt;
     std::remove(path.c_str());
     const std::vector<captions::Cue> cues = text ? captions::parse(*text) : std::vector<captions::Cue>{};
     if (cues.empty()) {
@@ -34,7 +43,7 @@ void exportSubtitles(Session& session, const std::string& extension, const std::
     const std::vector<captions::Cue> cues = captions::fromProject(session.project(), language);
     if (cues.empty()) return session.say("There are no captions yet");
     Tools& tools = session.tools();
-    const std::string path = files::join(tools.store.exportFolder(), files::nameOf(session.project().name) + (language.empty() ? "" : "." + language) + extension);
+    const std::string path = files::join(tools.store.exportFolder(), files::safeName(session.project().name + (language.empty() ? "" : "." + language) + extension));
     Status status = files::write(path, extension == ".vtt" ? captions::toWebVtt(cues) : captions::toSubRip(cues));
     if (status.ok()) status = tools.phone.saveAs(path);
     session.say(status);

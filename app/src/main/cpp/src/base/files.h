@@ -21,4 +21,9 @@ std::string stemOf(const std::string& path);
 // "holiday.mp4", or "holiday 2.mp4" when there is one already, in `folder`.
 std::string freePath(const std::string& folder, const std::string& name);
 
+
+// `name`, which anybody may have written, as the name of one file: without folders, characters that some storage refuses, or
+// more bytes than it takes. The extension stays.
+std::string safeName(std::string_view name);
+
 }  // namespace kortavo::files

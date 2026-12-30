@@ -1,8 +1,11 @@
 #include "base/files.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+
+#include "base/text.h"
 
 namespace kortavo::files {
 
@@ -47,6 +50,20 @@ std::string freePath(const std::string& folder, const std::string& name) {
         path = join(folder, wanted.stem().string() + ' ' + std::to_string(n) + wanted.extension().string());
     }
     return path;
+}
+
+std::string safeName(std::string_view name) {
+    constexpr size_t kMostBytes = 120, kLongestExtension = 12;  // file systems take 255, and copies get a longer name
+    std::string safe = validUtf8(name);
+    for (char& c : safe) {
+        if (static_cast<unsigned char>(c) < 32 || c == 127 || std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos) c = '-';
+    }
+    safe.erase(0, std::min(safe.find_first_not_of(". "), safe.size()));  // hidden, or a way to the folder above
+    if (safe.empty()) return "File";
+    if (safe.size() <= kMostBytes) return safe;
+    const size_t point = safe.rfind('.');
+    const std::string extension = point != std::string::npos && safe.size() - point <= kLongestExtension ? safe.substr(point) : "";
+    return safe.substr(0, characterStart(safe, kMostBytes - extension.size())) + extension;
 }
 
 }  // namespace kortavo::files

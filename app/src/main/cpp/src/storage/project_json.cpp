@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <type_traits>
@@ -18,6 +19,8 @@ using Json = nlohmann::json;
 constexpr int kVersion = 2;
 constexpr size_t kMostDrawn = 2000;
 constexpr Micros kLongest = 24 * 3600 * kSecond;
+constexpr Micros kFarthest = 1000 * kLongest;  // any time in a file: with more, sums of times would overflow
+constexpr uint32_t kLargestId = 1u << 31;      // so that there are always new ones
 
 // Every struct has one list of its fields, `describe`, that is used in both directions: Writer and Reader take the same
 // calls. A new field is one line there.
@@ -197,8 +200,9 @@ Json writePath(const SharedPath& motion) {
 void readPath(const Json& json, SharedPath& motion) {
     if (!json.is_object() || !json.contains("points") || !json["points"].is_array()) return;
     MotionPath path;
-    path.from = json.value("from", Micros{0});
-    path.step = json.value("step", path.step);
+    Reader reader(json);
+    reader("from", path.from);
+    reader("step", path.step);
     const Json& points = json["points"];
     if (path.step <= 0 || !std::all_of(points.begin(), points.end(), [](const Json& number) { return number.is_number(); })) return;
     const auto at = [&](size_t i) { return points[i].get<float>() / kPathScale; };
@@ -287,19 +291,32 @@ void readContent(const Json& json, const std::string& kind, Content& content) {
     }
 }
 
+// As near as T comes to it. Times are Micros, the only numbers with so much room.
+template <typename T>
+T wholeNumber(const Json& json, T otherwise) {
+    if (!json.is_number()) return otherwise;
+    const double wanted = json.get<double>();
+    if (!std::isfinite(wanted)) return otherwise;
+    constexpr bool kIsTime = std::is_same_v<T, Micros>;
+    constexpr T kLeast = kIsTime ? static_cast<T>(-kFarthest) : std::numeric_limits<T>::min(), kMost = kIsTime ? static_cast<T>(kFarthest) : std::numeric_limits<T>::max();
+    if (wanted <= static_cast<double>(kLeast)) return kLeast;
+    if (wanted >= static_cast<double>(kMost)) return kMost;
+    return json.get<T>();
+}
+
 template <typename T>
 void Reader::read(const Json& json, T& value) {
     if constexpr (std::is_same_v<T, bool>) {
         if (json.is_boolean()) value = json.get<bool>();
-    } else if constexpr (std::is_arithmetic_v<T>) {
+    } else if constexpr (std::is_floating_point_v<T>) {
         if (json.is_number()) value = json.get<T>();
-        if constexpr (std::is_floating_point_v<T>) {
-            if (!std::isfinite(value)) value = 0;
-        }
+        if (!std::isfinite(value)) value = 0;
+    } else if constexpr (std::is_arithmetic_v<T>) {
+        value = wholeNumber(json, value);
     } else if constexpr (std::is_same_v<T, std::string>) {
         if (json.is_string()) value = json.get<std::string>();
     } else if constexpr (kIsId<T>) {
-        if (json.is_number_unsigned()) value = static_cast<T>(json.get<uint32_t>());
+        if (json.is_number_unsigned() && json.get<uint64_t>() <= kLargestId) value = static_cast<T>(json.get<uint32_t>());
     } else if constexpr (std::is_enum_v<T>) {
         if (json.is_number_integer() && json.get<int64_t>() >= 0 && json.get<int64_t>() <= lastOf(T{})) value = static_cast<T>(json.get<int>());
     } else if constexpr (std::is_same_v<T, Color>) {
@@ -375,7 +392,7 @@ void repair(Project& project) {
 
     // Ids must be unique, and new ones larger than all.
     std::set<uint32_t> ids;
-    uint32_t most = project.nextId;
+    uint32_t most = std::min(project.nextId, kLargestId);
     for (const Asset& asset : project.assets) most = std::max(most, static_cast<uint32_t>(asset.id) + 1);
     for (const Track& track : project.tracks) {
         most = std::max(most, static_cast<uint32_t>(track.id) + 1);

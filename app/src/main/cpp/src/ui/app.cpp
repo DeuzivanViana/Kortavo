@@ -149,6 +149,7 @@ void App::closeDialog() {
 }
 
 void App::say(std::string message) {
+    if (message.empty()) return;  // what worked has nothing to tell
     message_ = std::move(message);
     messageUntil_ = now_ + kMessageMs;
 }

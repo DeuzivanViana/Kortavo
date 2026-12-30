@@ -69,7 +69,7 @@ private:
     Rect area_;
     float unit_ = 1;
     float perSecond_ = 56;  // units: the zoom
-    float glide_ = 0;       // seconds per second, after a throw
+    float glide_ = 0;       // units a second, after a throw
     Micros scrubStart_ = 0;
     Scroll lanes_;
     std::optional<Carried> carried_;

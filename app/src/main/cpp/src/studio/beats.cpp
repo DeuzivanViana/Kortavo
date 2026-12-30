@@ -23,10 +23,10 @@ void markBeats(Session& session, Worker& worker) {
     media::MediaLibrary& library = session.tools().library;
     worker.run(
         "Listening for beats",
-        [beats, &library, path = asset->path](Progress& progress) {
+        [beats, &library, path = asset->path, length = asset->duration](Progress& progress) {
             const std::unique_ptr<media::AudioReader> reader = library.openAudio(path);
             if (!reader) return Status::failure("The sound of this file cannot be read");
-            *beats = audio::beatsOf(*reader, progress);
+            *beats = audio::beatsOf(*reader, length, progress);
             return progress.cancelled() ? Status::cancelled() : Status::success();
         },
         [&session, beats, mark](const Status& status) {

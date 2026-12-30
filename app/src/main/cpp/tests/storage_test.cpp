@@ -1,5 +1,6 @@
 #include <filesystem>
 
+#include "base/files.h"
 #include "captions/caption_track.h"
 #include "check.h"
 #include "samples.h"
@@ -165,4 +166,31 @@ TEST(the_one_effect_of_older_projects_begins_the_stack) {
         {"id": 3, "start": 0, "duration": 2000000, "content": {"kind": "shape", "shape": "star"}, "look": {"effect": {"id": "glitch", "amount": 0.25}}}]}], "nextId": 4})", project).ok());
     const auto& effects = project.clip(timeline::ClipId{3})->look.effects;
     CHECK(effects.size() == 1 && effects[0].id == "glitch" && effects[0].on && effects[0].amount.at(0) == 0.25f);
+}
+
+TEST(a_project_only_reaches_the_files_in_its_folder) {
+    TempFolder temp;
+    ProjectStore store(temp.path.string());
+    std::string id;
+    CHECK(store.create({}, id).ok());
+    CHECK(files::write(files::join(files::join(temp.path.string(), id), "project.json"), R"({"tracks": [], "assets": [
+        {"id": 1, "path": "/data/secret.mp4"}, {"id": 2, "path": "../../preferences.json"}, {"id": 3, "path": "media/../../other/media/v.mp4"}, {"id": 4, "path": "media/v.mp4"}]})").ok());
+    timeline::Project project;
+    CHECK(store.load(id, project).ok());
+    const std::string media = store.mediaFolder(id) + '/';
+    CHECK_EQ(size_t{4}, project.assets.size());
+    CHECK_EQ(media + "secret.mp4", project.assets[0].path);
+    CHECK_EQ(media + "preferences.json", project.assets[1].path);
+    CHECK_EQ(media + "v.mp4", project.assets[2].path);
+    CHECK_EQ(media + "v.mp4", project.assets[3].path);
+}
+
+TEST(fields_of_the_wrong_kind_never_stop_the_program) {
+    timeline::Project project;
+    CHECK(fromJson(R"({"tracks": [], "nextId": 4294967295, "markers": [1e300, "x", null], "assets": [
+        {"id": 1, "duration": 1e300, "width": 99999999999999, "motion": {"from": "x", "step": [], "points": [1, 2, 3]}},
+        {"id": 4294967295, "path": 7, "motion": {"points": [1e300, 2, 3]}}]})", project).ok());
+    CHECK(project.nextId > 1 && project.nextId < 0xFFFFFFFFu);
+    CHECK(project.assets.size() == 2 && project.assets[0].duration >= 0 && project.assets[0].width > 0);
+    CHECK(project.assets[0].motion && project.assets[0].motion->step > 0);
 }

@@ -5,6 +5,7 @@
 #include "studio/reversal.h"
 #include "studio/stabilizing.h"
 #include "studio/captioning.h"
+#include "studio/cover.h"
 #include "studio/importer.h"
 #include "studio/silence.h"
 
@@ -250,4 +251,41 @@ TEST(silences_are_cut_out_in_one_step) {
     studio::cutSilences(*desk.session, desk.worker);  // a tone that never stops
     fakes::finish(desk.worker);
     CHECK_EQ(10 * kSecond, desk.project().duration());
+}
+
+TEST(an_import_shows_how_far_it_is_within_each_file) {
+    Desk desk;
+    desk.import({kVideo, kVideo}, ImportAs::Main);
+    CHECK(desk.device.phone.copying == (std::vector<float>{0.25f, 0.75f}));
+}
+
+TEST(an_import_that_is_cancelled_leaves_nothing) {
+    Desk desk;
+    desk.device.phone.onCopy = [](Progress& progress) { progress.cancel(); };
+    desk.import({kVideo, kVideo}, ImportAs::Main);
+    CHECK_EQ(size_t{1}, desk.device.phone.copying.size());
+    CHECK_EQ(size_t{0}, desk.project().main().clips.size());
+    CHECK_EQ(std::string(), desk.session->takeMessage());
+}
+
+TEST(a_picture_is_kept_whatever_the_project_is_called) {
+    for (const std::string& name : {std::string("a/b"), std::string("../../up"), std::string(300, 'x')}) {
+        Desk desk;
+        desk.import({kVideo}, ImportAs::Main);
+        desk.session->change([&](timeline::Project& project) { project.name = name; });
+        bool kept = false;
+        studio::saveStill(desk.tools, desk.worker, desk.project(), 0, [&](const Status& status, const std::string&) { kept = status.ok(); });
+        fakes::finish(desk.worker);
+        CHECK(kept);
+        CHECK(!files::exists(files::join(desk.device.folder.path(), "../up.png")));
+    }
+}
+
+TEST(a_movie_chosen_as_subtitles_is_refused) {
+    Desk desk;
+    const std::string cue = "1\n00:00:01,000 --> 00:00:02,000\nhello\n\n";
+    studio::importSubtitles(*desk.session, {cue + std::string(17 << 20, 'x'), "movie.mp4"}, true);
+    CHECK(captions::fromProject(desk.project(), "").empty());
+    studio::importSubtitles(*desk.session, {cue, "a.srt"}, true);
+    CHECK_EQ(size_t{1}, captions::fromProject(desk.project(), "").size());
 }

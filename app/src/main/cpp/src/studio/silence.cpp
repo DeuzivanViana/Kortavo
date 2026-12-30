@@ -34,7 +34,9 @@ void cutSilences(Session& session, Worker& worker) {
         "Looking for silences",
         [heard, &library, project = session.project()](Progress& progress) {
             captions::Speech speech;
+            progress.beginPart(0, 0.9);
             if (const Status status = engine::listen(project, false, library, progress, speech); !status.ok()) return status;
+            progress.beginPart(0.9, 1);
             return captions::SpeechFinder{}.transcribe(speech, {}, progress, *heard);
         },
         [&session, heard](const Status& status) {

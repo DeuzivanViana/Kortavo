@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "base/text.h"
 #include "edit/operations.h"
@@ -20,9 +21,7 @@ constexpr Micros kShortest = kSecond / 20;  // of a stretch
 class EffectPanel final : public ClipPanel {
 public:
     explicit EffectPanel(Desk& desk) : ClipPanel(desk) {
-        // A single one is what the user came for.
         if (stack().empty()) page_ = Page::Browser;
-        else if (stack().size() == 1) show(0);
     }
 
     std::string_view title() const override { return page_ == Page::Browser ? "Add an effect" : "Effects"; }
@@ -289,7 +288,8 @@ private:
         drawTiles(p, rect, host().samples(), engine::SampleKind::Effect, tiles, "-", false, tiles_, [this](const std::string& id) {
             stopSearch();
             apply([&](Clip& c) { c.look.effects.push_back(render::makeEffect(id)); });
-            show(stack().size() - 1);
+            page_ = Page::Stack;
+            list_.at = std::numeric_limits<float>::max();  // the end, where the new one is
         });
     }
 

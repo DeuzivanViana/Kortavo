@@ -21,6 +21,14 @@ std::time_t toTime(fs::file_time_type time) {
     return std::chrono::system_clock::to_time_t(std::chrono::system_clock::now() - std::chrono::duration_cast<std::chrono::system_clock::duration>(age));
 }
 
+// Where a project file says something is, in the folder of the project. A file from somebody else may name any place of the
+// phone: what leads out is looked for among the media instead.
+std::string insideProject(const std::string& path) {
+    const fs::path plain = fs::path(path).lexically_normal();
+    const bool leadsOut = plain.empty() || plain.is_absolute() || *plain.begin() == "..";
+    return (leadsOut ? fs::path(kMedia) / plain.filename() : plain).string();
+}
+
 }  // namespace
 
 ProjectStore::ProjectStore(std::string root) : root_(std::move(root)) {
@@ -70,7 +78,7 @@ Status ProjectStore::load(const std::string& id, timeline::Project& project) con
     if (!json) return Status::failure("The project cannot be read");
     if (Status status = fromJson(*json, project); !status.ok()) return status;
     for (timeline::Asset& asset : project.assets) {
-        if (fs::path(asset.path).is_relative()) asset.path = files::join(folder(id), asset.path);
+        asset.path = files::join(folder(id), insideProject(asset.path));
     }
     return Status::success();
 }

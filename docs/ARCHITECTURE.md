@@ -164,6 +164,8 @@ New files are picked up by CMake on their own. Effects show up in their panel, w
   seen and what reacts cannot disagree. Nothing is drawn while nothing changes.
 * **Nothing is half done.** Projects are written under another name and renamed when complete, and an export that fails is deleted.
 * **A project is a folder** with everything it uses, so it survives when the gallery is tidied up.
+* **A file may lie.** What comes from outside (projects, subtitles, names) is repaired or refused with a `Status`, never trusted: a project
+  reaches only the files in its own folder, and a name becomes a file through `files::safeName`.
 
 ## Tests
 

@@ -67,9 +67,9 @@ void importFiles(Session& session, Worker& worker, std::vector<PickedFile> files
 
     auto work = [files = std::move(files), folder, as, result, &tools](Progress& progress) {
         for (size_t i = 0; i < files.size(); i++) {
-            const std::string path = files::freePath(folder, files[i].name);
-            Progress copying;
-            Status status = tools.phone.copy(files[i].source, path, copying);
+            const std::string path = files::freePath(folder, files::safeName(files[i].name));
+            progress.beginPart(static_cast<double>(i) / static_cast<double>(files.size()), static_cast<double>(i + 1) / static_cast<double>(files.size()));
+            Status status = tools.phone.copy(files[i].source, path, progress);
             Asset asset;
             if (status.ok()) status = tools.library.probe(path, asset);
             if (status.ok() && as == ImportAs::Sound && !asset.hasAudio) status = Status::failure("This file has no sound");
@@ -81,9 +81,9 @@ void importFiles(Session& session, Worker& worker, std::vector<PickedFile> files
                 result->assets.push_back(std::move(asset));
             } else {
                 std::remove(path.c_str());
-                result->problem = files[i].name + ": " + status.message();
+                if (!status.wasCancelled()) result->problem = files[i].name + ": " + status.message();
             }
-            progress.report(static_cast<double>(i + 1) / static_cast<double>(files.size()));
+            progress.report(1);
             if (progress.cancelled()) break;
         }
         return Status::success();

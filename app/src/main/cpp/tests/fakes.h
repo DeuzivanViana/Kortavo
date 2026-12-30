@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -126,12 +127,22 @@ public:
     std::string served = "lmgg and more";  // what a download brings
     bool bars = false;
     std::string shared, saved;               // the contents of the last ones
+    std::vector<float> copying;              // how far the work was in the middle of each copy
+    float publishing = -1;                   // and when the gallery got something
+    std::function<void(Progress&)> onCopy;   // in the middle of a copy
 
     void pick(studio::PickKind, bool, std::function<void(std::vector<studio::PickedFile>)> picked) override {
         if (!choice.empty()) picked(choice);
     }
-    Status copy(const std::string& source, const std::string& path, Progress&) override { return files::write(path, source); }
-    Status publish(const std::string&, Progress&, std::string& place) override {
+    Status copy(const std::string& source, const std::string& path, Progress& progress) override {
+        progress.report(0.5);
+        copying.push_back(progress.fraction());
+        if (onCopy) onCopy(progress);
+        return progress.cancelled() ? Status::cancelled() : files::write(path, source);
+    }
+    Status publish(const std::string&, Progress& progress, std::string& place) override {
+        progress.report(0);
+        publishing = progress.fraction();
         place = "Gallery";
         return Status::success();
     }
