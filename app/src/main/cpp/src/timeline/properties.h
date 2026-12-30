@@ -10,7 +10,7 @@
 namespace kortavo::timeline {
 
 // How a value is shown, and how a slider goes through its range.
-enum class Unit { Percent, Signed, Degrees, Factor, Count, Number, Seconds };
+enum class Unit { Percent, Signed, Degrees, Factor, Count, Number, Seconds, Thousandths };
 
 struct Property {
     std::string_view id, label;

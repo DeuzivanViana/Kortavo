@@ -238,8 +238,56 @@ TEST(a_word_fills_letter_by_letter_and_only_the_one_being_said_moves) {
 TEST(names_of_the_catalog_are_unique) {
     CHECK(idsAreUnique(textPresets()) && idsAreUnique(spokenWays()));
     CHECK(idsAreUnique(effects()) && idsAreUnique(transitions()) && idsAreUnique(filters()));
-    CHECK(idsAreUnique(entrances()) && idsAreUnique(loops()) && idsAreUnique(shapes()) && idsAreUnique(patterns()) && idsAreUnique(fonts()));
+    CHECK(idsAreUnique(entrances()) && idsAreUnique(loops()) && idsAreUnique(shapes()) && idsAreUnique(patterns()) && idsAreUnique(warps()) && idsAreUnique(palettes()) && idsAreUnique(backdropPresets()) && idsAreUnique(fonts()));
     CHECK(findEffect("no such effect") == nullptr);
+}
+
+TEST(ready_backdrops_use_what_there_is) {
+    for (const BackdropPreset& preset : backdropPresets()) {
+        const PatternEntry* pattern = findPattern(preset.pattern);
+        CHECK(pattern != nullptr && (preset.warp.empty() || findWarp(preset.warp) != nullptr));
+        CHECK(std::any_of(palettes().begin(), palettes().end(), [&](const PaletteEntry& palette) { return palette.id == preset.palette; }));
+        const timeline::BackdropContent backdrop = makeBackdrop(preset);
+        for (size_t i = 0; pattern != nullptr && i < 3; i++) CHECK(backdrop.dials[i].base() >= pattern->dials[i].from && backdrop.dials[i].base() <= pattern->dials[i].to);
+    }
+}
+
+TEST(a_surprise_is_one_that_can_be_drawn_and_comes_again_with_its_number) {
+    std::set<std::string> seen;
+    for (uint32_t number = 0; number < 300; number++) {
+        const timeline::BackdropContent backdrop = surprise(number);
+        CHECK(backdrop == surprise(number));
+        const PatternEntry* pattern = findPattern(backdrop.pattern);
+        CHECK(pattern != nullptr && (backdrop.warp.empty() || findWarp(backdrop.warp) != nullptr));
+        for (size_t i = 0; pattern != nullptr && i < 3; i++) CHECK(backdrop.dials[i].base() >= pattern->dials[i].from && backdrop.dials[i].base() <= pattern->dials[i].to);
+        seen.insert(backdrop.pattern + backdrop.warp);
+    }
+    CHECK(seen.size() > 100);
+}
+
+TEST(a_backdrop_goes_on_where_it_was_cut) {
+    timeline::Project project;
+    timeline::BackdropContent backdrop = makeBackdrop("mesh");
+    backdrop.speed = 2;
+    backdrop.zoom.addKey({0, 1, timeline::easingNamed("linear")});
+    backdrop.zoom.addKey({4 * kSecond, 3, {}});
+    const timeline::ClipId left = edit::insertContentIntoMain(project, backdrop, 0, 4 * kSecond);
+    const auto sourceAt = [&](Micros time) { return std::get<PatternSource>(layerAt(planFrame(project, time), 0).source); };
+    const PatternSource before = sourceAt(3 * kSecond);
+    CHECK_EQ(6.0f, before.seconds);
+    timeline::ClipId right{};
+    CHECK(edit::split(project, left, kSecond, &right).ok());
+    CHECK_EQ(before.seconds, sourceAt(3 * kSecond).seconds);
+    CHECK(std::fabs(before.zoom - sourceAt(3 * kSecond).zoom) < 0.02f);
+}
+
+TEST(numbers_no_shader_can_use_are_kept_away_from_it) {
+    timeline::BackdropContent backdrop = makeBackdrop("mesh");
+    backdrop.zoom = 0;
+    backdrop.bendSize = -3;
+    backdrop.dials[0] = 1e9f;
+    const PatternSource source = patternAt(backdrop, 0);
+    CHECK(source.zoom > 0 && source.bendSize > 0 && source.dials[0] <= findPattern("mesh")->dials[0].to);
 }
 
 TEST(every_ready_shape_can_be_drawn_all_the_time) {

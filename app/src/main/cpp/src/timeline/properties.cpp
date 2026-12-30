@@ -28,6 +28,8 @@ template <Animated ShapeContent::* member>
 constexpr auto shape = of<ShapeContent, member>;
 template <Animated ModelContent::* member>
 constexpr auto model = of<ModelContent, member>;
+template <Animated BackdropContent::* member>
+constexpr auto backdrop = of<BackdropContent, member>;
 template <Animated CameraContent::* member>
 constexpr auto camera = of<CameraContent, member>;
 
@@ -37,6 +39,13 @@ Animated* dial(Clip& clip) {
     return content == nullptr ? nullptr : &content->dials[number];
 }
 
+template <size_t number>
+Animated* patternDial(Clip& clip) {
+    auto* content = clip.as<BackdropContent>();
+    return content == nullptr ? nullptr : &content->dials[number];
+}
+
+bool isBent(const Clip& clip) { return !clip.as<BackdropContent>()->warp.empty(); }
 bool isMasked(const Clip& clip) { return clip.look.mask.shape != MaskShape::None; }
 bool hasLine(const Clip& clip) { return clip.as<ShapeContent>()->stroke.isAnimated() || clip.as<ShapeContent>()->stroke.base() > 0; }
 bool hasCopies(const Clip& clip) { return clip.as<ShapeContent>()->copies.isAnimated() || clip.as<ShapeContent>()->copies.base() > 1; }
@@ -76,6 +85,16 @@ constexpr Property kProperties[] = {
     {"step-turn", "Step turn", -180, 180, 0, Unit::Degrees, shape<&ShapeContent::stepTurn>, hasCopies},
     {"step-scale", "Step size", 0.5f, 1.5f, 1, Unit::Percent, shape<&ShapeContent::stepScale>, hasCopies},
     {"step-opacity", "Step fade", 0.3f, 1, 1, Unit::Percent, shape<&ShapeContent::stepOpacity>, hasCopies},
+
+    {"pattern-dial-1", "Pattern 1", 0, 1, 0, Unit::Percent, patternDial<0>},
+    {"pattern-dial-2", "Pattern 2", 0, 1, 0, Unit::Percent, patternDial<1>},
+    {"pattern-dial-3", "Pattern 3", 0, 1, 0, Unit::Percent, patternDial<2>},
+    {"pattern-zoom", "Zoom", 0.25f, 4, 1, Unit::Factor, backdrop<&BackdropContent::zoom>},
+    {"pattern-turn", "Angle", -180, 180, 0, Unit::Degrees, backdrop<&BackdropContent::turn>},
+    {"pattern-line", "Line", 0.0005f, 0.03f, 0.003f, Unit::Thousandths, backdrop<&BackdropContent::line>},
+    {"pattern-glow", "Glow", 0, 1, 0, Unit::Percent, backdrop<&BackdropContent::glow>},
+    {"pattern-bend", "Distortion", 0, 1, 0.5f, Unit::Percent, backdrop<&BackdropContent::bend>, isBent},
+    {"pattern-bend-size", "Its size", 0.25f, 4, 1, Unit::Factor, backdrop<&BackdropContent::bendSize>, isBent},
 
     {"model-width", "Width", 0.02f, 4, 1, Unit::Factor, model<&ModelContent::width>},
     {"model-height", "Height", 0.02f, 4, 1, Unit::Factor, model<&ModelContent::height>},

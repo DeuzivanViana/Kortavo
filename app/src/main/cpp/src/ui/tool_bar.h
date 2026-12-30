@@ -25,8 +25,9 @@ private:
     std::map<std::pair<timeline::TrackKind, size_t>, Scroll> clips_;
 };
 
-// Chooses files and puts them on the main track.
-void addMedia(Desk& desk);
+// Chooses videos and photos of the phone and puts them on the main track, or over it.
+void importMedia(Desk& desk);
+void importOverlay(Desk& desk);
 void addBodies(Desk& desk);  // 3D files
 void dressBody(Desk& desk);  // a photo or a video on the faces of the selected body
 // The same as the button for that section: overlay, text or audio.

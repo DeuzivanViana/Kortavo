@@ -285,7 +285,7 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
         layer.width = std::get<ShapeSource>(layer.source).allWidth;
         layer.height = std::get<ShapeSource>(layer.source).allHeight;
     } else if (const auto* backdrop = clip.as<timeline::BackdropContent>()) {
-        layer.source = PatternSource{backdrop->pattern, backdrop->first, backdrop->second, layer.seconds};
+        layer.source = patternAt(*backdrop, inside);
         layer.height = 1;
         layer.width = canvas;
     } else if (const auto* model = clip.as<timeline::ModelContent>()) {

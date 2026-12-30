@@ -23,6 +23,10 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   <img src="docs/screenshots/lock.jpg" width="24%" alt="A locked text: no finger moves it until it is unlocked">
   <img src="docs/screenshots/light.jpg" width="24%" alt="The editor in its light theme">
 </p>
+<p align="center">
+  <img src="docs/screenshots/backgrounds.jpg" width="24%" alt="Moving backgrounds to choose from: grids, tunnels, contour lines">
+  <img src="docs/screenshots/background.jpg" width="24%" alt="Bending a background: how strongly, how large, and in which way">
+</p>
 
 > Kortavo is young. It is tested on a computer and builds for arm64-v8a, armeabi-v7a and x86_64, but few phones have run it so far.
 > [Reports](https://github.com/DeuzivanViana/Kortavo/issues) with the model of the phone help a lot.
@@ -30,7 +34,9 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
 ## Features
 
 - **A timeline with layers**: videos and photos on the main track, and over them more videos, photos, texts, shapes,
-  backdrops and effects, with as many sounds as you like.
+  backgrounds and effects, with as many sounds as you like.
+- **Moving backgrounds**: made on the phone, with no file. 35 patterns, such as grids, tunnels, contour lines, auroras and marble, 12 ways to
+  bend them softly, 24 palettes, 40 ready ones, and a die for the countless others. Lines, glow, speed and size are yours, and keyframes move them.
 - **Cutting**: split, trim, reorder by holding, duplicate, freeze, replace, reverse, slow motion and speed up to 8x with the pitch of
   voices kept. Edges snap to other clips, to the playhead, to your marks and to the beats of the music.
 - **Stabilizer**: finds out how the camera trembled and holds the picture still, as strongly as you like.

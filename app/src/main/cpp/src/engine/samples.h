@@ -16,9 +16,11 @@
 
 namespace kortavo::engine {
 
-enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, Font, TextPreset, Body, Entrance, Loop, Spoken };
+enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, Pattern, Warp, Font, TextPreset, Body, Entrance, Loop, Spoken };
+// Those of backdrops never end where they began: whoever shows them goes back the way they came.
 // Whether a picture that stands still would not show what it is.
-constexpr bool isFilm(SampleKind kind) { return kind == SampleKind::Entrance || kind == SampleKind::Loop || kind == SampleKind::TextPreset || kind == SampleKind::Spoken; }
+constexpr bool isBackdrop(SampleKind kind) { return kind == SampleKind::Backdrop || kind == SampleKind::Pattern || kind == SampleKind::Warp; }
+constexpr bool isFilm(SampleKind kind) { return kind == SampleKind::Entrance || kind == SampleKind::Loop || kind == SampleKind::TextPreset || kind == SampleKind::Spoken || isBackdrop(kind); }
 
 // Small pictures that show what each entry of the catalogs does, painted by the same code as the movie, on a thread of
 // their own.

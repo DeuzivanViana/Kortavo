@@ -491,10 +491,12 @@ std::optional<Compositor::Picture> Compositor::patternPicture(const Layer& layer
     auto target = pool_.take(width_, height_);
     target->bind();
     glDisable(GL_BLEND);
-    const Program& program = programOf("pattern", *entry, patternShader);
+    const Program& program = programOf("pattern", BentPattern(*entry, render::findWarp(source.warp)), patternShader);
     setTools(program.use(), source.seconds, *target);
-    program.set("first", unit(source.first.r), unit(source.first.g), unit(source.first.b));
-    program.set("second", unit(source.second.r), unit(source.second.g), unit(source.second.b)).draw();
+    for (const auto& [name, ink] : {std::pair{"first", source.first}, {"second", source.second}, {"third", source.third}}) program.set(name, unit(ink.r), unit(ink.g), unit(ink.b));
+    program.set("dial1", source.dials[0]).set("dial2", source.dials[1]).set("dial3", source.dials[2]);
+    program.set("zoom", source.zoom).set("turn", source.turn).set("line", source.line).set("glow", source.glow);
+    program.set("bend", source.bend).set("bendSize", source.bendSize).draw();
     const GLuint texture = target->texture();
     return Picture{texture, layer.width, layer.height, std::move(target), 0, 0};
 }

@@ -17,8 +17,9 @@ constexpr int kRestsFor = 4;  // times as long as it worked, while a movie plays
 constexpr std::chrono::milliseconds kShortestRest{15}, kLongestRest{250};
 constexpr Micros kLoopTime = 2 * kSecond, kWordTime = kSecond * 45 / 100;
 constexpr float kSaidSize = 0.225f;
-
-
+constexpr Micros kBackdropFrom = 2 * kSecond, kBackdropStep = kSecond * 11 / 100;
+constexpr const char* kGrid = "mesh";
+constexpr float kCells = 9, kSampleLine = 0.009f;
 
 bool needsBase(SampleKind kind) { return kind == SampleKind::Filter || kind == SampleKind::Effect || kind == SampleKind::Transition; }
 
@@ -40,12 +41,36 @@ private:
     media::FramePtr frame_;
 };
 
-render::Layer patternLayer(std::string_view pattern) {
+render::Layer backdropLayer(const timeline::BackdropContent& backdrop, Micros time) {
     render::Layer layer;
-    layer.source = render::PatternSource{std::string(pattern), kFirst, kWarm, kMoment};
+    layer.source = render::patternAt(backdrop, time);
     layer.width = layer.height = 1;
-    layer.seconds = kMoment;
     return layer;
+}
+
+render::Layer patternLayer(std::string_view pattern) {
+    timeline::BackdropContent backdrop = render::makeBackdrop(pattern);
+    backdrop.first = kFirst;
+    backdrop.second = kWarm;
+    return backdropLayer(backdrop, fromSeconds(kMoment));
+}
+
+// As it is when it is chosen, but with lines that are seen in a small picture. What bends is shown on a grid.
+timeline::BackdropContent sampleOf(SampleKind kind, const std::string& id) {
+    timeline::BackdropContent backdrop;
+    if (kind == SampleKind::Backdrop) {
+        const auto presets = render::backdropPresets();
+        const auto preset = std::find_if(presets.begin(), presets.end(), [&](const auto& entry) { return entry.id == id; });
+        if (preset != presets.end()) backdrop = render::makeBackdrop(*preset);
+    } else {
+        backdrop = render::makeBackdrop(kind == SampleKind::Pattern ? id : kGrid);
+        if (kind == SampleKind::Warp) {
+            backdrop.warp = id;
+            backdrop.dials = {kCells, 0, 0};
+        }
+    }
+    backdrop.line = std::max(backdrop.line.base(), kSampleLine);
+    return backdrop;
 }
 
 // The picture filling the square, or a gradient while there is none.
@@ -111,7 +136,7 @@ render::FramePlan planOfSaying(SampleKind kind, const std::string& id, int momen
 
 render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, const OnePicture& picture) {
     if (kind == SampleKind::TextPreset || kind == SampleKind::Spoken) return planOfSaying(kind, id, moment);
-    if (isFilm(kind)) return planOfMovement(kind, id, moment);
+    if (kind == SampleKind::Entrance || kind == SampleKind::Loop) return planOfMovement(kind, id, moment);
     render::FramePlan plan;
     plan.background = kGround;
     switch (kind) {
@@ -153,7 +178,9 @@ render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, co
             plan.steps.push_back(render::DrawLayer{layer});
             break;
         }
-        case SampleKind::Backdrop: plan.steps.push_back(render::DrawLayer{patternLayer(id)}); break;
+        case SampleKind::Backdrop:
+        case SampleKind::Pattern:
+        case SampleKind::Warp: plan.steps.push_back(render::DrawLayer{backdropLayer(sampleOf(kind, id), kBackdropFrom + kBackdropStep * moment)}); break;
         case SampleKind::Font: {
             render::TextSource text;
             text.text = "Ag";

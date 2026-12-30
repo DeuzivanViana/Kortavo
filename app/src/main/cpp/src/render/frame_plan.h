@@ -45,11 +45,15 @@ struct TextSource {
     bool operator==(const TextSource&) const = default;
 };
 
+// A backdrop in one moment.
 struct PatternSource {
-    std::string pattern;
-    Color first, second;
+    std::string pattern, warp;
+    Color first, second, third;
+    std::array<float, 3> dials{};
+    float zoom = 1, turn = 0, line = 0, glow = 0, bend = 0, bendSize = 1;
     float seconds = 0;
 };
+PatternSource patternAt(const timeline::BackdropContent& backdrop, Micros time);
 
 // A body: a form of model/forms.h, or a file.
 struct ModelSource {

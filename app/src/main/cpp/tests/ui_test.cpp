@@ -108,6 +108,10 @@ public:
         app.onPointer(PointerAction::Up, at, now_);
         look();
     }
+    void importMedia() {
+        tap("Add media");
+        tap("Import");
+    }
     void openStarts() { tap(Point{196, 782}); }  // the round button has no words
     void beginProject() {
         openStarts();
@@ -157,7 +161,7 @@ TEST(a_movie_is_made_from_the_first_tap_to_the_file) {
     CHECK(user.sees("Nothing here yet"));
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Export");
     CHECK(user.sees("Resolution"));
@@ -174,6 +178,31 @@ TEST(a_movie_is_made_from_the_first_tap_to_the_file) {
     user.look();
     CHECK(user.sees("Continue"));
     CHECK(user.app.isRunning());
+}
+
+TEST(a_background_is_made_without_any_file) {
+    User user;
+    user.beginProject();
+    user.tap("Add media");
+    CHECK(user.sees("Import") && user.sees("Create"));
+    user.tap("Create");
+    CHECK(user.sees("Backgrounds") && user.sees("Surprise"));
+    user.tap("Waving grid");
+    CHECK(user.sees("Background") && user.sees("Distortion") && user.sees("Cells"));
+    CHECK(user.waitsFor("0:00.0 / 0:05") || user.sees("Movement"));
+    user.tap("Distortion");
+    CHECK(user.sees("Ripples") && user.sees("Its size"));
+    user.tap("None");
+    CHECK(!user.sees("Its size"));
+    user.tap("Colors");
+    user.tap("Sunset");
+    user.tap("Pattern");
+    user.tap("Rings");
+    user.tap("Settings");
+    CHECK(user.sees("Arms") && !user.sees("Cells"));
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(!user.sees("Distortion"));
 }
 
 TEST(an_empty_project_tells_what_is_missing_in_a_message) {
@@ -193,7 +222,7 @@ TEST(a_new_project_has_the_format_that_was_chosen) {
     user.openStarts();
     user.tap("1:1");
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     CHECK(user.sees("1:1"));  // though the video is a wide one
     user.app.onKey(Key::Back);
@@ -205,7 +234,7 @@ TEST(text_goes_to_the_timeline) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Text");
     CHECK(user.app.wantsKeyboard());
@@ -232,7 +261,7 @@ TEST(the_utilities_are_at_hand_in_the_editor) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Utilities");
     user.tap("Thirds");
@@ -273,7 +302,7 @@ TEST(a_project_is_safe_when_the_program_goes_out_of_sight) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.app.onPause();  // nothing is left for later: there may be none
     const auto projects = user.device.store.list();
@@ -286,7 +315,7 @@ TEST(the_buttons_beside_play_go_from_cut_to_cut) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}, {"content://2", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:20"));
     const Point before{155, 548}, after{237, 548};
     user.tap(after);
@@ -301,7 +330,7 @@ TEST(a_tap_on_the_head_of_the_playhead_marks_the_moment) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.swipe({300, 650}, {188, 650});
     user.tap(Point{196, 578});
@@ -317,7 +346,7 @@ TEST(marks_do_not_lie_over_the_column_with_the_names) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap(Point{196, 578});  // a mark at the beginning
     CHECK_EQ(size_t{1}, user.marks().size());
@@ -337,7 +366,7 @@ TEST(the_bar_of_tools_stays_where_it_was_left) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Effects");  // far to the right; it adds a clip, whose tools take the place of these
     user.app.onKey(Key::Back);
@@ -352,7 +381,7 @@ TEST(delete_is_always_in_reach) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Edit");
     CHECK(user.sees("Split"));
@@ -427,7 +456,7 @@ TEST(effects_are_stacked_and_points_moved) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Shapes");
     user.tap("Star");
@@ -470,7 +499,7 @@ TEST(points_are_walked_locked_and_drawn_without_a_magnifier) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Shapes");
     user.tap("Star");
@@ -498,7 +527,7 @@ TEST(a_clip_is_moved_on_a_pad_and_by_typed_values) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Shapes");
     user.tap("Star");
@@ -563,7 +592,7 @@ TEST(empty_sections_of_the_timeline_invite) {
     user.beginProject();
     CHECK(!user.sees("Add a text"));  // first something to see
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     CHECK(user.sees("Add an overlay") && user.sees("Add music or sound"));
     user.tap("Add a text");
@@ -579,7 +608,7 @@ TEST(the_beat_becomes_marks) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     user.tap("Auto beat");
     CHECK(user.sees("Every bar") && user.sees("Cut at marks"));
@@ -774,7 +803,7 @@ TEST(a_locked_layer_does_not_move) {
     User user;
     user.beginProject();
     user.device.phone.choice = {{"content://1", "video.mp4"}};
-    user.tap("Add media");
+    user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
     const auto saved = [&user] {
         user.app.onPause();

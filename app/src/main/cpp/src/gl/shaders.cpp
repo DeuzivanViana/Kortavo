@@ -3,16 +3,14 @@
 #include "gl/objects.h"
 
 namespace kortavo::gl {
-namespace {
 
-constexpr std::string_view kHeader = R"(#version 300 es
+const std::string_view kHeader = R"(#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
 )";
 
-// What the entries of render/catalog.h may use.
-constexpr std::string_view kTools = R"(
+const std::string_view kTools = R"(
 uniform float time, aspect;
 uniform vec2 size;
 float noise(vec2 p) {
@@ -23,18 +21,20 @@ float noise(vec2 p) {
 float lumaOf(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 )";
 
+std::string joined(std::initializer_list<std::string_view> parts) {
+    std::string all;
+    for (const std::string_view part : parts) all += part;
+    return all;
+}
+
+namespace {
+
 // What is far away turns into the color of the fog.
 constexpr std::string_view kFog = R"(
 uniform float fog, eye;  // how thick, and from which distance on
 uniform vec3 fogColor;
 vec3 fogged(vec3 c) { return fog > 0.0 ? mix(c, fogColor, 1.0 - exp(-fog * 2.0 * max(1.0 / gl_FragCoord.w - eye, 0.0))) : c; }
 )";
-
-std::string joined(std::initializer_list<std::string_view> parts) {
-    std::string all;
-    for (const std::string_view part : parts) all += part;
-    return all;
-}
 
 }  // namespace
 
@@ -446,10 +446,6 @@ void main() {
         color = over(color, ink(hasLine ? strokeColor : first, 0.75 * (1.0 - far) * (1.0 - far)));
     }
 })"});
-}
-
-std::string patternShader(const render::PatternEntry& pattern) {
-    return joined({kHeader, kTools, "uniform vec3 first, second;\n", pattern.code, "\nvoid main() { color = vec4(clamp(pattern(uv), 0.0, 1.0), 1.0); }"});
 }
 
 }  // namespace kortavo::gl

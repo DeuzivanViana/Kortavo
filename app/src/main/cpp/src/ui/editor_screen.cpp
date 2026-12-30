@@ -28,13 +28,14 @@ bool hasKeyAt(const timeline::Project& project, const timeline::Clip& clip, Micr
 
 EditorScreen::EditorScreen(Host& host, std::string id, timeline::Project project)
     : host_(host), session_(host.tools(), std::move(id), std::move(project)), preview_(session_, [this] { open(panels::text(*this, true)); }),
-      timeline_(session_, {.addMedia = [this] { addMedia(*this); },
+      timeline_(session_, {.addMedia = [this] { open(panels::addMedia(*this)); },
                            .addTo = [this](timeline::TrackKind kind) { addTo(*this, kind); },
                            .openTransition = [this](timeline::ClipId clip) { openTransition(clip); },
                            .openClip =
                                [this] {
                                    const timeline::Clip* clip = session_.selected();
                                    if (clip != nullptr && clip->as<timeline::TextContent>() != nullptr) open(panels::text(*this, true));
+                                   if (clip != nullptr && clip->as<timeline::BackdropContent>() != nullptr) open(panels::backdrop(*this));
                                    if (clip != nullptr && clip->as<timeline::GroupContent>() != nullptr) enterGroup(clip->id);
                                }}),
       tools_(*this) {}
@@ -46,6 +47,7 @@ void EditorScreen::update() {
     host_.samples().setGentle(session_.playing());
     if (export_) export_->update();
     if (panel_ && !panel_->stillFits()) closePanel();
+    if (panel_) panel_->update();
     if (std::string message = session_.takeMessage(); !message.empty()) host_.say(std::move(message));
 }
 

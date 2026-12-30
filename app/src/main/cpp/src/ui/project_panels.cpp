@@ -1,48 +1,12 @@
 #include <array>
 
 #include "base/files.h"
-#include "edit/operations.h"
-#include "render/catalog.h"
 #include "studio/importer.h"
 #include "ui/formats.h"
 #include "ui/panels.h"
 
 namespace kortavo::ui::panels {
 namespace {
-
-using timeline::ClipId;
-
-constexpr Micros kNewClip = 3 * kSecond;
-
-// ---------------------------------------------------------------- backdrops
-
-// Entries of a catalog that become a clip at the playhead.
-class AddPanel final : public Panel {
-public:
-    using Make = std::function<ClipId(timeline::Project&, const std::string& id, Micros at)>;
-
-    AddPanel(Desk& desk, std::string_view title, engine::SampleKind kind, std::vector<Tile> tiles, Make make)
-        : Panel(desk), title_(title), kind_(kind), tiles_(std::move(tiles)), make_(std::move(make)) {}
-
-    std::string_view title() const override { return title_; }
-    float height() const override { return 272; }
-
-    void draw(Painter& p, Rect rect) override {
-        drawTiles(p, rect, host().samples(), kind_, tiles_, "-", false, scroll_, [this](const std::string& id) {
-            ClipId added = ClipId::None;
-            session().change([&](timeline::Project& project) { added = make_(project, id, session().playhead()); });
-            session().select(added);
-            desk_.open(backdropColor(desk_));
-        });
-    }
-
-private:
-    std::string_view title_;
-    engine::SampleKind kind_;
-    std::vector<Tile> tiles_;
-    Make make_;
-    Scroll scroll_;
-};
 
 // ---------------------------------------------------------------- the canvas
 
@@ -168,12 +132,6 @@ private:
 };
 
 }  // namespace
-
-PanelPtr backdrops(Desk& desk) {
-    return std::make_unique<AddPanel>(desk, "Backdrops", engine::SampleKind::Backdrop, tilesOf(render::patterns()), [](timeline::Project& project, const std::string& id, Micros at) {
-        return edit::insertContentIntoMain(project, timeline::BackdropContent{id, Color::fromHex(0x1D1F2B), Color::fromHex(0xC9B79C)}, at, kNewClip);
-    });
-}
 
 PanelPtr canvas(Desk& desk) { return std::make_unique<CanvasPanel>(desk); }
 PanelPtr voice(Desk& desk) { return std::make_unique<VoicePanel>(desk); }

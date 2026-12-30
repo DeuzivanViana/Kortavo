@@ -26,7 +26,6 @@ PanelPtr crop(Desk& desk);
 PanelPtr mask(Desk& desk);
 PanelPtr chromaKey(Desk& desk);
 PanelPtr transition(Desk& desk);  // to the clip after it
-PanelPtr backdropColor(Desk& desk);
 
 // ---------------------------------------------------------------- its stack of effects: effect_panel.cpp
 PanelPtr effect(Desk& desk);
@@ -59,8 +58,13 @@ PanelPtr captions(Desk& desk);
 PanelPtr writeCaptions(Desk& desk);  // by a recognizer
 PanelPtr translate(Desk& desk, const std::string& from);
 
+// ---------------------------------------------------------------- pictures: backdrop_panels.cpp
+PanelPtr addMedia(Desk& desk);    // from the phone, or made here
+PanelPtr addOverlay(Desk& desk);  // the same, over the main track
+PanelPtr backdrops(Desk& desk);   // to choose from
+PanelPtr backdrop(Desk& desk);    // the selected one
+
 // ---------------------------------------------------------------- the project: project_panels.cpp
-PanelPtr backdrops(Desk& desk);
 PanelPtr canvas(Desk& desk);
 PanelPtr voice(Desk& desk);
 PanelPtr rhythm(Desk& desk);  // rhythm_panel.cpp

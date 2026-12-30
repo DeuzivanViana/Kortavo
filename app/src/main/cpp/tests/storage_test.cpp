@@ -66,7 +66,16 @@ timeline::Project fullProject() {
     own.path = {{{corner, curved, corner}, true}, {{curved, corner}, false}};
     edit::addClip(project, own, 0, kSecond);
     edit::addClip(project, timeline::EffectContent{}, 0, kSecond);
-    edit::insertContentIntoMain(project, timeline::BackdropContent{"silk", {1, 1, 1}, {2, 2, 2}}, 0, kSecond);
+    timeline::BackdropContent backdrop{"mesh", {1, 1, 1}, {2, 2, 2}, {3, 3, 3}};
+    backdrop.dials[1] = 4;
+    backdrop.zoom.addKey({kSecond / 2, 2, {}});
+    backdrop.line = 0.01f;
+    backdrop.glow = 0.5f;
+    backdrop.warp = "flow";
+    backdrop.bend = 0.25f;
+    backdrop.speed = 1.5f;
+    backdrop.start = -kSecond;
+    edit::insertContentIntoMain(project, backdrop, 0, kSecond);
     project.clip(s.b)->locked = true;
     project.tracks.back().locked = true;
     project.tracks.back().clips.front().follow = timeline::Follow::Always;
