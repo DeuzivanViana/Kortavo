@@ -1,5 +1,8 @@
 #ifdef __ANDROID__
 
+// The app is compiled for Android 24, where even the types of AAudio's functions cannot be named without this.
+#define __ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__
+
 #include "platform/android_speaker.h"
 
 #include <aaudio/AAudio.h>
