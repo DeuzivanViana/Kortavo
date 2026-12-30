@@ -47,13 +47,23 @@ timeline::EffectUse makeEffect(std::string_view id);
 // Gives dials that are timeline::kNotSet the start of their entry.
 void setStarts(timeline::EffectUse& use);
 
-// `code` defines `vec4 transition(vec2 uv)`. It has: `vec4 from(vec2 uv)` and `vec4 to(vec2 uv)`, the two pictures;
-// `progress`, 0 to 1; and `size`, `aspect` and `noise` as above.
+enum class TransitionGroup { Fade, Light, Move, Zoom, Wipe, Shape, Glitch, Warp, Texture, Depth };
+
+// `code` defines `vec4 transition(vec2 uv)`: all of the first picture at 0, all of the second at 1. It has:
+//   `vec4 from(vec2 uv)` and `vec4 to(vec2 uv)`, the two pictures, and `both(uv, part)`, a mix of them
+//   `progress`, 0 to 1; `eased(progress)`, slow at both ends; `swell()`, from 0 to 1 in the middle and back
+//   `spot(uv)`: in canvas heights from the middle, and `back(spot)`; `folded(uv)`: mirrored beyond the edges
+//   `turned(uv, radians, zoom)` around the middle; `card(uv, radians, aside, away)`: where uv is on a picture that stands
+//   in space, and how light it is there, below 0 beside it
+//   `size`, `aspect`, `noise`, `cloud` and `lumaOf` as above
 struct TransitionEntry {
-    std::string_view id, label, code;
+    std::string_view id, label;
+    TransitionGroup group;
+    std::string_view code;
 };
 std::span<const TransitionEntry> transitions();
 const TransitionEntry* findTransition(std::string_view id);
+std::span<const std::string_view> transitionGroups();  // their names
 
 // ---------------------------------------------------------------- filters: numbers for one color formula
 

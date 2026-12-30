@@ -384,6 +384,17 @@ TEST(effects_have_settings_that_make_sense) {
     }
 }
 
+TEST(transitions_are_found_in_their_groups) {
+    std::vector<int> found(transitionGroups().size());
+    for (const TransitionEntry& entry : transitions()) {
+        CHECK(static_cast<size_t>(entry.group) < found.size());
+        found[static_cast<size_t>(entry.group)]++;
+        CHECK(findTransition(entry.id) == &entry);
+    }
+    CHECK(std::all_of(found.begin(), found.end(), [](int count) { return count > 0; }));
+    CHECK(std::is_sorted(transitions().begin(), transitions().end(), [](const TransitionEntry& a, const TransitionEntry& b) { return a.group < b.group; }));
+}
+
 TEST(effects_lie_one_over_the_other_for_their_stretch) {
     samples::ThreeClips s;
     timeline::EffectUse first = makeEffect("bloom"), second = makeEffect("mirror"), off = makeEffect("glitch");

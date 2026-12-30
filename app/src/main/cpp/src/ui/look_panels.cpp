@@ -199,7 +199,7 @@ public:
     using ClipPanel::ClipPanel;
 
     std::string_view title() const override { return "Transition"; }
-    float height() const override { return 272; }
+    float height() const override { return 310; }
     bool stillFits() const override { return ClipPanel::stillFits() && edit::longestTransition(session().project(), session().selection()) > 0; }
 
     void draw(Painter& p, Rect rect) override {
@@ -209,7 +209,14 @@ public:
             tune(p, rect.cutBottom(p.u(Column::kRow)), "Length", static_cast<float>(toSeconds(c.transitionTime)), {0.1f, std::max(static_cast<float>(toSeconds(longest)), 0.2f), 0.1f},
                  preciseClockText(c.transitionTime), [](Clip& clip, Micros, float to) { clip.transitionTime = fromSeconds(to); });
         }
-        drawTiles(p, rect, host().samples(), SampleKind::Transition, tilesOf(render::transitions()), c.transition.id, true, scroll_, [this](const std::string& id) { pick(id); });
+        std::vector<std::string_view> names{"All"};
+        for (const std::string_view name : render::transitionGroups()) names.push_back(name);
+        p.chips(rect.cutTop(p.u(34)), names, group_, groups_, [this](int i) {
+            group_ = i;
+            scroll_ = {};
+        });
+        rect.cutTop(p.u(6));
+        drawTiles(p, rect, host().samples(), SampleKind::Transition, shownTiles(), c.transition.id, true, scroll_, [this](const std::string& id) { pick(id); });
     }
 
     std::function<void()> forAll() override {
@@ -222,6 +229,14 @@ public:
     }
 
 private:
+    std::vector<Tile> shownTiles() const {
+        std::vector<Tile> tiles;
+        for (const render::TransitionEntry& entry : render::transitions()) {
+            if (group_ == 0 || static_cast<int>(entry.group) == group_ - 1) tiles.push_back({entry.id, entry.label});
+        }
+        return tiles;
+    }
+
     void pick(const std::string& id) {
         session().change([&](timeline::Project& project) { edit::setTransition(project, clip().id, id, clip().transitionTime); });
         if (id.empty()) return;
@@ -229,7 +244,8 @@ private:
         session().play();
     }
 
-    Scroll scroll_;
+    int group_ = 0;  // 0: all
+    Scroll scroll_, groups_;
 };
 
 }  // namespace

@@ -43,7 +43,7 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
 - **Any format**: 9:16, 16:9, 1:1, 4:5 and more. A picture is seen whole, over its own blur or a color, or fills the screen.
 - **A stack of effects**: 70 of them in ten groups with a search, up to eight on a clip, one over the other. Each has its strength,
   up to three settings that keyframes can move, a color, and the stretch of the clip it works on.
-- **Looks**: 14 filters, 11 color adjustments, 30 transitions, crop, masks, green screen, opacity and blend modes.
+- **Looks**: 14 filters, 11 color adjustments, 107 transitions in ten groups, crop, masks, green screen, opacity and blend modes.
 - **Movement**: every number of a clip can go through keyframes, with a curve you bend between each two. 96 entrances and
   exits, for the clip, its words or its letters, and 12 movements that go on, each shown moving before you choose it.
 - **Vector shapes**: 19 outlines and your own drawing, with fill, gradient, line, dashes, glow, tilt, a line that draws

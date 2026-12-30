@@ -29,6 +29,20 @@ std::string joined(std::initializer_list<std::string_view> parts) {
 
 namespace {
 
+constexpr std::string_view kCloud = R"(
+float cloud(vec2 p) {
+    float sum = 0.0, weight = 0.53;
+    for (int i = 0; i < 4; i++) {
+        vec2 cell = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        sum += weight * mix(mix(noise(cell), noise(cell + vec2(1.0, 0.0)), f.x), mix(noise(cell + vec2(0.0, 1.0)), noise(cell + 1.0), f.x), f.y);
+        p = p * 2.03 + 7.0;
+        weight *= 0.5;
+    }
+    return sum;
+}
+)";
+
 // What is far away turns into the color of the fog.
 constexpr std::string_view kFog = R"(
 uniform float fog, eye;  // how thick, and from which distance on
@@ -296,17 +310,7 @@ vec2 turnedAround(vec2 p, float angle, vec2 around) {
     return around + vec2(q.x * cos(angle) - q.y * sin(angle), q.x * sin(angle) + q.y * cos(angle)) / vec2(aspect, 1.0);
 }
 vec2 turned(vec2 p, float angle) { return turnedAround(p, angle, middle); }
-float cloud(vec2 p) {
-    float sum = 0.0, weight = 0.53;
-    for (int i = 0; i < 4; i++) {
-        vec2 cell = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        sum += weight * mix(mix(noise(cell), noise(cell + vec2(1.0, 0.0)), f.x), mix(noise(cell + vec2(0.0, 1.0)), noise(cell + 1.0), f.x), f.y);
-        p = p * 2.03 + 7.0;
-        weight *= 0.5;
-    }
-    return sum;
-}
+)", kCloud, R"(
 // The ray through `p`, from one and a half canvas heights away, meets the leaning picture.
 vec4 inSpace(vec2 p, float back, float aside) {
     vec3 ray = vec3((p - middle) * vec2(aspect, 1.0), 1.5);
@@ -322,11 +326,32 @@ vec4 inSpace(vec2 p, float back, float aside) {
 }
 
 std::string transitionShader(const render::TransitionEntry& transition) {
-    return joined({kHeader, kTools, R"(
+    return joined({kHeader, kTools, kCloud, R"(
 uniform sampler2D before, after;
 uniform float progress;
 vec4 from(vec2 p) { return texture(before, p); }
 vec4 to(vec2 p) { return texture(after, p); }
+vec4 both(vec2 p, float part) { return mix(from(p), to(p), part); }
+float eased(float t) { return t < 0.5 ? 4.0 * t * t * t : 1.0 - 4.0 * (1.0 - t) * (1.0 - t) * (1.0 - t); }
+float swell() { return max(sin(3.14159265 * progress), 0.0); }
+vec2 spot(vec2 p) { return (p - 0.5) * vec2(aspect, 1.0); }
+vec2 back(vec2 p) { return p / vec2(aspect, 1.0) + 0.5; }
+vec2 folded(vec2 p) { return 1.0 - abs(1.0 - mod(p, 2.0)); }
+vec2 turned(vec2 p, float angle, float zoom) {
+    vec2 q = spot(p) * zoom;
+    return back(vec2(q.x * cos(angle) - q.y * sin(angle), q.x * sin(angle) + q.y * cos(angle)));
+}
+// The ray from the eye, 1.6 canvas heights away, meets a picture that stands turned beside and behind its place.
+vec3 card(vec2 p, float angle, float aside, float away) {
+    const float kEye = 1.6;
+    vec3 normal = vec3(sin(angle), 0.0, -cos(angle)), along = vec3(cos(angle), 0.0, sin(angle)), ray = vec3(spot(p), kEye);
+    vec3 middle = vec3(aside, 0.0, kEye + away);
+    float facing = dot(ray, normal);
+    if (facing >= -0.01) return vec3(-1.0);
+    vec3 hit = ray * dot(middle, normal) / facing - middle;
+    vec2 q = vec2(dot(hit, along) / aspect, hit.y) + 0.5, inside = step(vec2(-0.0005), q) * step(q, vec2(1.0005));
+    return vec3(clamp(q, 0.0, 1.0), inside.x * inside.y > 0.5 ? 0.45 + 0.55 * cos(angle) : -1.0);
+}
 )", transition.code, "\nvoid main() { color = transition(uv); }"});
 }
 
