@@ -33,6 +33,7 @@ struct Canvas {
     Color background{0, 0, 0};
     float blur = 0;  // over 0: what the picture leaves free shows the picture itself, blurred
     bool fill = false;  // main pictures cover the canvas, cut at their sides, instead of lying whole inside
+    bool asFirst = false;  // the first video on the main track gives it its shape
 
     float aspect() const { return static_cast<float>(ratioWidth) / static_cast<float>(ratioHeight); }
     bool operator==(const Canvas&) const = default;

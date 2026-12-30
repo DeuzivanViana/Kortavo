@@ -14,6 +14,7 @@
 #include "edit/operations.h"
 #include "render/catalog.h"
 #include "render/shape_source.h"
+#include "studio/rhythm.h"
 #include "studio/silence.h"
 
 using namespace kortavo;
@@ -24,6 +25,7 @@ namespace {
 timeline::Project named(const std::string& name) {
     timeline::Project project;
     project.name = name;
+    project.canvas.asFirst = true;
     return project;
 }
 
@@ -437,4 +439,29 @@ TEST(playing_goes_on_after_the_program_was_left) {
         session.update();
         CHECK_EQ(left, session.playhead());
     }
+}
+
+TEST(the_beat_of_one_clip_is_that_of_no_other) {
+    Desk desk;
+    desk.device.library.files["music.mp3"] = samples::music(kSecond);
+    desk.import({kMusic}, ImportAs::Sound);
+    const timeline::ClipId first = desk.project().tracks.back().clips.front().id;
+    timeline::ClipId second = timeline::ClipId::None;
+    desk.session->change([&](timeline::Project& project) {
+        project.clip(first)->start = 2 * kSecond;
+        second = edit::addMedia(project, project.assets.front().id, 5 * kSecond);
+        project.clip(first)->sound.beats = {kSecond};
+    });
+    const auto hitsOf = [&](timeline::ClipId only) {
+        std::vector<Micros> hits;
+        studio::findRhythm(*desk.session, desk.worker, only, [&](std::shared_ptr<const audio::Rhythm> found) { hits = found->hits; });
+        fakes::finish(desk.worker);
+        return hits;
+    };
+    const auto isNear = [](const std::vector<Micros>& hits, Micros time) { return !hits.empty() && std::all_of(hits.begin(), hits.end(), [&](Micros hit) { return std::abs(hit - time) < 3 * kSecond / 2; }); };
+    CHECK(isNear(hitsOf(first), 2 * kSecond));
+    CHECK(isNear(hitsOf(second), 5 * kSecond));
+    CHECK(!isNear(hitsOf(timeline::ClipId::None), 2 * kSecond));  // both
+    CHECK(studio::clearMarks(*desk.session));  // also what older versions left in a clip
+    CHECK(desk.project().clip(first)->sound.beats.empty() && !studio::clearMarks(*desk.session));
 }

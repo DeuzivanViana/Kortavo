@@ -25,8 +25,4 @@ struct Loudness {
 };
 Loudness loudnessOf(media::AudioReader& reader, Micros from, Micros to, Progress& progress);
 
-// Where the beats of music are: moments that suddenly get louder in the bass and drums, no closer than `closest`. `length`,
-// of the sound, is only for the progress.
-std::vector<Micros> beatsOf(media::AudioReader& reader, Micros length, Progress& progress, Micros closest = kSecond / 4);
-
 }  // namespace kortavo::audio

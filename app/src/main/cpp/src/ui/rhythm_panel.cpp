@@ -11,7 +11,10 @@ namespace {
 // Finds the beat of the music, puts marks on it, and cuts by them.
 class RhythmPanel final : public Panel {
 public:
-    using Panel::Panel;
+    explicit RhythmPanel(Desk& desk) : Panel(desk) {
+        const timeline::Clip* clip = session().selected();
+        if (clip != nullptr && session().project().trackOf(clip->id)->kind == timeline::TrackKind::Audio) only_ = clip->id;
+    }
 
     std::string_view title() const override { return "Auto beat"; }
     float height() const override { return 262; }
@@ -23,7 +26,7 @@ public:
             if (rhythm_) mark();
         });
         const size_t marks = session().project().markers.size();
-        std::string about = "Marks go on the beat of your music. Clips stick to them.";
+        std::string about = only_ == timeline::ClipId::None ? "Marks go on the beat of your music. Clips stick to them." : "Listens only to this sound. Clips stick to the marks.";
         if (rhythm_) about = (rhythm_->tempo > 0 ? std::to_string(std::lround(rhythm_->tempo)) + " beats a minute  \u00B7  " : "No steady beat: marks on the hits  \u00B7  ") + std::to_string(marks) + (marks == 1 ? " mark" : " marks");
         p.label(rect.cutTop(p.u(38)), about, Font::Small, color::muted);
         p.button(rect.cutTop(p.u(42)), rhythm_ ? "Listen again" : "Find the beat", [this] { listen(); }, rhythm_ ? ButtonStyle::Plain : ButtonStyle::Accent, Icon::Beat);
@@ -33,15 +36,13 @@ public:
         p.button(row.cutLeft(half), "Cut at marks", [this] { byMarks(edit::cutAtMarkers, " cuts made", "No mark lies inside of a clip"); }, ButtonStyle::Plain, Icon::Split);
         p.button(row.cutRight(half), "Clips to marks", [this] { byMarks(edit::fitToMarkers, " clips change with the marks", "No clip is long enough to get to a mark"); }, ButtonStyle::Plain, Icon::Film);
         rect.cutTop(p.u(8));
-        p.button(rect.cutTop(p.u(38)), "Clear marks", [this] {
-            if (!session().project().markers.empty()) session().change([](timeline::Project& project) { project.markers.clear(); });
-        });
+        p.button(rect.cutTop(p.u(38)), "Clear marks", [this] { studio::clearMarks(session()); });
     }
 
 private:
     void listen() {
         // The panel may be closed before the answer comes.
-        studio::findRhythm(session(), host().worker(), [this, life = std::weak_ptr<bool>(life_), &session = session(), step = step_](std::shared_ptr<const audio::Rhythm> rhythm) {
+        studio::findRhythm(session(), host().worker(), only_, [this, life = std::weak_ptr<bool>(life_), &session = session(), step = step_](std::shared_ptr<const audio::Rhythm> rhythm) {
             studio::markRhythm(session, *rhythm, life.expired() ? step : step_);
             if (!life.expired()) rhythm_ = std::move(rhythm);
         });
@@ -57,6 +58,7 @@ private:
         session().say(count == 0 ? std::string(nothing) : std::to_string(count) + std::string(done));
     }
 
+    timeline::ClipId only_ = timeline::ClipId::None;
     audio::RhythmStep step_ = audio::RhythmStep::EveryBeat;
     std::shared_ptr<const audio::Rhythm> rhythm_;
     std::shared_ptr<bool> life_ = std::make_shared<bool>();

@@ -13,10 +13,13 @@ namespace kortavo::ui {
 namespace {
 
 constexpr size_t kCoversAtOnce = 3;
-constexpr float kCard = 200, kGap = 12, kName = 42, kBar = 56;
+constexpr float kCard = 200, kGap = 12, kName = 42, kBar = 56, kTabs = 54;
 constexpr float kPicture = 0.72f;                 // the height of a cover, for its width
 constexpr float kLatest = 0.5f, kLatestMost = 220;  // the same of the project worked on last, and its largest height
-constexpr float kStarts = 136, kFormat = 62, kHeading = 38;
+constexpr float kHeading = 38;
+constexpr float kPlus = 60, kPlusAbove = 24;       // the round button, and how far it rises above the bar
+constexpr float kFormat = 84, kFirst = 44;         // the height of a format to begin with, and of the way without one
+constexpr size_t kInRow = 4;
 
 std::string dateOf(std::time_t time) {
     std::array<char, 32> text{};
@@ -62,17 +65,18 @@ void HomeScreen::run(const Status& status) {
     reload();
 }
 
-void HomeScreen::create() {
-    const storage::Preferences& preferences = host_.tools().preferences.get();
-    create(preferences.ratioWidth, preferences.ratioHeight);
-}
-
-void HomeScreen::create(int ratioWidth, int ratioHeight) {
+void HomeScreen::create(int ratioWidth, int ratioHeight, bool asFirst) {
+    host_.tools().preferences.change([&](storage::Preferences& to) {
+        to.formatOfFirst = asFirst;
+        to.ratioWidth = ratioWidth;
+        to.ratioHeight = ratioHeight;
+    });
     std::string id;
     timeline::Project project;
     project.name = "Project " + std::to_string(projects_.size() + 1);
     project.canvas.ratioWidth = ratioWidth;
     project.canvas.ratioHeight = ratioHeight;
+    project.canvas.asFirst = asFirst;
     const Status status = host_.tools().store.create(project, id);
     if (status.ok()) host_.openProject(id);
     else host_.say(status.message());
@@ -115,27 +119,103 @@ std::shared_ptr<const Pixels> HomeScreen::coverOf(const storage::ProjectSummary&
 }
 
 void HomeScreen::draw(Painter& p, const Rect& safe) {
-    Rect rest = safe.inset(p.u(size::gutter), 0);
+    Rect rest = safe;
+    const Rect tabs = rest.cutBottom(p.u(kTabs)), above = rest;
+    rest = rest.inset(p.u(size::gutter), 0);
     drawBar(p, rest.cutTop(p.u(kBar)));
     if (page_ == Page::Projects) drawProjects(p, rest);
     else settings_.draw(p, rest);
+    if (starting_) drawStarts(p, above);
+    drawTabs(p, tabs);  // last: its button lies over the list
 }
 
 bool HomeScreen::onKey(Key key) {
-    if (key != Key::Back || page_ == Page::Projects) return false;
-    page_ = Page::Projects;
+    if (key != Key::Back || (!starting_ && page_ == Page::Projects)) return false;
+    if (starting_) starting_ = false;
+    else page_ = Page::Projects;
     return true;
 }
 
 void HomeScreen::drawBar(Painter& p, Rect rect) {
-    if (page_ == Page::Settings) {
-        p.iconButton(rect.cutLeft(p.u(36)), Icon::Back, [this] { page_ = Page::Projects; });
-        p.label(rect, "Settings", Font::Title);
-        return;
+    if (page_ == Page::Projects) p.iconButton(rect.cutRight(p.u(40)).movedBy(p.u(8), 0), Icon::Import, [this] { unpack(); }, color::muted);
+    p.label(rect, page_ == Page::Projects ? "Kortavo" : "Settings", Font::Title);
+}
+
+void HomeScreen::drawTabs(Painter& p, Rect rect) {
+    p.canvas.fill({rect.x, rect.y, rect.w, p.view.screen.bottom() - rect.y}, color::surface, 0);
+    p.canvas.fill({rect.x, rect.y, rect.w, p.u(0.8f)}, color::line, 0);
+    p.onTap(rect, {});
+    const float width = rect.w / 3;
+    const auto draw = [&](Page page, Icon icon, std::string_view label) {
+        const Rect place = rect.cutLeft(width);
+        Rect inner = place.inset(0, p.u(6));
+        const Color ink = page == page_ ? color::accent : color::muted;
+        p.icon(inner.cutTop(p.u(22)), icon, ink);
+        p.label(inner, label, Font::Small, ink, Side::Center);
+        p.onTap(place, [this, page] {
+            page_ = page;
+            starting_ = false;
+        });
+    };
+    draw(Page::Projects, Icon::Film, "Projects");
+    const Rect middle = rect.cutLeft(width);
+    draw(Page::Settings, Icon::Settings, "Settings");
+    drawPlus(p, middle);
+}
+
+// A round button that is larger than the bar.
+void HomeScreen::drawPlus(Painter& p, const Rect& place) {
+    const float side = p.u(kPlus);
+    const Rect button{place.center().x - side / 2, place.y - p.u(kPlusAbove), side, side};
+    p.canvas.fill(button.inset(-p.u(4), -p.u(4)), color::background, side);
+    p.canvas.fill(button, starting_ ? color::raised : color::accent, side / 2);
+    p.icon(button, starting_ ? Icon::Close : Icon::Add, starting_ ? color::text : color::onAccent, 30);
+    for (const Rect& touch : {place, button}) p.onTap(touch, [this] { starting_ = !starting_; });
+}
+
+// What a new project begins with, over everything else until one is chosen.
+void HomeScreen::drawStarts(Painter& p, const Rect& above) {
+    const storage::Preferences& last = host_.tools().preferences.get();
+    const Rect screen = p.view.screen;
+    p.canvas.fill(screen, color::dim, 0);
+    p.onTap(screen, [this] { starting_ = false; });
+    p.onDrag(screen, {.begin = [](Point) {}, .move = [](Point, Point) {}, .end = [](Point) {}});  // what lies below stays still
+
+    const float gap = p.u(8), pad = p.u(14);
+    const auto rows = static_cast<float>((kFormats.size() + kInRow - 1) / kInRow);
+    const float height = pad * 2 + p.u(kHeading) + p.u(kFirst) + rows * (p.u(kFormat) + gap);
+    const float width = std::min(above.w - p.u(size::gutter) * 2, p.u(440));
+    const Rect card{above.center().x - width / 2, above.bottom() - p.u(kPlusAbove + 14) - height, width, height};
+    p.canvas.fill(card, color::surface, p.u(radius::large));
+    p.canvas.outline(card, color::line, p.u(radius::large), p.u(1));
+    p.onTap(card, {});
+    Rect rest = card.inset(pad, pad);
+    p.label(rest.cutTop(p.u(kHeading)), "New project", Font::Title);
+
+    const auto choice = [&](const Rect& place, bool on, int ratioWidth, int ratioHeight, bool asFirst) {
+        p.canvas.fill(place, on ? color::accent : color::raised, p.u(radius::medium));
+        p.onTap(place, [this, ratioWidth, ratioHeight, asFirst] { create(ratioWidth, ratioHeight, asFirst); });
+        return on ? color::onAccent : color::text;
+    };
+    const Rect first = rest.cutTop(p.u(kFirst));
+    p.label(first, "As the first video", Font::Body, choice(first, last.formatOfFirst, last.ratioWidth, last.ratioHeight, true), Side::Center);
+    const float each = (rest.w - gap * static_cast<float>(kInRow - 1)) / static_cast<float>(kInRow);
+    Rect row;
+    for (size_t i = 0; i < kFormats.size(); i++) {
+        const Format& format = kFormats[i];
+        if (i % kInRow == 0) {
+            rest.cutTop(gap);
+            row = rest.cutTop(p.u(kFormat));
+        }
+        const Rect place = row.cutLeft(each);
+        row.cutLeft(gap);
+        const bool on = !last.formatOfFirst && last.ratioWidth == format.width && last.ratioHeight == format.height;
+        const Color ink = choice(place, on, format.width, format.height, false);
+        Rect inner = place.inset(p.u(3), p.u(7));
+        drawFormat(p, inner.cutTop(p.u(34)), format, p.u(28), on ? ink : color::accent);
+        p.label(inner.cutTop(inner.h * 0.55f), format.ratio, Font::Body, ink, Side::Center);
+        p.label(inner, format.places, Font::Small, on ? ink : color::muted, Side::Center);
     }
-    p.iconButton(rect.cutRight(p.u(40)), Icon::Settings, [this] { page_ = Page::Settings; });
-    p.button(rect.cutRight(p.u(88)).inset(0, p.u(11)), "Open", [this] { unpack(); }, ButtonStyle::Plain, Icon::Import);
-    p.label(rect, "Kortavo", Font::Title);
 }
 
 void HomeScreen::drawProjects(Painter& p, const Rect& rest) {
@@ -145,12 +225,11 @@ void HomeScreen::drawProjects(Painter& p, const Rect& rest) {
     const size_t others = projects_.empty() ? 0 : projects_.size() - 1;  // without the latest, which has a place of its own
     const auto rows = static_cast<float>((others + columns - 1) / columns);
     const float latest = std::min(rest.w * kLatest, p.u(kLatestMost)) + p.u(kName);
-    const float top = p.u(kStarts) + (projects_.empty() ? 0 : p.u(kHeading) + latest) + (others == 0 ? 0 : p.u(kHeading));
+    const float top = (projects_.empty() ? 0 : p.u(kHeading) + latest) + (others == 0 ? 0 : p.u(kHeading));
 
     const Painter::Clipped clipped = p.clip(rest);
-    p.scroll(rest, scroll_, top + rows * (height + gap) + gap, Axis::Down);
+    p.scroll(rest, scroll_, top + rows * (height + gap) + p.u(kPlusAbove + 12), Axis::Down);
     Rect head{rest.x, rest.y - scroll_.at, rest.w, top};
-    drawStarts(p, head.cutTop(p.u(kStarts)));
     if (projects_.empty()) return drawNothing(p, {rest.x, head.y, rest.w, rest.bottom() - head.y});
     p.label(head.cutTop(p.u(kHeading)), "Continue", Font::Small, color::muted);
     drawCard(p, head.cutTop(latest), projects_.front());
@@ -165,31 +244,12 @@ void HomeScreen::drawProjects(Painter& p, const Rect& rest) {
     }
 }
 
-void HomeScreen::drawNothing(Painter& p, const Rect& rest) const {
+void HomeScreen::drawNothing(Painter& p, const Rect& rest) {
     const Rect box{rest.x, rest.y + rest.h * 0.25f, rest.w, p.u(110)};
     p.icon({box.x, box.y, box.w, p.u(50)}, Icon::Film, color::faint, 40);
     p.label({box.x, box.y + p.u(56), box.w, p.u(22)}, "Nothing here yet", Font::Body, color::muted, Side::Center);
-    p.label({box.x, box.y + p.u(78), box.w, p.u(20)}, "Your projects save themselves and wait here", Font::Small, color::faint, Side::Center);
-}
-
-// One card for all that begins a project: the usual way, and each format below it.
-void HomeScreen::drawStarts(Painter& p, Rect rect) {
-    p.canvas.fill(rect, color::surface, p.u(radius::large));
-    rect = rect.inset(p.u(10), p.u(10));
-    p.button(rect.cutTop(p.u(44)), "New project", [this] { create(); }, ButtonStyle::Accent, Icon::Add);
-    rect.cutTop(p.u(8));
-    const Painter::Clipped clipped = p.clip(rect);
-    const float width = std::max(p.u(kFormat), rect.w / static_cast<float>(kFormats.size()));
-    p.scroll(rect, formats_, width * static_cast<float>(kFormats.size()), Axis::Across);
-    Rect row{rect.x - formats_.at, rect.y, width * static_cast<float>(kFormats.size()), rect.h};
-    for (const Format& format : kFormats) {
-        const Rect place = row.cutLeft(width);
-        if (!p.visible(place)) continue;
-        Rect inner = place.inset(0, p.u(4));
-        drawFormat(p, inner.cutTop(p.u(34)), format, p.u(26), color::accent);
-        p.label(inner, format.ratio, Font::Small, color::muted, Side::Center);
-        p.onTap(place, [this, &format] { create(format.width, format.height); });
-    }
+    p.label({box.x, box.y + p.u(78), box.w, p.u(20)}, "Tap + to begin a movie", Font::Small, color::faint, Side::Center);
+    p.button(Rect{box.x, box.bottom() + p.u(14), box.w, p.u(size::button)}.inset((box.w - p.u(180)) / 2, 0), "Open a project", [this] { unpack(); }, ButtonStyle::Plain, Icon::Import);
 }
 
 void HomeScreen::drawPicture(Painter& p, const Rect& rect, const storage::ProjectSummary& project) {

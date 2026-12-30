@@ -21,6 +21,7 @@ timeline::Project fullProject() {
     timeline::Project project = s.project;
     project.name = "Férias \"2026\"";
     project.canvas = {16, 9, {1, 2, 3}, 0.4f};
+    project.canvas.asFirst = true;
     project.markers = {kSecond, 3 * kSecond};
     edit::setTransition(project, s.a, "dissolve", kSecond);
     edit::setSpeed(project, s.b, 1.3);

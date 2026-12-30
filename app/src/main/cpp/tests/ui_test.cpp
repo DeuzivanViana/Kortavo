@@ -31,8 +31,9 @@ public:
     };
     std::vector<Text> texts;
     std::vector<Rect> outlines;
+    std::vector<std::pair<Rect, Color>> fills;
 
-    void fill(const Rect&, Color, float) override {}
+    void fill(const Rect& rect, Color color, float) override { fills.push_back({rect, color}); }
     void outline(const Rect& rect, Color, float, float) override { outlines.push_back(rect); }
     void line(Point, Point, Color, float) override {}
     void icon(Icon, const Rect&, Color) override {}
@@ -63,9 +64,18 @@ public:
         app.update(now_);
         canvas_.texts.clear();
         canvas_.outlines.clear();
+        canvas_.fills.clear();
         app.draw(canvas_, now_);
     }
     bool sees(const std::string& text) const { return find(text) != nullptr; }
+    // Where the lines of the marks are.
+    std::vector<float> marks() const {
+        std::vector<float> places;
+        for (const auto& [rect, ink] : canvas_.fills) {
+            if (ink == color::marker && rect.h > 100) places.push_back(rect.center().x);
+        }
+        return places;
+    }
     // Something like a message, right below the bar at the top.
     bool seesMessage() const {
         return std::any_of(canvas_.outlines.begin(), canvas_.outlines.end(), [](const Rect& rect) { return rect.y == 52 && rect.w == 320; });
@@ -98,7 +108,11 @@ public:
         app.onPointer(PointerAction::Up, at, now_);
         look();
     }
-    void beginProject() { tap("New project"); }
+    void openStarts() { tap(Point{196, 782}); }  // the round button has no words
+    void beginProject() {
+        openStarts();
+        tap("As the first video");
+    }
     void swipe(Point from, Point to) {
         app.onPointer(PointerAction::Down, from, now_);
         for (int i = 1; i <= 8; i++) {
@@ -169,6 +183,24 @@ TEST(an_empty_project_tells_what_is_missing_in_a_message) {
     CHECK(user.seesMessage());
 }
 
+TEST(a_new_project_has_the_format_that_was_chosen) {
+    User user;
+    user.openStarts();
+    CHECK(user.sees("New project") && user.sees("21:9"));
+    user.app.onKey(Key::Back);  // closes only the formats
+    user.look();
+    CHECK(!user.sees("21:9") && user.app.isRunning());
+    user.openStarts();
+    user.tap("1:1");
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    CHECK(user.sees("1:1"));  // though the video is a wide one
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(user.sees("Continue") && !user.sees("New project"));
+}
+
 TEST(text_goes_to_the_timeline) {
     User user;
     user.beginProject();
@@ -188,7 +220,7 @@ TEST(text_goes_to_the_timeline) {
 TEST(the_look_is_chosen_in_the_settings) {
     User user;
     CHECK(theme::now.background == kDark.background);
-    user.tap(Point{360, 28});  // the settings, beside "Open"
+    user.tap("Settings");
     user.tap("Light");
     CHECK(theme::now.background == kLight.background);
     CHECK_EQ(std::string("light"), user.device.preferences.get().theme);
@@ -279,6 +311,41 @@ TEST(a_tap_on_the_head_of_the_playhead_marks_the_moment) {
     CHECK(user.device.store.load(user.device.store.list().front().id, saved).ok());
     CHECK_EQ(size_t{1}, saved.markers.size());
     CHECK(!saved.markers.empty() && saved.markers.front() > kSecond);
+}
+
+TEST(marks_do_not_lie_over_the_column_with_the_names) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap(Point{196, 578});  // a mark at the beginning
+    CHECK_EQ(size_t{1}, user.marks().size());
+    bool wasNear = false, isGone = false;
+    for (int i = 0; i < 60; i++) {
+        user.swipe({300, 650}, {288, 650});
+        if (user.marks().empty()) isGone = true;
+        for (const float x : user.marks()) {
+            CHECK(x >= 27);
+            if (x < 60) wasNear = true;
+        }
+    }
+    CHECK(wasNear && isGone);
+}
+
+TEST(the_bar_of_tools_stays_where_it_was_left) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Effects");  // far to the right; it adds a clip, whose tools take the place of these
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(user.sees("Split"));
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(user.sees("Effects") && !user.sees("Media"));
 }
 
 TEST(delete_is_always_in_reach) {
@@ -399,12 +466,6 @@ TEST(effects_are_stacked_and_points_moved) {
     CHECK(star != nullptr && star->as<timeline::ShapeContent>()->path.size() == 1 && star->as<timeline::ShapeContent>()->path[0].nodes.size() == 10);
 }
 
-TEST(a_format_on_the_first_page_begins_a_project) {
-    User user;
-    user.tap("1:1");
-    CHECK(user.sees("Add media") && user.sees("1:1"));
-}
-
 TEST(points_are_walked_locked_and_drawn_without_a_magnifier) {
     User user;
     user.beginProject();
@@ -484,11 +545,15 @@ TEST(every_theme_can_be_read) {
         return 0.2126f * part(c.r) + 0.7152f * part(c.g) + 0.0722f * part(c.b);
     };
     const auto apart = [&](Color a, Color b) { return (std::max(light(a), light(b)) + 0.05f) / (std::min(light(a), light(b)) + 0.05f); };
-    for (const ThemeEntry& theme : kThemes) {
+    std::vector<ThemeEntry> themes;
+    for (const ThemeFamily& family : kThemeFamilies) themes.insert(themes.end(), family.themes.begin(), family.themes.end());
+    CHECK_EQ(size_t{54}, themes.size());
+    for (const ThemeEntry& theme : themes) {
         const Palette& look = theme.palette;
         for (const Color back : {look.background, look.surface, look.raised}) CHECK(apart(look.text, back) >= 7);
         CHECK(apart(look.muted, look.surface) >= 4.5f && apart(look.onAccent, look.accent) >= 4.5f && apart(look.accent, look.surface) >= 3 && apart(look.danger, look.surface) >= 3);
-        CHECK(&theme::named(theme.id, true) == &look);
+        CHECK(theme::named(theme.id, true).accent == look.accent && theme::named(theme.id, true).background == look.background);
+        CHECK_EQ(1, std::count_if(themes.begin(), themes.end(), [&](const ThemeEntry& other) { return other.id == theme.id; }));
     }
     CHECK(&theme::named("", false) == &theme::named("gone", false));
 }
@@ -536,17 +601,17 @@ TEST(a_project_is_taken_along_and_opened_again) {
 
     user.app.onKey(Key::Back);
     user.look();
-    for (int i = 0; i < 3 && !user.sees("Open"); i++) {
+    for (int i = 0; i < 3 && !user.sees("Continue"); i++) {
         user.app.onKey(Key::Back);
         user.look();
     }
     user.device.phone.choice = {{files::read(package).value_or(""), "Project 1.kortavo"}};  // a copy brings the contents
-    user.tap("Open");
+    user.tap(Point{368, 28});  // the button at the top
     CHECK(user.waitsFor("The project is here, with all its files"));
     CHECK_EQ(size_t{2}, user.device.store.list().size());
 
     user.device.phone.choice = {{"no project", "notes.txt"}};
-    user.tap("Open");
+    user.tap(Point{368, 28});  // the button at the top
     CHECK(user.waitsFor("This is not a Kortavo project"));
     CHECK_EQ(size_t{2}, user.device.store.list().size());
 }
@@ -747,7 +812,7 @@ TEST(layers_are_put_into_a_group_and_edited_inside) {
     CHECK(user.sees("1 chosen"));
     user.tap("Group");
     CHECK(user.sees("Ungroup"));
-    user.tap("Open");
+    user.tap(Point{368, 28});  // the button at the top
     CHECK(user.sees("Group 1") && user.sees("Done") && !user.sees("Export"));
     user.tap("Done");
     CHECK(user.sees("Export") && user.sees("Ungroup"));

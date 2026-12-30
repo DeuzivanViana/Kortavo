@@ -1,0 +1,20 @@
+// Ocean blue over black, with pearl.
+// From palettes/ of https://github.com/DeuzivanViana/core-theme.
+#pragma once
+
+#include <array>
+
+#include "ui/themes/core_colors.h"
+
+namespace kortavo::ui {
+
+inline constexpr std::array kAbyssThemes{
+    coreTheme("core-abyss", "Abyss", {0x0A0A0A, 0x101315, 0x1D2428, 0x3A444A, 0x728187, 0x879599, 0xDCE6E8, 0x5FB8CF, 0xF07C7C, 0x050607}),
+    coreTheme("core-abyss-black", "Abyss Black", {0x000000, 0x090D0F, 0x161E22, 0x333D42, 0x6F7E83, 0x849499, 0xDCE6E8, 0x5FB8CF, 0xF07C7C, 0x000000}),
+    coreTheme("core-abyss-reef", "Abyss Reef", {0x000000, 0x090D0F, 0x161E22, 0x333D42, 0x6F7E83, 0x849499, 0xE4F1F3, 0x35CBEA, 0xFF7A85, 0x000000}),
+    coreTheme("core-abyss-drift", "Abyss Drift", {0x080D10, 0x0E161A, 0x1C2930, 0x3E4E56, 0x74858C, 0x82939A, 0xCBD6D9, 0x74A9BA, 0xD98585, 0x05080A}),
+    coreTheme("core-abyss-pearl", "Abyss Pearl", {0x000000, 0x090D0F, 0x161E22, 0x333D42, 0x6F7E83, 0x849499, 0xDCE6E8, 0x5FB8CF, 0xE58A8A, 0x000000}),
+    coreTheme("core-abyss-lantern", "Abyss Lantern", {0x000000, 0x090D0F, 0x161E22, 0x333D42, 0x6F7E83, 0x849499, 0xEAE6DC, 0x4FB3C8, 0xF2806E, 0x000000}),
+};
+
+}  // namespace kortavo::ui

@@ -16,8 +16,9 @@ struct Preferences {
     bool transformPad = false;  // moving, sizing and turning by dragging in an area instead of on sliders
     bool pointLens = true, pointSnapping = false, pointLock = false;  // while points are edited
 
-    int ratioWidth = 9, ratioHeight = 16;  // of new projects
-    bool formatOfFirst = true;             // they take the one of the first video instead
+    // What new projects begin with: the last choice.
+    int ratioWidth = 9, ratioHeight = 16;
+    bool formatOfFirst = true;  // they take the one of the first video instead
 
     // What the export begins with: the last choice.
     int shortSide = 1080, framesPerSecond = 30, codec = 0;

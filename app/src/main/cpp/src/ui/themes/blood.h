@@ -1,0 +1,20 @@
+// Blood red over black, with bone and parchment.
+// From palettes/ of https://github.com/DeuzivanViana/core-theme.
+#pragma once
+
+#include <array>
+
+#include "ui/themes/core_colors.h"
+
+namespace kortavo::ui {
+
+inline constexpr std::array kBloodThemes{
+    coreTheme("core-blood", "Blood", {0x0A0A0A, 0x131211, 0x241D1D, 0x443F3D, 0x686868, 0x9A9791, 0xE3E1DD, 0xDC1F3A, 0xFF4258, 0x050505}),
+    coreTheme("core-blood-black", "Blood Black", {0x000000, 0x0D0C0C, 0x1E1818, 0x3B3635, 0x686868, 0x9A9791, 0xE3E1DD, 0xDC1F3A, 0xFF4258, 0x000000}),
+    coreTheme("core-blood-arterial", "Blood Arterial", {0x000000, 0x0D0C0C, 0x1E1818, 0x3B3635, 0x726565, 0x9C8D8D, 0xF1E6E3, 0xFF4258, 0xFF5E90, 0x000000}),
+    coreTheme("core-blood-clot", "Blood Clot", {0x0D0809, 0x170E10, 0x291A1D, 0x4F363B, 0x73605F, 0x8F7A79, 0xDCCBC8, 0xD04A5C, 0xE8586A, 0x090506}),
+    coreTheme("core-blood-bone", "Blood Bone", {0x000000, 0x0D0C0C, 0x1E1818, 0x3B3635, 0x686868, 0x9A9791, 0xE3E1DD, 0xDC1F3A, 0xFF4258, 0x000000}),
+    coreTheme("core-blood-moon", "Blood Moon", {0x000000, 0x0B0D10, 0x191D23, 0x353B43, 0x626A73, 0x87909A, 0xDFE2E6, 0xF0384F, 0xFF5A6E, 0x000000}),
+};
+
+}  // namespace kortavo::ui

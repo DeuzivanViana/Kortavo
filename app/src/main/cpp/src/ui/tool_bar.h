@@ -1,5 +1,7 @@
 #pragma once
 
+#include <map>
+
 #include "ui/desk.h"
 #include "ui/painter.h"
 
@@ -17,8 +19,9 @@ private:
     void drawTool(Painter& p, const Rect& place, Icon icon, std::string_view label, Color ink, Painter::Action action);
 
     Desk& desk_;
-    Scroll scroll_;
-    timeline::ClipId shownFor_ = timeline::ClipId::None;
+    // Each set of buttons stays where it was left.
+    Scroll project_, choosing_;
+    std::map<timeline::TrackKind, Scroll> clips_;
 };
 
 // Chooses files and puts them on the main track.

@@ -114,36 +114,6 @@ TEST(a_waveform_has_the_peaks) {
     CHECK_EQ(0.0f, waveform.peak(9 * kSecond, 10 * kSecond));
 }
 
-namespace {
-
-// Half a second of silence, then a drum, and again.
-class Drums final : public media::AudioReader {
-public:
-    void seek(Micros) override { at_ = 0; }
-    size_t read(float* samples, size_t frames) override {
-        size_t done = 0;
-        for (; done < frames && at_ < media::kSampleRate * 8; done++, at_++) {
-            const double t = static_cast<double>(at_ % (media::kSampleRate / 2)) / media::kSampleRate;
-            samples[done * 2] = samples[done * 2 + 1] = static_cast<float>(0.8 * std::exp(-t * 25) * std::sin(2 * std::numbers::pi * 70 * t));
-        }
-        return done;
-    }
-
-private:
-    int at_ = 0;
-};
-
-}  // namespace
-
-TEST(finds_the_beats) {
-    Drums drums;
-    Progress progress;
-    const std::vector<Micros> beats = beatsOf(drums, 8 * kSecond, progress);
-    CHECK(progress.fraction() > 0.9f);
-    CHECK(beats.size() >= 14 && beats.size() <= 16);
-    for (const Micros beat : beats) CHECK((beat + 30'000) % (kSecond / 2) < 60'000);
-}
-
 TEST(loudness_leaves_out_the_silence) {
     // A tone at half the loudness, and twice as long nothing.
     samples::ToneReader tone(2 * kSecond);

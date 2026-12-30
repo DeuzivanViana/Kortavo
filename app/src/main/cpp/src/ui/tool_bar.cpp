@@ -4,7 +4,6 @@
 
 #include "edit/groups.h"
 #include "edit/operations.h"
-#include "studio/beats.h"
 #include "studio/importer.h"
 #include "studio/leveling.h"
 #include "studio/reversal.h"
@@ -281,7 +280,7 @@ constexpr Tool kClipTools[] = {
     {Icon::Steady, "Stabilize", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, openPanel<panels::steady>},
     {Icon::Volume, "Volume", [](const Selected& s) { return timeline::makesSound(s.project, s.clip) || (s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio); }, openPanel<panels::volume>},
     {Icon::Level, "Level", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, [](Desk& desk) { studio::levelVolume(desk.session(), desk.host().worker()); }},
-    {Icon::Beat, "Beats", [](const Selected& s) { return s.track == TrackKind::Audio; }, [](Desk& desk) { studio::markBeats(desk.session(), desk.host().worker()); }},
+    {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio; }, openPanel<panels::rhythm>},
     {Icon::Sticker, "Shape", [](const Selected& s) { return s.clip.as<timeline::ShapeContent>() != nullptr; }, openPanel<panels::shape>},
     {Icon::Body, "Body", [](const Selected& s) { return s.isBody(); }, openPanel<panels::body>},
     {Icon::Camera, "Camera", [](const Selected& s) { return s.isCamera(); }, openPanel<panels::camera>},
@@ -330,8 +329,6 @@ void addTo(Desk& desk, TrackKind kind) {
 void ToolBar::draw(Painter& p, const Rect& rect) {
     const Session& session = desk_.session();
     const Clip* clip = session.selected();
-    if (shownFor_ != session.selection()) scroll_ = {};
-    shownFor_ = session.selection();
     p.canvas.fill(rect, color::background, 0);
 
     std::vector<const Tool*> tools;
@@ -361,8 +358,9 @@ void ToolBar::draw(Painter& p, const Rect& rect) {
         p.canvas.fill({rest.right(), rest.y + p.u(12), p.u(1), rest.h - p.u(24)}, color::line, 0);
     }
     const Painter::Clipped clipped = p.clip(rest);
-    p.scroll(rest, scroll_, p.u(kButton) * static_cast<float>(tools.size()), Axis::Across);
-    float x = rest.x - scroll_.at;
+    Scroll& scroll = session.choosing() ? choosing_ : clip == nullptr ? project_ : clips_[session.project().trackOf(clip->id)->kind];
+    p.scroll(rest, scroll, p.u(kButton) * static_cast<float>(tools.size()), Axis::Across);
+    float x = rest.x - scroll.at;
     for (const Tool* tool : tools) {
         const Rect place{x, rest.y, p.u(kButton), rest.h};
         x += place.w;

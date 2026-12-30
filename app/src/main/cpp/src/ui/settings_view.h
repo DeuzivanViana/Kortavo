@@ -25,7 +25,7 @@ private:
 
     Host& host_;
     Tab tab_ = Tab::Themes;
-    Scroll tabs_, scroll_, previews_, formats_, sizes_, rates_, codecs_;
+    Scroll tabs_, scroll_, previews_, sizes_, rates_, codecs_;
     float length_ = 0;
 };
 

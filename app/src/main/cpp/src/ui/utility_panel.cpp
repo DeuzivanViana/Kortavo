@@ -1,4 +1,5 @@
 #include "edit/operations.h"
+#include "studio/rhythm.h"
 #include "studio/cover.h"
 #include "studio/portable.h"
 #include "studio/silence.h"
@@ -68,8 +69,7 @@ void step(Desk& desk) {
 
 void clearMarkers(Desk& desk) {
     Session& session = desk.session();
-    if (session.project().markers.empty()) session.say("Tap the head of the playhead to mark a moment");
-    else session.change([](Project& project) { project.markers.clear(); });
+    if (!studio::clearMarks(session)) session.say("Tap the head of the playhead to mark a moment");
 }
 
 void evenPictures(Desk& desk) {

@@ -22,13 +22,14 @@ private:
 
     void drawBar(Painter& p, Rect rect);
     void drawProjects(Painter& p, const Rect& rest);
-    void drawStarts(Painter& p, Rect rect);
+    void drawTabs(Painter& p, Rect rect);
+    void drawPlus(Painter& p, const Rect& place);
+    void drawStarts(Painter& p, const Rect& above);
     void drawPicture(Painter& p, const Rect& rect, const storage::ProjectSummary& project);
-    void drawNothing(Painter& p, const Rect& rest) const;
+    void drawNothing(Painter& p, const Rect& rest);
     void reload();
     void makeMissingCovers();
-    void create();  // in the format of the settings
-    void create(int ratioWidth, int ratioHeight);
+    void create(int ratioWidth, int ratioHeight, bool asFirst);
     void pack(const storage::ProjectSummary& project);
     void unpack();
     void showMenu(const storage::ProjectSummary& project);
@@ -40,7 +41,8 @@ private:
     std::vector<storage::ProjectSummary> projects_;
     std::map<std::string, std::shared_ptr<const Pixels>> covers_;
     bool coversWereBusy_ = true;
-    Scroll scroll_, formats_;
+    Scroll scroll_;
+    bool starting_ = false;  // the formats for a new project are open
     Page page_ = Page::Projects;
     SettingsView settings_;
 };

@@ -35,6 +35,7 @@ void shapeAfter(timeline::Project& project, const Asset& asset) {
         project.canvas.ratioWidth = shape.width;
         project.canvas.ratioHeight = shape.height;
     }
+    project.canvas.asFirst = false;
 }
 
 Status dress(timeline::Project& project, ClipId body, timeline::AssetId picture) {
@@ -53,8 +54,8 @@ Status look(media::MediaLibrary& library, const std::string& path, ImportAs as, 
     return model::load(path, mesh);
 }
 
-Status place(timeline::Project& project, const std::vector<Asset>& assets, ImportAs as, bool takesShape, Micros at, ClipId replaced, ClipId& last) {
-    if (takesShape && as == ImportAs::Main && project.main().clips.empty() && !assets.empty()) shapeAfter(project, assets.front());
+Status place(timeline::Project& project, const std::vector<Asset>& assets, ImportAs as, Micros at, ClipId replaced, ClipId& last) {
+    if (project.canvas.asFirst && as == ImportAs::Main && project.main().clips.empty() && !assets.empty()) shapeAfter(project, assets.front());
     for (const Asset& asset : assets) {
         const timeline::AssetId id = edit::addAsset(project, asset);
         switch (as) {
@@ -115,7 +116,7 @@ void importFiles(Session& session, Worker& worker, std::vector<PickedFile> files
         ClipId last = ClipId::None;
         const Micros at = session.playhead();
         const ClipId replaced = session.selection();
-        if (!result->assets.empty() && session.change(edit::Editor::Change([&](timeline::Project& project) { return place(project, result->assets, as, session.tools().preferences.get().formatOfFirst, at, replaced, last); }))) {
+        if (!result->assets.empty() && session.change(edit::Editor::Change([&](timeline::Project& project) { return place(project, result->assets, as, at, replaced, last); }))) {
             if (as != ImportAs::Main) session.select(last);
         }
         if (!result->problem.empty()) session.say(result->problem);

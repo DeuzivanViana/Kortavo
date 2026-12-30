@@ -4,7 +4,6 @@
 
 #include "base/version.h"
 #include "ui/export_choices.h"
-#include "ui/formats.h"
 
 namespace kortavo::ui {
 
@@ -70,8 +69,12 @@ void SettingsView::drawThemes(Painter& p, const Rect& rect) {
         }
         p.canvas.fill({box.center().x, box.y + p.u(3), p.u(1.6f), box.h - p.u(6)}, look.bright, 0);
     };
-    card(0, "", "As the phone", dark ? kDark : kLight);
-    for (size_t i = 0; i < kThemes.size(); i++) card(i + 1, kThemes[i].id, kThemes[i].label, kThemes[i].palette);
+    for (const ThemeFamily& family : kThemeFamilies) {
+        size_t place = 0;
+        p.label(rows.row(30), family.label, Font::Small, color::muted);
+        if (&family == &kThemeFamilies.front()) card(place++, "", "As the phone", dark ? kDark : kLight);
+        for (const ThemeEntry& theme : family.themes) card(place++, theme.id, theme.label, theme.palette);
+    }
     rows.row(kEnd);
 }
 
@@ -90,18 +93,6 @@ void SettingsView::drawEditing(Painter& p, const Rect& rect) {
     choice(p, rows, "Quality of the preview", kPreviews, static_cast<int>(now.preview), previews_, [](Preferences& to, int i) { to.preview = static_cast<Preferences::Preview>(i); });
     p.paragraph(rows.row(44), "Automatic and Fast show small copies of large videos. The exported movie is always made from the originals.", Font::Small, color::faint);
 
-    p.label(rows.row(40).movedBy(0, p.u(4)), "New projects", Font::Small, color::muted);
-    toggle("Format of the first video", &Preferences::formatOfFirst);
-    std::array<std::string_view, kFormats.size()> ratios;
-    int current = -1;
-    for (size_t i = 0; i < kFormats.size(); i++) {
-        ratios[i] = kFormats[i].ratio;
-        if (kFormats[i].width == now.ratioWidth && kFormats[i].height == now.ratioHeight) current = static_cast<int>(i);
-    }
-    if (!now.formatOfFirst) choice(p, rows, "Format", ratios, current, formats_, [](Preferences& to, int i) {
-        to.ratioWidth = kFormats[static_cast<size_t>(i)].width;
-        to.ratioHeight = kFormats[static_cast<size_t>(i)].height;
-    });
     rows.row(kEnd);
 }
 

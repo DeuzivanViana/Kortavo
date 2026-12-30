@@ -19,15 +19,21 @@ timeline::Project musicOf(timeline::Project project) {
     return project;
 }
 
+// Of all the project only this clip, where it is.
+timeline::Project onlyClip(timeline::Project project, timeline::ClipId id) {
+    for (timeline::Track& track : project.tracks) std::erase_if(track.clips, [id](const timeline::Clip& clip) { return clip.id != id; });
+    return project;
+}
+
 }  // namespace
 
-void findRhythm(Session& session, Worker& worker, std::function<void(std::shared_ptr<const audio::Rhythm>)> done) {
+void findRhythm(Session& session, Worker& worker, timeline::ClipId only, std::function<void(std::shared_ptr<const audio::Rhythm>)> done) {
     session.pause();
     auto rhythm = std::make_shared<audio::Rhythm>();
     media::MediaLibrary& library = session.tools().library;
     worker.run(
         "Listening for the beat",
-        [rhythm, &library, project = musicOf(session.project())](Progress& progress) {
+        [rhythm, &library, project = only == timeline::ClipId::None ? musicOf(session.project()) : onlyClip(session.project(), only)](Progress& progress) {
             const int64_t total = media::timeToSamples(project.duration());
             if (total == 0) return Status::failure("Add some music first");
             audio::Mixer mixer(library);
@@ -51,6 +57,17 @@ void findRhythm(Session& session, Worker& worker, std::function<void(std::shared
 
 void markRhythm(Session& session, const audio::Rhythm& rhythm, audio::RhythmStep step) {
     session.change([&](timeline::Project& project) { project.markers = audio::momentsOf(rhythm, step); });
+}
+
+bool clearMarks(Session& session) {
+    timeline::Project cleared = session.project();
+    cleared.markers.clear();
+    for (timeline::Track& track : cleared.tracks) {
+        for (timeline::Clip& clip : track.clips) clip.sound.beats.clear();
+    }
+    if (cleared == session.project()) return false;
+    session.change([&](timeline::Project& project) { project = std::move(cleared); });
+    return true;
 }
 
 }  // namespace kortavo::studio

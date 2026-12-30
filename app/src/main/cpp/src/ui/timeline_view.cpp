@@ -131,16 +131,21 @@ void TimelineView::draw(Painter& p, const Rect& rect) {
     Rect rest = rect;
     drawRuler(p, rest.cutTop(p.u(kRuler)));
     drawTracks(p, rest);
-    if (guide_) p.canvas.fill({xOf(*guide_) - p.u(0.5f), rect.y, p.u(1), rect.h}, color::accent, 0);
-    drawMarkers(p, rect);
+    {
+        // These go down over all the tracks, but not over the column with their names.
+        Rect clips = rect;
+        clips.cutLeft(p.u(kNames));
+        const Painter::Clipped beside = p.clip(clips);
+        if (guide_) p.canvas.fill({xOf(*guide_) - p.u(0.5f), rect.y, p.u(1), rect.h}, color::accent, 0);
+        drawMarkers(p, clips);
+    }
     drawPlayhead(p, rect);
 }
 
 void TimelineView::drawMarkers(Painter& p, const Rect& rect) {
-    const Rect seen{rect.x - p.u(8), rect.y, rect.w + p.u(16), rect.h};
     for (const Micros time : session_.project().markers) {
         const float x = xOf(time);
-        if (x < seen.x || x > seen.right()) continue;
+        if (x < rect.x || x > rect.right() + p.u(8)) continue;
         p.canvas.fill({x - p.u(0.6f), rect.y, p.u(1.2f), rect.h}, color::marker, 0);
         p.canvas.fill({x - p.u(3.5f), rect.y, p.u(7), p.u(9)}, color::marker, p.u(2));
         p.onTap({x - p.u(12), rect.y, p.u(24), p.u(kRuler)}, [this, time] {

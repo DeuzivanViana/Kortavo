@@ -97,6 +97,7 @@ private:
                 session().change([&format](timeline::Project& project) {
                     project.canvas.ratioWidth = format.width;
                     project.canvas.ratioHeight = format.height;
+                    project.canvas.asFirst = false;
                 });
             });
         }
