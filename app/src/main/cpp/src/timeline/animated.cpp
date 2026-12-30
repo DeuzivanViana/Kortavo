@@ -1,6 +1,7 @@
 #include "timeline/animated.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace kortavo::timeline {
@@ -15,11 +16,13 @@ float Animated::at(Micros time) const {
 }
 
 void Animated::set(Micros time, float value) {
+    if (!std::isfinite(value)) return;  // it would never go away again
     if (keys_.empty()) base_ = value;
     else addKey({time, value, {}});
 }
 
 void Animated::addKey(Keyframe key) {
+    if (!std::isfinite(key.value)) return;
     if (const Keyframe* near = keyAt(key.at)) {
         Keyframe& kept = keys_[static_cast<size_t>(near - keys_.data())];
         kept.value = key.value;

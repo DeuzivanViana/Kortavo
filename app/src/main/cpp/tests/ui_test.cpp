@@ -1,8 +1,14 @@
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <random>
 #include <thread>
 
 #include "check.h"
+#include "edit/groups.h"
+#include "edit/operations.h"
 #include "fakes.h"
 #include "ui/app.h"
 #include "ui/frame_pace.h"
@@ -106,6 +112,10 @@ public:
         app.onPointer(PointerAction::Up, to, now_);
         look();
     }
+
+    // Any of the texts on the screen.
+    const WrittenCanvas::Text* anyText(unsigned number) const { return canvas_.texts.empty() ? nullptr : &canvas_.texts[number % canvas_.texts.size()]; }
+    void wait(uint64_t milliseconds) { now_ += milliseconds; }
 
 private:
     const WrittenCanvas::Text* find(const std::string& text) const {
@@ -650,4 +660,117 @@ TEST(layers_are_put_into_a_group_and_edited_inside) {
     CHECK(user.sees("Export") && user.sees("Ungroup"));
     user.tap("Ungroup");
     CHECK(!user.sees("Ungroup"));
+}
+
+namespace {
+
+// What must be true of a project whatever was done to it.
+void checkSound(const std::vector<timeline::Track>& tracks) {
+    for (const timeline::Track& track : tracks) {
+        Micros end = 0;
+        for (const timeline::Clip& clip : track.clips) {
+            CHECK(clip.duration > 0);
+            CHECK(clip.start >= end);
+            end = clip.end();
+            if (const auto* group = clip.as<timeline::GroupContent>()) checkSound(group->tracks);
+        }
+    }
+}
+
+// Something of every kind.
+timeline::Project fullProject() {
+    timeline::Project project;
+    const auto video = edit::addAsset(project, samples::video()), music = edit::addAsset(project, samples::music());
+    edit::insertIntoMain(project, video, 0);
+    edit::insertIntoMain(project, video, 10 * kSecond);
+    edit::addMedia(project, music, 0);
+    const auto over = edit::addClip(project, timeline::MediaContent{.asset = video}, kSecond, 4 * kSecond);
+    const auto text = edit::addClip(project, timeline::TextContent{.text = "Two words"}, kSecond, 3 * kSecond);
+    edit::addClip(project, timeline::ShapeContent{}, 2 * kSecond, 3 * kSecond);
+    edit::addClip(project, timeline::EffectContent{}, 6 * kSecond, 2 * kSecond);
+    edit::addClip(project, timeline::ModelContent{}, 0, 3 * kSecond);
+    edit::addClip(project, timeline::CameraContent{}, 0, 3 * kSecond);
+    (void)edit::makeGroup(project, {over, text}, "Group 1", nullptr);
+    return project;
+}
+
+// Does anything, anywhere.
+void playAbout(unsigned seed, int steps, bool tells) {
+    std::mt19937 random(seed);
+    const auto upTo = [&](int most) { return static_cast<int>(random() % static_cast<unsigned>(most)); };
+    const auto somewhere = [&] { return Point{static_cast<float>(upTo(392)), static_cast<float>(upTo(830))}; };
+    User user;
+    user.device.phone.choice = {{"content://1", "video.mp4"}, {"content://2", "music.mp3"}};
+    std::string id;
+    CHECK(user.device.store.create(fullProject(), id).ok());
+    user.app.openProject(id);
+    user.look();
+    std::map<std::string, int> tapped;
+    constexpr Key kKeys[] = {Key::Back, Key::Enter, Key::Backspace, Key::Delete, Key::Left, Key::Right, Key::Space, Key::Undo, Key::Undo, Key::Redo, Key::Split};
+    for (int i = 0; i < steps && user.app.isRunning(); i++) {
+        const int kind = upTo(100);
+        std::string did;
+        if (kind < 55) {
+            // What was not tapped much goes first, or it would hardly leave the first panels.
+            const auto* text = user.anyText(random());
+            const auto weariness = [&](const auto* of) { return tapped[of->text] + (of->text == "Export" || of->at.y < 60 ? 20 : 0) + (of->at.x < 0 || of->at.x > 392 ? 1000 : 0); };
+            for (int again = 0; again < 5 && text != nullptr; again++) {
+                if (const auto* other = user.anyText(random()); weariness(other) < weariness(text)) text = other;
+            }
+            if (text != nullptr) tapped[text->text]++;
+            if (user.sees("Resolution") || user.sees("Exporting")) user.app.onKey(Key::Back);
+            const Point at = text != nullptr ? text->at : somewhere();
+            did = "tap " + (text != nullptr ? text->text : "") + " " + std::to_string(at.x) + " " + std::to_string(at.y);
+            if (tells) std::fprintf(stderr, "%u.%d %s\n", seed, i, did.c_str());
+            user.tap(at);
+        } else if (kind < 65) {
+            const Point at = somewhere();
+            if (tells) std::fprintf(stderr, "%u.%d tap %g %g\n", seed, i, at.x, at.y);
+            user.tap(at);
+        } else if (kind < 82) {
+            const Point from = somewhere(), to = somewhere();
+            if (tells) std::fprintf(stderr, "%u.%d drag %g %g to %g %g\n", seed, i, from.x, from.y, to.x, to.y);
+            user.swipe(from, to);
+        } else if (kind < 90) {
+            const int key = upTo(static_cast<int>(std::size(kKeys)));
+            if (tells) std::fprintf(stderr, "%u.%d key %d\n", seed, i, key);
+            if (kKeys[key] != Key::Back || !user.sees("Export")) user.app.onKey(kKeys[key]);
+        } else if (kind < 93) {
+            user.app.onText(upTo(2) == 0 ? "12.5" : "Ol\u00E1 mundo");
+        } else if (kind < 96) {
+            if (tells) std::fprintf(stderr, "%u.%d pinch\n", seed, i);
+            const Point at = somewhere();
+            user.app.onPinch({at, somewhere(), 0.5f + static_cast<float>(upTo(100)) / 50, static_cast<float>(upTo(40) - 20)});
+            user.app.onPinchEnd();
+        } else if (kind < 98) {
+            if (tells) std::fprintf(stderr, "%u.%d away\n", seed, i);
+            user.app.onPause();
+        } else {
+            user.wait(static_cast<uint64_t>(upTo(3000)));
+        }
+        user.look();
+    }
+    user.app.onPause();
+    for (const auto& entry : user.device.store.list()) {
+        timeline::Project project;
+        CHECK(user.device.store.load(entry.id, project).ok());
+        checkSound(project.tracks);
+        // Loading repairs what is wrong. Nothing was.
+        const std::string file = files::join(files::join(user.device.folder.path(), entry.id), "project.json");
+        const std::optional<std::string> before = files::read(file);
+        CHECK(before && user.device.store.save(entry.id, project).ok());
+        const std::optional<std::string> after = files::read(file);
+        CHECK(before == after);
+        if (tells && before != after) std::fprintf(stderr, "BEFORE %s\nAFTER %s\n", before->c_str(), after->c_str());
+    }
+}
+
+}  // namespace
+
+TEST(nothing_a_finger_does_breaks_the_program) {
+    // KORTAVO_PLAY="first seed,how many,steps" plays longer, and tells what it does.
+    unsigned first = 1, count = 6, steps = 150;
+    const char* const wanted = std::getenv("KORTAVO_PLAY");
+    if (wanted != nullptr) (void)std::sscanf(wanted, "%u,%u,%u", &first, &count, &steps);
+    for (unsigned seed = first; seed < first + count; seed++) playAbout(seed, static_cast<int>(steps), wanted != nullptr);
 }

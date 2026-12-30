@@ -100,7 +100,8 @@ private:
         // A way on the screen as one of the shape.
         Point inverse(Point way) const {
             const float d = acrossX * downY - downX * acrossY;
-            if (std::fabs(d) < 1e-9f) return {};
+            // Before the shape was on the picture, or when it is flat, there is no way back.
+            if (std::fabs(d) < 1e-9f || half.x <= 0 || half.y <= 0) return {};
             return {(way.x * downY - way.y * downX) / d / half.x, (way.y * acrossX - way.x * acrossY) / d / half.y};
         }
         View magnified(float times, Point from, Point to) const {

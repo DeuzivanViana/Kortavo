@@ -113,7 +113,7 @@ inline std::string originalName(const std::string& path) {
 class FakeLibrary final : public media::MediaLibrary {
 public:
     std::map<std::string, timeline::Asset> files;
-    int opened = 0;
+    std::atomic<int> opened{0};
     std::atomic<int> videosOpened{0}, refusals{0};  // refusals: how many times no decoder is free
     std::atomic<int> failures{0};                    // how many times a decoder stops in the middle of a video
     bool struggles = false;                          // decoders cannot keep up

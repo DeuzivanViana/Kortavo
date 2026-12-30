@@ -1,4 +1,5 @@
 #include <cmath>
+#include <limits>
 #include <set>
 #include <utility>
 
@@ -94,4 +95,12 @@ TEST(every_number_that_moves_is_in_the_table_once) {
         CHECK(&property(entry.id) == &entry);
     }
     CHECK(found.contains(&clip.as<ShapeContent>()->trimTo));
+}
+
+TEST(a_number_that_is_none_is_not_kept) {
+    timeline::Animated value(2);
+    value.set(0, std::numeric_limits<float>::quiet_NaN());
+    value.addKey({kSecond, std::numeric_limits<float>::infinity(), {}});
+    CHECK_EQ(2.0f, value.at(kSecond));
+    CHECK(!value.isAnimated());
 }
