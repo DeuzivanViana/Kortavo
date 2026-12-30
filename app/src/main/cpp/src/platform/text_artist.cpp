@@ -58,30 +58,57 @@ void fillBox(Pixels& picture, float left, float top, float width, float height, 
     }
 }
 
-bool isOnPill(Karaoke karaoke) { return karaoke == Karaoke::Pill || karaoke == Karaoke::PillJump; }
+// Those whose letters take a color that is read on what lies under them.
+bool changesInk(Karaoke karaoke) { return karaoke == Karaoke::Pill || karaoke == Karaoke::PillJump || karaoke == Karaoke::Slide; }
+
+constexpr float kMarkRoom = 0.14f, kMostMarkRoom = kMarkRoom * 1.6f;  // around the word, as parts of the size
+
+struct Mark {
+    float left = 0, top = 0, width = 0, height = 0;
+    float corner = 0;  // its radius, unless the user chose another
+    float line = 0;    // only the edge, this wide; 0: all of it
+};
 
 // What lies under the word being said, whose letters take `width` and `height` from `left` and `top`.
-void mark(Pixels& picture, Karaoke karaoke, float left, float top, float width, float height, float size, Color color) {
-    const float room = size * 0.14f;
+std::optional<Mark> markUnder(Karaoke karaoke, float left, float top, float width, float height, float size, const timeline::TextStyle& style) {
+    const float room = size * kMarkRoom * style.markSize;
     switch (karaoke) {
         case Karaoke::Box:
-        case Karaoke::BoxTilt: return fillBox(picture, left - room, top - room / 2, width + room * 2, height + room, size * 0.2f, color);
+        case Karaoke::BoxTilt:
+        case Karaoke::Slide: return Mark{left - room, top - room / 2, width + room * 2, height + room, size * 0.2f};
         case Karaoke::Pill:
-        case Karaoke::PillJump: return fillBox(picture, left - room * 1.6f, top - room / 4, width + room * 3.2f, height + room / 2, height, color);
-        case Karaoke::Frame: return fillBox(picture, left - room, top - room / 2, width + room * 2, height + room, size * 0.16f, color, size * 0.07f);
-        case Karaoke::Underline: return fillBox(picture, left, top + height * 0.9f, width, size * 0.11f, size, color);
-        case Karaoke::Swipe: return fillBox(picture, left - room * 0.7f, top + height * 0.46f, width + room * 1.4f, height * 0.42f, size * 0.05f, color.withAlpha(0.9f));
-        default: return;
+        case Karaoke::PillJump: return Mark{left - room * 1.6f, top - room / 4, width + room * 3.2f, height + room / 2, height};
+        case Karaoke::Frame: return Mark{left - room, top - room / 2, width + room * 2, height + room, size * 0.16f, size * 0.07f * style.markLine};
+        case Karaoke::Underline: return Mark{left, top + height * 0.9f, width, size * 0.11f * style.markLine, size};
+        case Karaoke::Swipe: {
+            const float high = height * std::min(0.42f * style.markSize, 0.9f);
+            return Mark{left - room * 0.7f, top + height * 0.67f - high / 2, width + room * 1.4f, high, size * 0.05f};
+        }
+        default: return std::nullopt;
     }
+}
+
+Mark between(const Mark& a, const Mark& b, float way) {
+    const auto mix = [way](float from, float to) { return from + (to - from) * way; };
+    return {mix(a.left, b.left), mix(a.top, b.top), mix(a.width, b.width), mix(a.height, b.height), b.corner, b.line};
+}
+
+void paintMark(Pixels& picture, const Mark& mark, Karaoke karaoke, const timeline::TextStyle& style) {
+    const float corner = style.markCorner < 0 ? mark.corner : style.markCorner * mark.height / 2;
+    fillBox(picture, mark.left, mark.top, mark.width, mark.height, corner, karaoke == Karaoke::Swipe ? style.highlight.withAlpha(0.9f) : style.highlight, mark.line);
 }
 
 // Letters that are read on this color.
 Color inkOn(Color ground) { return ground.r * 299 + ground.g * 587 + ground.b * 114 > 140'000 ? Color::fromHex(0x121212) : Color::fromHex(0xFFFFFF); }
 
+// The word the mark lies under: while it slides, the one it covers more of.
+int markedWord(const render::TextSource& source) { return source.step * 2 < render::TextSource::kSteps ? source.spokenWord - 1 : source.spokenWord; }
+
 // The color of a word that does not have that of the style. `after`: how many words after the one being said.
 std::optional<Color> colorOf(int after, const render::TextSource& source) {
     const Color highlight = source.style.highlight;
     if (source.spokenWord < 0) return std::nullopt;
+    if (source.karaoke == Karaoke::Slide) return after == markedWord(source) - source.spokenWord ? std::optional(inkOn(highlight)) : std::nullopt;
     if (source.karaoke == Karaoke::Trail) return after <= 0 ? std::optional(highlight) : std::nullopt;
     if (after != 0) return std::nullopt;
     switch (source.karaoke) {
@@ -92,7 +119,14 @@ std::optional<Color> colorOf(int after, const render::TextSource& source) {
         case Karaoke::Tilt:
         case Karaoke::Turn:
         case Karaoke::Stamp:
-        case Karaoke::Stretch: return highlight;
+        case Karaoke::Stretch:
+        case Karaoke::Impact:
+        case Karaoke::Glitch:
+        case Karaoke::Ripple:
+        case Karaoke::Typing:
+        case Karaoke::Flip:
+        case Karaoke::Heartbeat:
+        case Karaoke::RiseFall: return highlight;
         case Karaoke::Pill:
         case Karaoke::PillJump: return inkOn(highlight);
         default: return std::nullopt;
@@ -212,7 +246,7 @@ TextArtist::Page TextArtist::pageOf(const render::TextSource& source, int canvas
     page.outline = static_cast<int>(std::lround(style.outline * page.size));
     page.shadow = style.shadow * page.size;
     page.glow = std::ceil(std::max(style.glow, source.karaoke == Karaoke::Glow ? kSpokenGlow : 0.0f) * page.size);
-    page.pad = std::ceil(page.size * 0.3f) + static_cast<float>(page.outline) + page.shadow + page.glow;
+    page.pad = std::ceil(page.size * 0.3f) + static_cast<float>(page.outline) + page.shadow + page.glow + std::ceil(std::max(style.markSize - 1, 0.0f) * kMostMarkRoom * page.size);
     page.letters = static_cast<float>(TTF_GetFontHeight(font));
     page.lineHeight = page.letters * style.lineSpacing;
     for (const Line& line : page.lines) page.widest = std::max(page.widest, line.width);
@@ -275,14 +309,17 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
         for (size_t i = 0; i < page.lines.size(); i++) {
             const float left = page.left(page.lines[i], style.align);
             for (const Word& word : page.lines[i].words) {
-                if (source.karaoke == Karaoke::OneByOne && word.number > source.spokenWord) continue;
+                if ((source.karaoke == Karaoke::OneByOne || source.karaoke == Karaoke::Typing) && word.number > source.spokenWord) continue;
                 if (word.firstCharacter >= source.characters) continue;
                 Word seen = word;
-                if (source.characters - word.firstCharacter < characterCount(word.text)) {
+                size_t written = source.characters - word.firstCharacter;
+                if (source.karaoke == Karaoke::Typing && word.number == source.spokenWord) written = std::min(written, source.spokenLetters);
+                if (written < characterCount(word.text)) {
                     size_t end = 0;
-                    for (size_t n = word.firstCharacter; n < source.characters; n++) end = nextCharacter(word.text, end);
+                    for (size_t n = 0; n < written; n++) end = nextCharacter(word.text, end);
                     seen.text.resize(end);
                 }
+                if (seen.text.empty()) continue;
                 // The space between lines is half above and half below each.
                 each(seen, left + word.x, page.top(i));
             }
@@ -290,11 +327,14 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
     };
 
     const auto isSpoken = [&](const Word& word) { return word.number == source.spokenWord; };
+    std::optional<Mark> from, under;
     forEachWord([&](const Word& word, float left, float top) {
-        if (isSpoken(word)) mark(picture, source.karaoke, left, top, word.width, letters, size, style.highlight);
+        if (isSpoken(word)) under = markUnder(source.karaoke, left, top, word.width, letters, size, style);
+        else if (word.number + 1 == source.spokenWord) from = markUnder(source.karaoke, left, top, word.width, letters, size, style);
     });
-    // Under a word on a pill there is nothing: neither needs help to be read.
-    const auto stands = [&](const Word& word) { return !(isSpoken(word) && isOnPill(source.karaoke)); };
+    if (under) paintMark(picture, from && source.step < render::TextSource::kSteps ? between(*from, *under, static_cast<float>(source.step) / render::TextSource::kSteps) : *under, source.karaoke, style);
+    // Letters that took the color for what lies under them need no other help to be read.
+    const auto stands = [&](const Word& word) { return !(changesInk(source.karaoke) && word.number == markedWord(source)); };
     FontBook::Face around = face;
     around.outline = outline;
     const auto toPixel = [](float value) { return static_cast<int>(std::lround(value)); };

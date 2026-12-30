@@ -58,11 +58,6 @@ constexpr TextPresetEntry kPresets[] = {
          m.in = "pop";
          m.inTime = kSecond / 5;
      }},
-    {"marker", "Marker", [](TextContent& t, Motion& m) {
-         base(t, m, "sans", true, kWhite, 0.06f, 0);
-         t.style.highlight = Color::fromHex(0x7A5BE0);
-         t.karaoke = Karaoke::Box;
-     }},
     {"word-by-word", "Word by word", [](TextContent& t, Motion& m) {
          base(t, m, "sans", true, kWhite, 0.1f, 0.05f);
          t.karaoke = Karaoke::OneByOne;
@@ -226,6 +221,50 @@ constexpr TextPresetEntry kPresets[] = {
          base(t, m, "mono", true, kGreen, 0, 0);
          shines(t, 0.2f, kGreen);
          moves(m, "decode", 70);
+     }},
+    // ------------------------------------------------------------ titles that catch the eye
+    {"downpour", "Downpour", [](TextContent& t, Motion& m) {
+         base(t, m, "bebas", true, kWhite, 0, 0.05f);
+         t.style.second = Color::fromHex(0x6CC8FF);
+         moves(m, "letters-rain", 90);
+     }},
+    {"warp", "Warp", [](TextContent& t, Motion& m) {
+         base(t, m, "orbitron", true, kWhite, 0, 0);
+         t.style.uppercase = true;
+         shines(t, 0.25f, Color::fromHex(0x8A56E8));
+         moves(m, "letters-through", 80);
+     }},
+    {"whirl", "Whirl", [](TextContent& t, Motion& m) {
+         base(t, m, "righteous", true, Color::fromHex(0xFFE9A8), 0.05f, 0.05f);
+         t.style.second = Color::fromHex(0xFF8A3D);
+         moves(m, "letters-spiral", 90);
+     }},
+    {"dominoes", "Dominoes", [](TextContent& t, Motion& m) {
+         base(t, m, "archivo", true, kWhite, 0, 0.07f);
+         t.style.uppercase = true;
+         t.style.shadowColor = Color::fromHex(0xE0322B);
+         moves(m, "words-tumble", 70);
+     }},
+    {"curtain", "Curtain", [](TextContent& t, Motion& m) {
+         base(t, m, "abril", true, Color::fromHex(0xFFF3DC), 0, 0.04f);
+         m.out = "words-door";
+         moves(m, "words-door", 70);
+     }},
+    {"fizz", "Fizz", [](TextContent& t, Motion& m) {
+         base(t, m, "fredoka", true, kWhite, 0.1f, 0);
+         t.style.outlineColor = Color::fromHex(0x2F7FF0);
+         moves(m, "letters-bubbles", 90);
+     }},
+    {"burst", "Burst", [](TextContent& t, Motion& m) {
+         base(t, m, "luckiest", true, kYellow, 0.12f, 0.07f);
+         t.style.shadowColor = Color::fromHex(0x8A56E8);
+         moves(m, "words-burst", 50);
+     }},
+    {"deep", "Deep", [](TextContent& t, Motion& m) {
+         base(t, m, "anton", true, kWhite, 0, 0.06f);
+         t.style.uppercase = true;
+         m.loop = "words-beat";
+         moves(m, "letters-depth", 80);
      }},
 };
 

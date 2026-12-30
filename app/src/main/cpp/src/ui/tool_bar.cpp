@@ -358,7 +358,7 @@ void ToolBar::draw(Painter& p, const Rect& rect) {
         p.canvas.fill({rest.right(), rest.y + p.u(12), p.u(1), rest.h - p.u(24)}, color::line, 0);
     }
     const Painter::Clipped clipped = p.clip(rest);
-    Scroll& scroll = session.choosing() ? choosing_ : clip == nullptr ? project_ : clips_[session.project().trackOf(clip->id)->kind];
+    Scroll& scroll = session.choosing() ? choosing_ : clip == nullptr ? project_ : clips_[{session.project().trackOf(clip->id)->kind, clip->content.index()}];
     p.scroll(rest, scroll, p.u(kButton) * static_cast<float>(tools.size()), Axis::Across);
     float x = rest.x - scroll.at;
     for (const Tool* tool : tools) {

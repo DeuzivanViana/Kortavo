@@ -185,7 +185,8 @@ a finger, which starts from the same project every time. The last two are one st
 | a speech recognizer | a `captions::Transcriber` | `transcribers()` in `main.cpp`; see [CAPTIONS.md](CAPTIONS.md) |
 | a subtitle format | a reader and a writer | `captions/subtitle_file.cpp` |
 | something to ask the phone | a method in `studio/phone.h` | both phones in `platform/`; what only Java can do goes into NativeForge's android-bridge first |
-| a color, a corner radius, another palette | | `ui/theme.h` |
+| a color, a corner radius | | `ui/theme.h` |
+| another theme | an entry in the file of its family; a family is a line in `kThemeFamilies` | `ui/*_themes.h`, `ui/theme.h` |
 
 New files are picked up by CMake on their own. Effects show up in their panel, with a picture of what they do, without another line.
 

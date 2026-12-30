@@ -51,6 +51,9 @@ struct TextStyle {
     Color glowColor{255, 255, 255};
     Color box{0, 0, 0, 0};
     Color highlight{255, 210, 40};  // of the word being said, in captions
+    // What lies under that word, where its way to show has something there.
+    float markCorner = -1;             // from 0, square, to 1, round; below 0: as the way has it
+    float markSize = 1, markLine = 1;  // times what the way has: the room around the word, and how thick a line is
     Align align = Align::Center;
     float lineSpacing = 1.15f;
 
@@ -60,7 +63,8 @@ struct TextStyle {
 // How captions show which word is being said. They need word times; without them the time is shared by length.
 // render/spoken.cpp says what each is.
 enum class Karaoke {
-    None, Color, Box, OneByOne, Grow, Underline, Frame, Glow, Trail, Spotlight, Sweep, Swipe, Pill, Jump, Tilt, Turn, Stamp, Stretch, PillJump, BoxTilt
+    None, Color, Box, OneByOne, Grow, Underline, Frame, Glow, Trail, Spotlight, Sweep, Swipe, Pill, Jump, Tilt, Turn, Stamp, Stretch, PillJump, BoxTilt,
+    Slide, Impact, Glitch, Ripple, Typing, Flip, Heartbeat, RiseFall
 };
 
 struct TimedWord {

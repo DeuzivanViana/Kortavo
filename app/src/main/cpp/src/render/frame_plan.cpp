@@ -23,7 +23,7 @@ constexpr int kMostDetail = 4;
 constexpr float kSwell = 0.2f;      // how much larger the word being said gets, at most
 constexpr float kBodySize = 0.3f;   // of a model at scale 1: about half the width of a tall canvas
 constexpr float kMostCloseness = 4;  // up to which pictures are drawn finer when the camera comes near
-constexpr Micros kSwellTime = kSecond / 10, kArrival = kSecond / 4;
+constexpr Micros kSwellTime = kSecond / 10, kArrival = kSecond / 4, kSlideTime = kSecond * 16 / 100;
 
 float part(Micros time, Micros of) { return of <= 0 ? 1.0f : static_cast<float>(std::clamp(toSeconds(time) / toSeconds(of), 0.0, 1.0)); }
 
@@ -93,6 +93,18 @@ float swelling(const timeline::TimedWord& word, Micros local) {
     return in * (2 - in) * (1 - out);
 }
 
+// How far the mark has come from the word before, fast at first.
+int stepOf(const timeline::TimedWord& word, Micros local) {
+    const float left = 1 - part(local - word.start, std::min(kSlideTime, std::max<Micros>(word.end - word.start, 1)));
+    return static_cast<int>(std::lround((1 - left * left) * TextSource::kSteps));
+}
+
+Saying sayingOf(const timeline::TimedWord& word, size_t letters, Micros local) {
+    // Only into the spaces beside it: a long word has less room for each letter.
+    const float room = std::min(kSwell, 0.3f / static_cast<float>(std::max<size_t>(letters, 1)));
+    return {swelling(word, local), room, static_cast<float>(toSeconds(local - word.start)), static_cast<float>(toSeconds(local - word.end))};
+}
+
 // Words that appear when they are said come with the movement of the text then, and not at the beginning.
 const EntranceEntry* arrivalOf(const timeline::TextContent& text, const Clip& clip) {
     const EntranceEntry* entrance = findEntrance(clip.look.motion.in);
@@ -101,9 +113,7 @@ const EntranceEntry* arrivalOf(const timeline::TextContent& text, const Clip& cl
 
 void moveWords(const timeline::TextContent& text, const std::vector<std::string>& words, const std::vector<timeline::TimedWord>& times, const EntranceEntry* arrival, Micros local, std::vector<Pose>& poses) {
     for (size_t i = 0; i < words.size() && i < times.size(); i++) {
-        // Only into the spaces beside it: a long word has less room for each letter.
-        const float room = std::min(kSwell, 0.3f / static_cast<float>(std::max<size_t>(characterCount(words[i]), 1)));
-        if (const SpokenEntry& way = spokenWay(text.karaoke); way.pose != nullptr) way.pose(swelling(times[i], local), room, {static_cast<int>(i), static_cast<int>(words.size())}, poses[i]);
+        if (const SpokenEntry& way = spokenWay(text.karaoke); way.pose != nullptr) way.pose(sayingOf(times[i], characterCount(words[i]), local), {static_cast<int>(i), static_cast<int>(words.size())}, poses[i]);
         if (arrival != nullptr && arrival->unit == Unit::Words) arrival->pose(1 - part(local - times[i].start, kArrival), {static_cast<int>(i), static_cast<int>(words.size())}, poses[i]);
     }
 }
@@ -122,6 +132,16 @@ void bringLetters(const std::vector<std::string>& words, const std::vector<timel
     }
 }
 
+// The letters of each word while it is said.
+void moveLetters(const std::vector<std::string>& words, const std::vector<timeline::TimedWord>& times, const SpokenEntry& way, Micros local, std::vector<Pose>& poses) {
+    size_t letter = 0;
+    for (size_t i = 0; i < words.size() && i < times.size(); i++) {
+        const auto count = static_cast<int>(characterCount(words[i]));
+        const Saying now = sayingOf(times[i], static_cast<size_t>(count), local);
+        for (int n = 0; n < count; n++, letter++) way.letter(now, {n, count}, poses[letter]);
+    }
+}
+
 // Words and letters that move on their own.
 void moveUnits(const timeline::TextContent& text, const Clip& clip, std::vector<Coming> comings, Micros local, Layer& layer) {
     const std::vector<std::string> words = wordsOf(text.text);
@@ -136,11 +156,13 @@ void moveUnits(const timeline::TextContent& text, const Clip& clip, std::vector<
         fill(Unit::Words, words.size(), layer.words);
         moveWords(text, words, timesOf(text, clip), arrival, local, layer.words);
     }
-    if (arrives(Unit::Letters) || movesUnits(clip, comings, Unit::Letters)) {
+    const SpokenEntry& way = spokenWay(text.karaoke);
+    if (way.letter != nullptr || arrives(Unit::Letters) || movesUnits(clip, comings, Unit::Letters)) {
         size_t count = 0;
         for (const std::string& word : words) count += characterCount(word);
         fill(Unit::Letters, count, layer.letters);
         if (arrives(Unit::Letters)) bringLetters(words, timesOf(text, clip), *arrival, local, layer.letters);
+        if (way.letter != nullptr) moveLetters(words, timesOf(text, clip), way, local, layer.letters);
     }
 }
 
@@ -175,7 +197,11 @@ TextSource textOf(const timeline::TextContent& text, const Clip& clip, Micros lo
     if (text.karaoke != timeline::Karaoke::None) {
         const std::vector<timeline::TimedWord> times = timesOf(text, clip);
         source.spokenWord = spokenWord(times, local);
-        if (text.karaoke == timeline::Karaoke::Sweep && source.spokenWord >= 0) source.spokenLetters = lettersSaid(times[static_cast<size_t>(source.spokenWord)], local);
+        if (source.spokenWord >= 0) {
+            const timeline::TimedWord& word = times[static_cast<size_t>(source.spokenWord)];
+            if (text.karaoke == timeline::Karaoke::Sweep || text.karaoke == timeline::Karaoke::Typing) source.spokenLetters = lettersSaid(word, local);
+            if (text.karaoke == timeline::Karaoke::Slide && source.spokenWord > 0) source.step = stepOf(word, local);
+        }
     }
     if (pose.letters < 1) source.characters = static_cast<size_t>(pose.letters * static_cast<float>(characterCount(text.text)));
     refine(source, scale);

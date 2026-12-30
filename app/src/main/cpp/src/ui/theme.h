@@ -7,12 +7,12 @@
 
 #include "timeline/project.h"
 #include "ui/palette.h"
-#include "ui/themes/abyss.h"
-#include "ui/themes/black.h"
-#include "ui/themes/blood.h"
-#include "ui/themes/core.h"
-#include "ui/themes/ir.h"
-#include "ui/themes/own.h"
+#include "ui/abyss_themes.h"
+#include "ui/black_themes.h"
+#include "ui/blood_themes.h"
+#include "ui/core_themes.h"
+#include "ui/ir_themes.h"
+#include "ui/own_themes.h"
 
 namespace kortavo::ui {
 

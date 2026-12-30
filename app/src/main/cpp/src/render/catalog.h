@@ -179,11 +179,25 @@ std::span<const TextPresetEntry> textPresets();
 const TextPresetEntry* findTextPreset(std::string_view id);
 bool isSpokenLook(const TextPresetEntry& entry);  // one that is about the word being said
 
+// Where the movie is in a word of a text.
+struct Saying {
+    float swell = 0;  // from 0 to 1 and back while the word is said
+    float room = 0;   // how much larger it may get
+    float since = 0;  // seconds since it began, below 0 before
+    float over = 0;   // seconds since it ended, below 0 before
+};
+// What the user can change of what lies under the word, which text_artist.cpp draws.
+struct SpokenMark {
+    float corner = -1;  // about how round it is at first, from 0 to 1; below 0: it has no corners
+    bool hasRoom = false, hasLine = false;
+};
 // How the word being said stands out: spoken.cpp. text_artist.cpp draws what is not a movement.
 struct SpokenEntry {
     std::string_view id, label;
     timeline::Karaoke karaoke;
-    void (*pose)(float swell, float room, const Place& place, Pose& pose);  // null: the word stays in its place
+    void (*pose)(const Saying& now, const Place& place, Pose& pose);  // of a word; null: it stays in its place
+    SpokenMark mark{};
+    void (*letter)(const Saying& now, const Place& inWord, Pose& pose) = nullptr;
 };
 std::span<const SpokenEntry> spokenWays();
 const SpokenEntry* findSpokenWay(std::string_view id);

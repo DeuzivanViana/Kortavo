@@ -166,7 +166,58 @@ TEST(every_way_to_show_the_word_being_said_has_its_entry) {
         CHECK_EQ(i, static_cast<size_t>(spokenWays()[i].karaoke));
         CHECK(findSpokenWay(spokenWays()[i].id) == &spokenWays()[i]);
     }
-    CHECK(static_cast<size_t>(std::count_if(textPresets().begin(), textPresets().end(), isSpokenLook)) >= 50);
+}
+
+TEST(no_two_looks_for_the_word_being_said_differ_only_in_color) {
+    std::vector<timeline::Karaoke> ways;
+    for (const TextPresetEntry& entry : textPresets()) {
+        if (!isSpokenLook(entry)) continue;
+        timeline::Clip clip;
+        clip.content = timeline::TextContent{"abc", {}, {}, {}};
+        entry.apply(*clip.as<timeline::TextContent>(), clip.look.motion);
+        ways.push_back(clip.as<timeline::TextContent>()->karaoke);
+    }
+    CHECK_EQ(size_t{25}, ways.size());
+    std::sort(ways.begin(), ways.end());
+    CHECK(std::adjacent_find(ways.begin(), ways.end()) == ways.end());
+}
+
+TEST(every_way_leaves_a_word_alone_before_it_is_said_and_whole_after) {
+    for (const SpokenEntry& way : spokenWays()) {
+        timeline::Project project;
+        edit::addClip(project, timeline::TextContent{"one two", {}, way.karaoke, {{"one", 0, kSecond}, {"two", 2 * kSecond, 3 * kSecond}}}, 0, 6 * kSecond);
+        const auto posesAt = [&](Micros time) {
+            const Layer layer = layerAt(planFrame(project, time), 0);
+            return way.letter != nullptr ? layer.letters : layer.words;
+        };
+        const bool moves = way.pose != nullptr || way.letter != nullptr;
+        CHECK_EQ(moves, !posesAt(kSecond / 20).empty());
+        if (!moves) continue;
+        CHECK(posesAt(kSecond * 3 / 2).back() == Pose{});
+        bool moved = false;
+        for (Micros time = 0; time < 6 * kSecond; time += kSecond / 60) {
+            const Pose pose = posesAt(time).back();
+            CHECK(std::isfinite(pose.x) && std::isfinite(pose.y) && std::isfinite(pose.scale) && pose.scale > 0 && pose.opacity > 0);
+            moved = moved || !(pose == Pose{});
+        }
+        CHECK(moved);
+        if (way.karaoke != timeline::Karaoke::RiseFall) CHECK(std::fabs(posesAt(5 * kSecond).back().scale - 1) < 0.01f && std::fabs(posesAt(5 * kSecond).back().x) < 0.01f);
+    }
+}
+
+TEST(a_mark_slides_to_the_next_word_in_a_few_steps_and_letters_are_typed) {
+    timeline::Project project;
+    timeline::TextContent text{"four words", {}, timeline::Karaoke::Slide, {{"four", 0, kSecond}, {"words", kSecond, 2 * kSecond}}};
+    const auto id = edit::addClip(project, text, 0, 3 * kSecond);
+    const auto sourceAt = [&](Micros time) { return std::get<TextSource>(layerAt(planFrame(project, time), 0).source); };
+    CHECK_EQ(TextSource::kSteps, sourceAt(1).step);  // there is no word before it
+    std::vector<int> steps;
+    for (Micros time = kSecond; time < 2 * kSecond; time += kSecond / 60) steps.push_back(sourceAt(time).step);
+    CHECK_EQ(0, steps.front());
+    CHECK_EQ(TextSource::kSteps, steps.back());
+    CHECK(std::is_sorted(steps.begin(), steps.end()));
+    project.clip(id)->as<timeline::TextContent>()->karaoke = timeline::Karaoke::Typing;
+    CHECK_EQ(size_t{2}, sourceAt(kSecond * 4 / 10).spokenLetters);
 }
 
 TEST(a_word_fills_letter_by_letter_and_only_the_one_being_said_moves) {

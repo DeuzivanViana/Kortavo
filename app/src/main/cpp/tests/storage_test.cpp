@@ -356,3 +356,16 @@ TEST(bodies_and_cameras_are_saved_with_their_files) {
     CHECK(storage::fromJson(storage::toJson(project), read).ok());
     CHECK(std::none_of(read.tracks.begin(), read.tracks.end(), [](const auto& track) { return track.kind == timeline::TrackKind::Overlay && !track.clips.empty(); }));
 }
+
+TEST(marks_of_captions_stay_within_reason) {
+    timeline::Project project;
+    const std::string json = R"({"tracks": [{"id": 5, "kind": 3, "clips": [
+        {"id": 7, "start": 0, "duration": 1000000, "content": {"kind": "text", "text": "a", "karaoke": 27, "style": {"markCorner": 9, "markSize": 1000, "markLine": -4}}},
+        {"id": 8, "start": 2000000, "duration": 1000000, "content": {"kind": "text", "text": "b", "karaoke": 2}}]}]})";
+    CHECK(fromJson(json, project).ok());
+    const auto& clips = project.tracks.back().clips;
+    const auto &wild = *clips[0].as<timeline::TextContent>(), &old = *clips[1].as<timeline::TextContent>();
+    CHECK(wild.karaoke == timeline::Karaoke::RiseFall);
+    CHECK(wild.style.markCorner <= 1 && wild.style.markSize <= 3 && wild.style.markLine >= 0);
+    CHECK(old.karaoke == timeline::Karaoke::Box && old.style == timeline::TextStyle{});  // of an older version: as it was
+}

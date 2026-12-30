@@ -812,7 +812,7 @@ TEST(layers_are_put_into_a_group_and_edited_inside) {
     CHECK(user.sees("1 chosen"));
     user.tap("Group");
     CHECK(user.sees("Ungroup"));
-    user.tap(Point{368, 28});  // the button at the top
+    user.tap("Open");
     CHECK(user.sees("Group 1") && user.sees("Done") && !user.sees("Export"));
     user.tap("Done");
     CHECK(user.sees("Export") && user.sees("Ungroup"));

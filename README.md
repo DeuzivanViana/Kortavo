@@ -6,7 +6,7 @@ effects, shapes you form point by point, and captions the phone writes itself. N
 It is developed and built with [NativeForge](https://github.com/DeuzivanViana/NativeForge), a C and C++ IDE that compiles on the phone.
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" width="24%" alt="Home: a new project in any format, the last one large, and the others below">
+  <img src="docs/screenshots/home.jpg" width="24%" alt="Home: the last project large, the others below, and a round button in the middle for a new one">
   <img src="docs/screenshots/editor.jpg" width="24%" alt="Editor: preview and a timeline with a section each for video, overlays, text, captions and music">
   <img src="docs/screenshots/scene.jpg" width="24%" alt="A 3D scene: a cube with a photo on its faces, a ball and a ring, seen through a camera">
   <img src="docs/screenshots/effects.jpg" width="24%" alt="The effects, in groups and with a search">
@@ -50,7 +50,7 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   their handles, round single corners, cut holes with more contours, and let the form change from keyframe to keyframe.
   Ready shapes get their points where one would put them by hand, the same on both sides. Points can stick to a grid, the middle and each other, and be locked against slips.
   A new shape can be made point by point, with the finger or with a cursor moved on a pad, or drawn freely.
-- **Texts and captions**: 93 ready looks, 27 fonts, two colors, glow, outline, shadow, box, words that light up as they are said.
+- **Texts and captions**: 67 ready looks, each with a movement of its own, 27 fonts, two colors, glow, outline, shadow, box, words that light up as they are said. The mark under the word being said has its own color, corners, size and thickness.
   Captions show as many words at a time as you like, from one to a whole phrase, and can be cut again later. SRT and WebVTT files go in and
   out.
 - **3D scenes**: every clip has a depth, and eight forms or your own GLB, OBJ and STL files stand among them, in a color or with a
@@ -65,16 +65,16 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   square by square, with the frame, the speed, the bit rate and more beside it.
 - **Utilities**: cut the silences out, save a picture, step frame by frame, scopes for light and colors, guides for thirds and
   for what the apps cover, and more.
-- Ten themes, or dark and light as the phone. The app itself can be limited to 60 frames a second, to spare the battery. The timeline shows a section for each kind of track; a tap on its name hides or
+- 54 themes in six families, most of them from [Core Theme](https://github.com/DeuzivanViana/core-theme), or dark and light as the phone. The app itself can be limited to 60 frames a second, to spare the battery. The timeline shows a section for each kind of track; a tap on its name hides or
   silences it. The preview uses small copies of large videos and adapts to the speed of the phone; the export
   always reads the originals.
 - **Take a project to another device**: one `.kortavo` file holds the timeline, the settings of the project and every video, photo
-  and sound in it. *Open* on the first page of the other device goes on from there.
+  and sound in it. The import button at the top of the first page of the other device goes on from there.
 - Every change can be undone, and projects save themselves.
 
 ## Use it
 
-1. Tap **+**, then **Add media**.
+1. Tap the round **+**, choose a format or *As the first video*, then **Add media**.
 2. Tap a clip to work on it: the tools below change with what is selected. With nothing selected, they add things.
 3. Drag the timeline to move through the movie, pinch it to zoom. Hold a clip to move it.
    The line in the middle is the playhead. A tap on its head leaves a red mark, for a beat or anything else; another tap takes it away.

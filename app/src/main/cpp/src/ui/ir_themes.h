@@ -4,7 +4,7 @@
 
 #include <array>
 
-#include "ui/themes/core_colors.h"
+#include "ui/core_colors.h"
 
 namespace kortavo::ui {
 

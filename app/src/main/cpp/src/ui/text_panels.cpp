@@ -19,7 +19,7 @@ public:
     TextPanel(Desk& desk, bool writing) : ClipPanel(desk), field_(isPlaceholder(content().text) ? std::string() : content().text, true), tab_(writing ? Tab::Write : Tab::Ready) {}
 
     std::string_view title() const override { return isCaption() ? "Style of the captions" : "Text"; }
-    float height() const override { return tab_ == Tab::Write ? 190 : 300; }
+    float height() const override { return tab_ == Tab::Write ? 190 : tab_ == Tab::Words ? 300 + kMarkRow * static_cast<float>(markRows()) : 300; }
     bool stillFits() const override { return ClipPanel::stillFits() && clip().as<TextContent>() != nullptr; }
     bool wantsKeyboard() const override { return tab_ == Tab::Write; }
 
@@ -63,6 +63,7 @@ public:
 
 private:
     enum class Tab { Write, Ready, Font, Animation, Color, Style, Words };
+    static constexpr float kMarkRow = 38;
 
     const TextContent& content() const { return *clip().as<TextContent>(); }
     const TextStyle& style() const { return content().style; }
@@ -168,8 +169,17 @@ private:
         return tiles;
     }
 
+    int markRows() const {
+        const render::SpokenMark& mark = render::spokenWay(content().karaoke).mark;
+        return (mark.corner >= 0) + mark.hasRoom + mark.hasLine;
+    }
+
     void drawKaraoke(Painter& p, Rect rect) {
         drawColors(p, rect.cutTop(p.u(46)), style().highlight, letters_, [this](Color to) { set([to](TextContent& text) { text.style.highlight = to; }); });
+        const render::SpokenMark& mark = render::spokenWay(content().karaoke).mark;
+        if (mark.corner >= 0) tuneStyle(p, rect.cutTop(p.u(kMarkRow)), "Corners", style().markCorner < 0 ? mark.corner : style().markCorner, {0, 1, mark.corner}, &TextStyle::markCorner);
+        if (mark.hasRoom) tuneStyle(p, rect.cutTop(p.u(kMarkRow)), "Mark size", style().markSize, {0, 2.5f, 1}, &TextStyle::markSize);
+        if (mark.hasLine) tuneStyle(p, rect.cutTop(p.u(kMarkRow)), "Thickness", style().markLine, {0.3f, 3, 1}, &TextStyle::markLine);
         if (content().words.empty()) p.paragraph(rect.cutBottom(p.u(32)), "The time is shared among the words by their length. Captions made from the sound have exact times.", Font::Small, color::faint);
         drawTiles(p, rect, host().samples(), engine::SampleKind::Spoken, tilesOf(render::spokenWays()), render::spokenWay(content().karaoke).id, false, scroll_, [this](const std::string& id) {
             set([&](TextContent& text) { text.karaoke = render::findSpokenWay(id)->karaoke; });

@@ -18,6 +18,7 @@ using Json = nlohmann::json;
 
 constexpr int kVersion = 2;
 constexpr size_t kMostDrawn = 2000;
+constexpr float kMostMark = 3;  // times what a way to show the word being said has
 constexpr Micros kLongest = 24 * 3600 * kSecond;
 constexpr Micros kFarthest = 1000 * kLongest;  // any time in a file: with more, sums of times would overflow
 constexpr uint32_t kLargestId = 1u << 31;      // so that there are always new ones
@@ -116,6 +117,7 @@ template <typename V>
 void describe(V& v, Is<TextStyle> auto& s) {
     v("font", s.font); v("size", s.size); v("bold", s.bold); v("italic", s.italic); v("uppercase", s.uppercase); v("color", s.color);
     v("outline", s.outline); v("outlineColor", s.outlineColor); v("shadow", s.shadow); v("box", s.box); v("highlight", s.highlight);
+    v("markCorner", s.markCorner); v("markSize", s.markSize); v("markLine", s.markLine);
     v("align", s.align); v("lineSpacing", s.lineSpacing); v("shadowColor", s.shadowColor); v("second", s.second); v("glow", s.glow); v("glowColor", s.glowColor);
 }
 
@@ -193,7 +195,7 @@ constexpr int lastOf(Fill) { return static_cast<int>(Fill::Radial); }
 constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Star); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
-constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::BoxTilt); }
+constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::RiseFall); }
 constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Model); }
 constexpr int lastOf(Follow) { return static_cast<int>(Follow::Never); }
 constexpr int lastOf(TrackKind) { return static_cast<int>(TrackKind::Audio); }
@@ -457,7 +459,12 @@ void repair(const Project& project, Clip& clip, Ids& ids) {
         use.from = std::clamp<Micros>(use.from, 0, kLongest);
         use.to = std::clamp<Micros>(use.to, 0, kLongest);
     }
-    if (auto* text = clip.as<TextContent>()) text->text = validUtf8(text->text);
+    if (auto* text = clip.as<TextContent>()) {
+        text->text = validUtf8(text->text);
+        text->style.markCorner = std::clamp(text->style.markCorner, -1.0f, 1.0f);
+        text->style.markSize = std::clamp(text->style.markSize, 0.0f, kMostMark);
+        text->style.markLine = std::clamp(text->style.markLine, 0.0f, kMostMark);
+    }
 }
 
 void repair(const Project& project, std::vector<Track>& tracks, Ids& ids) {

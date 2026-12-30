@@ -89,7 +89,7 @@ O resto deste documento é proposta minha, para ele corrigir.
 
 - Linha do tempo: `ui/timeline_view.cpp`, `drawMarkers` e a guia em `draw`. Barra: `ui/tool_bar.cpp`, onde `scroll_` é zerado a cada troca de seleção.
 - Home: a barra antiga está no commit anterior a `29cfb63`. "Igual ao primeiro vídeo" é um campo do projeto e substitui a preferência `formatOfFirst` em `studio/importer.cpp`.
-- Temas: um arquivo por família em `ui/themes/`, uma linha por tema, e um só ponto que monta a paleta. Do core-theme: fundo `bg`, superfície `bg_1`, elevado `bg_3`, linha `line_nr`, textos `fg_3`, `fg_2` e `fg`, destaque `teal` (lá, o destaque da interface), perigo `red`. A cor sobre o destaque é a mais legível entre `bg` e branco. O teste de leitura atual vale para todos; se um não passar, ajusta-se o tom, não o teste.
+- Temas: um arquivo por família em `ui/`, uma linha por tema, e um só ponto que monta a paleta. Do core-theme: fundo `bg`, superfície `bg_1`, elevado `bg_3`, linha `line_nr`, textos `fg_3`, `fg_2` e `fg`, destaque `teal` (lá, o destaque da interface), perigo `red`. A cor sobre o destaque é a mais legível entre `bg` e branco. O teste de leitura atual vale para todos; se um não passar, ajusta-se o tom, não o teste.
 - Efeitos: novos valores no fim de `Karaoke`, em `render/spoken.cpp`; o desenho da marca está em `platform/text_artist.cpp`. O texto é redesenhado quando a palavra muda, então Block slide e Typing avançam em poucos passos por palavra, como "Letter fill" já faz por letra.
 - Testes primeiro: marca atrás da coluna, posição da barra, formato escolhido que o vídeo não troca, projeto antigo igual, um estilo por efeito, leitura de todos os temas.
 
