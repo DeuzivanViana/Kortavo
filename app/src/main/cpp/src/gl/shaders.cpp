@@ -285,10 +285,11 @@ void main() {
         float spill = 1.0 - smoothstep(keyReach.x, keyReach.x + keyReach.y + 0.25, apart);
         rgb = mix(rgb, vec3(lumaOf(rgb)), spill * 0.8);
     }
-    rgb = graded(clamp(adjusted(rgb), 0.0, 1.0));
+    rgb = clamp(adjusted(rgb), 0.0, 1.0);
+    if (gradeAmount > 0.0) rgb = graded(rgb);  // most pictures have no filter
     if (vignette > 0.0) rgb *= 1.0 - vignette * smoothstep(0.35, 0.95, length((uv - 0.5) * vec2(1.25)));
     if (grain > 0.0) rgb += grained() * grain * 0.35;
-    if (gradeGrain > 0.0) {
+    if (gradeGrain * gradeAmount > 0.0) {
         float light = clamp(lumaOf(rgb), 0.0, 1.0);
         rgb += grained() * gradeGrain * gradeAmount * 0.35 * (0.3 + 2.8 * light * (1.0 - light));
     }

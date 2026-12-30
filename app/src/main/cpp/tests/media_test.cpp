@@ -7,6 +7,7 @@
 #include "samples.h"
 #include "media/exif.h"
 #include "media/media_library.h"
+#include "media/picture_size.h"
 
 using namespace kortavo;
 
@@ -51,6 +52,24 @@ TEST(a_broken_photo_is_upright) {
     const std::vector<uint8_t> whole = photo('M', 6);
     for (size_t size = 0; size < whole.size() - 4; size++) CHECK_EQ(0, media::exifRotation(whole.data(), size));
     CHECK_EQ(0, rotationOf({'P', 'N', 'G', 0, 0, 0}));
+}
+
+TEST(a_picture_too_large_for_the_memory_is_known_before_it_is_unpacked) {
+    using namespace std::string_literals;
+    const auto is = [](const std::string& file, int64_t width, int64_t height) {
+        const auto size = media::pictureSize(file);
+        return size && size->width == width && size->height == height;
+    };
+    const std::string png = "\x89PNG\r\n\x1a\n\0\0\0\rIHDR"s, jpeg = "\xFF\xD8\xFF\xE0\0\4ab\xFF\xFF\xC2\0\x11\x08"s;
+    const std::string webp = "RIFF\0\0\0\0WEBPVP8X\n\0\0\0\0\0\0\0"s;
+    CHECK(is(png + "\0\0\1\0\0\0\0\2"s, 256, 2));
+    CHECK(is(jpeg + "\0\2\1\0"s, 256, 2));
+    CHECK(is(webp + "\xFF\0\0\1\0\0"s, 256, 2));
+    CHECK(media::fitsInMemory(jpeg + "\x23\x28\x2E\xE0"s));                    // 12000 x 9000, the largest camera of a phone
+    CHECK(!media::fitsInMemory(jpeg + "\xFF\xFF\xFF\xFF"s));                   // 65535 x 65535: 17 GB
+    CHECK(!media::fitsInMemory(png + "\x7F\xFF\xFF\xFF\x7F\xFF\xFF\xFF"s));
+    CHECK(media::fitsInMemory("GIF89a") && media::fitsInMemory(""));           // those who read it have their own say
+    for (size_t size = 0; size < jpeg.size(); size++) CHECK(!media::pictureSize(jpeg.substr(0, size)));
 }
 
 TEST(sound_of_another_rate_keeps_its_length_and_pitch) {

@@ -22,6 +22,7 @@ constexpr int kBackdropShare = 8;    // the blurred backdrop is drawn this much 
 constexpr size_t kFramesInFlight = 3;
 constexpr int kLargestPicture = 2048;  // of a shape or a text whose letters move
 constexpr float kPieceRoom = 1.6f;    // around a text, in its size, for letters that fly
+constexpr size_t kMostPrograms = 32;   // of effects, transitions and patterns
 
 float unit(uint8_t value) { return static_cast<float>(value) / 255.0f; }
 
@@ -98,6 +99,7 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
         width_ = width;
         height_ = height;
     }
+    painting_++;
     frames_ = &frames;
     background_ = plan.background;
     view_ = plan.view;
@@ -118,6 +120,7 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     std::erase_if(kept_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(keptShapes_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(keptBodies_, [](const auto& entry) { return !entry.second.used; });
+    forgetOldPrograms();
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -641,9 +644,19 @@ void Compositor::setLook(const Program& p, const timeline::Adjustments& a, const
 
 template <typename Entry>
 const Program& Compositor::programOf(const char* kind, const Entry& entry, std::string (*source)(const Entry&)) {
-    std::unique_ptr<Program>& program = programs_[std::string(kind) + '/' + std::string(entry.id)];
-    if (!program) program = std::make_unique<Program>(kCanvasVertex, source(entry));
-    return *program;
+    KeptProgram& kept = programs_[std::string(kind) + '/' + std::string(entry.id)];
+    kept.used = painting_;
+    if (!kept.program) kept.program = std::make_unique<Program>(kCanvasVertex, source(entry));
+    return *kept.program;
+}
+
+// One look through all transitions would keep more than a hundred. Those of the last pictures stay, however many they are.
+void Compositor::forgetOldPrograms() {
+    while (programs_.size() > kMostPrograms) {
+        const auto oldest = std::min_element(programs_.begin(), programs_.end(), [](const auto& a, const auto& b) { return a.second.used < b.second.used; });
+        if (oldest->second.used + 1 >= painting_) return;
+        programs_.erase(oldest);
+    }
 }
 
 }  // namespace kortavo::gl

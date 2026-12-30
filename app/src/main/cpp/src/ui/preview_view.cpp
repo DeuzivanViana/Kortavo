@@ -183,7 +183,10 @@ void PreviewView::drawSelection(Painter& p, const render::Outline& outline) {
     // The corner that makes it larger and turns it stays within reach.
     const float side = p.u(kHandle);
     const bool locked = session_.project().isLocked(outline.clip);
-    const Point at{std::clamp(corners[2].x, movie_.x + side / 2, movie_.right() - side / 2), std::clamp(corners[2].y, movie_.y + side / 2, movie_.bottom() - side / 2)};
+    const auto within = [half = side / 2](float to, float from, float length) {
+        return length <= 2 * half ? from + length / 2 : std::max(from + half, std::min(to, from + length - half));  // a movie may be narrower
+    };
+    const Point at{within(corners[2].x, movie_.x, movie_.w), within(corners[2].y, movie_.y, movie_.h)};
     const Rect handle{at.x - side / 2, at.y - side / 2, side, side};
     p.canvas.fill(handle, color::onPicture, side / 2);
     p.icon(handle, locked ? Icon::Lock : Icon::Transform, kDark.background, 14);

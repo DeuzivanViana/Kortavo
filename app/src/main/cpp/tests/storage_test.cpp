@@ -4,6 +4,7 @@
 #include "base/tar.h"
 #include "captions/caption_track.h"
 #include "check.h"
+#include "edit/groups.h"
 #include "samples.h"
 #include "storage/preferences.h"
 #include "storage/project_json.h"
@@ -139,6 +140,17 @@ TEST(what_makes_no_sense_is_repaired) {
     CHECK(text.clips[1].start >= text.clips[0].end());
     CHECK(project.canvas.ratioWidth > 0);
     CHECK(project.nextId > 9);
+}
+
+TEST(a_project_has_one_main_track_and_files_of_a_size_that_can_be) {
+    timeline::Project project;
+    CHECK(fromJson(R"({"assets": [{"id": 1, "width": 2147483647, "height": -5, "duration": 9e18}], "tracks": [
+        {"id": 2, "kind": 0, "clips": [{"id": 3, "duration": 1000000, "content": {"kind": "shape"}}]},
+        {"id": 4, "kind": 0, "clips": [{"id": 5, "duration": 1000000, "content": {"kind": "shape"}}]}]})", project).ok());
+    CHECK(project.tracks[0].kind == timeline::TrackKind::Main && project.tracks[1].kind == timeline::TrackKind::Overlay);
+    CHECK(project.assets[0].width <= 1 << 16 && project.assets[0].height == 0 && project.assets[0].duration <= 24 * 3600 * kSecond);
+    // It was looked for on the first track, and written over its end.
+    CHECK(edit::makeGroup(project, {timeline::ClipId{5}}, "Group 1", nullptr).ok());
 }
 
 TEST(projects_live_in_folders_that_can_move) {

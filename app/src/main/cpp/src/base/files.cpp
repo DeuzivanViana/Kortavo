@@ -37,6 +37,14 @@ std::optional<std::string> readBeginning(const std::string& path, size_t most) {
     return bytes;
 }
 
+std::vector<std::string> entriesOf(const std::string& folder) {
+    std::vector<std::string> paths;
+    std::error_code error;
+    // A range-based loop would throw when the storage fails on the way.
+    for (fs::directory_iterator entry(folder, error), end; !error && entry != end; entry.increment(error)) paths.push_back(entry->path().string());
+    return paths;
+}
+
 Status write(const std::string& path, std::string_view contents) {
     const std::string partial = path + ".part";
     {

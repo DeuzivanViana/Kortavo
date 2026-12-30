@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <cstdint>
 #include <span>
 #include <string>
 
@@ -97,7 +98,13 @@ private:
     render::TextPainter& text_;
     GLuint vertices_ = 0;
     Program layer_, copy_, blur_, import_, importExternal_, piece_, shape_, body_;
-    std::map<std::string, std::unique_ptr<Program>, std::less<>> programs_;
+    struct KeptProgram {
+        std::unique_ptr<Program> program;
+        uint64_t used = 0;  // the last painting that had it
+    };
+    void forgetOldPrograms();
+    std::map<std::string, KeptProgram, std::less<>> programs_;
+    uint64_t painting_ = 0;
     TargetPool pool_;
     std::map<const void*, Kept> kept_;
     std::map<timeline::ClipId, KeptShape> keptShapes_;

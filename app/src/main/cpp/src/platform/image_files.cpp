@@ -8,6 +8,7 @@
 
 #include "base/files.h"
 #include "media/exif.h"
+#include "media/picture_size.h"
 #include "platform/sdl_handles.h"
 
 namespace kortavo::platform {
@@ -40,14 +41,15 @@ media::FramePtr frameOf(SurfaceHandle surface, std::string_view beginning, int l
 
 // Read piece by piece: it may as well be a movie of many gigabytes that the phone does not know.
 media::FramePtr loadImage(const std::string& path) {
+    const std::string beginning = files::readBeginning(path, kBeginning).value_or("");
+    if (!media::fitsInMemory(beginning)) return nullptr;
     SDL_IOStream* const file = SDL_IOFromFile(path.c_str(), "rb");
     if (file == nullptr) return nullptr;
-    SurfaceHandle surface(IMG_Load_IO(file, true));
-    if (!surface) return nullptr;
-    return frameOf(std::move(surface), files::readBeginning(path, kBeginning).value_or(""), kLargestSide);
+    return frameOf(SurfaceHandle(IMG_Load_IO(file, true)), beginning, kLargestSide);
 }
 
 media::FramePtr decodeImage(std::string_view file, int longest) {
+    if (!media::fitsInMemory(file)) return nullptr;
     return frameOf(SurfaceHandle(IMG_Load_IO(SDL_IOFromConstMem(file.data(), file.size()), true)), file, longest);
 }
 

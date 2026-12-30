@@ -21,6 +21,7 @@ constexpr size_t kMostDrawn = 2000;
 constexpr float kMostMark = 3;  // times what a way to show the word being said has
 constexpr Micros kLongest = 24 * 3600 * kSecond;
 constexpr Micros kFarthest = 1000 * kLongest;  // any time in a file: with more, sums of times would overflow
+constexpr int kLargestSide = 1 << 16;          // of a video or a picture, in pixels
 constexpr uint32_t kLargestId = 1u << 31;      // so that there are always new ones
 
 // Every struct has one list of its fields, `describe`, that is used in both directions: Writer and Reader take the same
@@ -477,6 +478,8 @@ void repair(const Project& project, Clip& clip, Ids& ids) {
 void repair(const Project& project, std::vector<Track>& tracks, Ids& ids) {
     std::stable_sort(tracks.begin(), tracks.end(), [](const Track& a, const Track& b) { return a.kind < b.kind; });
     if (tracks.empty() || tracks.front().kind != TrackKind::Main) tracks.insert(tracks.begin(), Track{});
+    // Edits look for main clips on the first track alone.
+    for (size_t i = 1; i < tracks.size() && tracks[i].kind == TrackKind::Main; i++) tracks[i].kind = TrackKind::Overlay;
     for (Track& track : tracks) {
         ids.makeUnique(track.id);
         std::erase_if(track.clips, [&](const Clip& clip) { return !isUsable(project, clip) || !fitsTrack(clip, track.kind); });
@@ -497,6 +500,11 @@ void repair(Project& project) {
     std::erase_if(project.markers, [](Micros time) { return time < 0; });
     std::sort(project.markers.begin(), project.markers.end());
     project.markers.erase(std::unique(project.markers.begin(), project.markers.end()), project.markers.end());
+    for (Asset& asset : project.assets) {
+        asset.width = std::clamp(asset.width, 0, kLargestSide);
+        asset.height = std::clamp(asset.height, 0, kLargestSide);
+        asset.duration = std::clamp<Micros>(asset.duration, 0, kLongest);
+    }
     Ids ids(project);
     repair(project, project.tracks, ids);
 }

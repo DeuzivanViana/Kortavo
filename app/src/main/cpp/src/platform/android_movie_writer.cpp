@@ -25,7 +25,7 @@ constexpr int32_t kFromSurface = 0x7F000789;  // MediaCodecInfo.CodecCapabilitie
 constexpr int32_t kHurry = 1000;   // frames a second asked of an encoder: as fast as it can
 constexpr int kFirstApi = 26;      // the encoders of Android 8.0 do not understand that
 constexpr int64_t kWait = 10'000;
-constexpr auto kGiveUp = std::chrono::seconds(10);  // of an encoder that says nothing at the end
+constexpr auto kGiveUp = std::chrono::seconds(10);  // of an encoder that says nothing
 
 // An encoder and its track of the file.
 struct Encoder {
@@ -63,10 +63,13 @@ public:
     }
 
     Status addSound(const float* samples, size_t frames) override {
+        auto until = std::chrono::steady_clock::now() + kGiveUp;
         while (frames > 0) {
+            if (std::chrono::steady_clock::now() > until) return Status::failure("The sound encoder stopped");
             const ssize_t index = AMediaCodec_dequeueInputBuffer(audio_.codec.get(), kWait);
             if (Status status = drain(audio_, 0); !status.ok()) return status;
-            if (index < 0) continue;
+            if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER) continue;
+            if (index < 0) return Status::failure("The sound encoder stopped");
             size_t room = 0;
             auto* const buffer = reinterpret_cast<int16_t*>(AMediaCodec_getInputBuffer(audio_.codec.get(), static_cast<size_t>(index), &room));
             if (buffer == nullptr) return Status::failure("The sound encoder stopped");
@@ -76,6 +79,7 @@ public:
             soundFrames_ += static_cast<int64_t>(count);
             samples += count * 2;
             frames -= count;
+            if (count > 0) until = std::chrono::steady_clock::now() + kGiveUp;
         }
         return Status::success();
     }

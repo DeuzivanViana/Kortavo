@@ -51,11 +51,10 @@ std::string ProjectStore::exportFolder() const {
 std::vector<ProjectSummary> ProjectStore::list() const {
     std::vector<ProjectSummary> projects;
     std::error_code error;
-    for (const fs::directory_entry& entry : fs::directory_iterator(root_, error)) {
-        const fs::path file = entry.path() / kProjectFile;
-        const auto changed = fs::last_write_time(file, error);
+    for (const std::string& path : files::entriesOf(root_)) {
+        const auto changed = fs::last_write_time(files::join(path, kProjectFile), error);
         if (error) continue;
-        const std::string id = entry.path().filename().string();
+        const std::string id = files::nameOf(path);
         timeline::Project project;
         if (!load(id, project).ok()) continue;
         projects.push_back({id, project.name, project.duration(), toTime(changed), coverPath(id)});
@@ -122,16 +121,14 @@ void ProjectStore::removeUnusedMedia(const std::string& id, const timeline::Proj
     std::set<std::string> used;
     for (const timeline::AssetId asset : timeline::usedAssets(project)) used.insert(files::nameOf(project.asset(asset)->path));
     std::error_code error;
-    std::vector<fs::path> unused;
-    for (const fs::directory_entry& entry : fs::directory_iterator(mediaFolder(id), error)) {
-        if (entry.is_regular_file(error) && used.count(entry.path().filename().string()) == 0) unused.push_back(entry.path());
+    for (const std::string& path : files::entriesOf(mediaFolder(id))) {
+        if (files::exists(path) && !used.contains(files::nameOf(path))) fs::remove(path, error);
     }
-    for (const fs::directory_entry& entry : fs::directory_iterator(previewFolder(id), error)) {
+    for (const std::string& path : files::entriesOf(previewFolder(id))) {
         // They are called like the file they belong to, and something more.
-        const std::string name = entry.path().filename().string();
-        if (std::none_of(used.begin(), used.end(), [&name](const std::string& file) { return name.starts_with(file + '.'); })) unused.push_back(entry.path());
+        const std::string name = files::nameOf(path);
+        if (std::none_of(used.begin(), used.end(), [&name](const std::string& file) { return name.starts_with(file + '.'); })) fs::remove(path, error);
     }
-    for (const fs::path& path : unused) fs::remove(path, error);
 }
 
 }  // namespace kortavo::storage

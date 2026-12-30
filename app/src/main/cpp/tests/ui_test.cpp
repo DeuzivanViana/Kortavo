@@ -12,6 +12,7 @@
 #include "edit/operations.h"
 #include "edit/together.h"
 #include "fakes.h"
+#include "storage/project_json.h"
 #include "ui/app.h"
 #include "ui/frame_pace.h"
 #include "ui/panel.h"
@@ -1089,6 +1090,20 @@ void playAbout(unsigned seed, int steps, bool tells) {
     }
 }
 
+// One number of `oneOf` is another one, mostly one that nobody would write.
+std::string withStrangeNumbers(const std::string& file, unsigned oneOf, std::mt19937& random) {
+    static constexpr std::string_view kStrange[] = {"0", "-1", "1", "2", "0.0001", "-0.5", "100", "-1000", "1000000", "1e9", "-1e9", "2147483647", "-2147483648", "4294967295", "9223372036854775807", "1e30", "-1e30", "3e38", "1e300"};
+    std::string strange;
+    for (size_t at = 0; at < file.size();) {
+        const bool begins = at > 0 && (file[at - 1] == ' ') && (file[at] == '-' || (file[at] >= '0' && file[at] <= '9'));
+        const size_t end = begins ? std::min(file.find_first_of(",\n", at), file.size()) : at + 1;
+        if (begins && file[end - 1] != '"' && random() % oneOf == 0) strange += kStrange[random() % std::size(kStrange)];
+        else strange += file.substr(at, end - at);
+        at = end;
+    }
+    return strange;
+}
+
 }  // namespace
 
 TEST(a_finger_is_forgotten_when_the_program_is_left) {
@@ -1105,6 +1120,34 @@ TEST(nothing_a_finger_does_breaks_the_program) {
     const char* const wanted = std::getenv("KORTAVO_PLAY");
     if (wanted != nullptr) (void)std::sscanf(wanted, "%u,%u,%u", &first, &count, &steps);
     for (unsigned seed = first; seed < first + count; seed++) playAbout(seed, static_cast<int>(steps), wanted != nullptr);
+}
+
+// A project may come from somebody else, who can write any number into it.
+TEST(no_number_in_a_project_breaks_the_program) {
+    unsigned first = 1, count = 12, steps = 25;
+    const char* const wanted = std::getenv("KORTAVO_STRANGE");  // "first seed,how many,steps"
+    if (wanted != nullptr) (void)std::sscanf(wanted, "%u,%u,%u", &first, &count, &steps);
+    const std::string file = storage::toJson(fullProject());
+    for (unsigned seed = first; seed < first + count; seed++) {
+        if (wanted != nullptr) std::fprintf(stderr, "seed %u\n", seed);
+        std::mt19937 random(seed);
+        timeline::Project project;
+        CHECK(storage::fromJson(withStrangeNumbers(file, seed % 2 == 0 ? 8 : 40, random), project).ok());
+        User user;
+        std::string id;
+        CHECK(user.device.store.create(project, id).ok());
+        user.app.openProject(id);
+        user.look();
+        for (unsigned i = 0; i < steps && user.app.isRunning(); i++) {
+            const auto* text = user.anyText(random());
+            if (user.sees("Resolution") || user.sees("Exporting")) user.app.onKey(Key::Back);
+            else if (text != nullptr && random() % 4 != 0) user.tap(text->at);
+            else user.swipe({static_cast<float>(random() % 390), static_cast<float>(random() % 840)}, {static_cast<float>(random() % 390), static_cast<float>(random() % 840)});
+            user.look();
+        }
+        user.app.onPause();
+        CHECK(user.device.store.load(id, project).ok());
+    }
 }
 
 // The robot above seldom gets here: two things called "Camera" are on the screen.

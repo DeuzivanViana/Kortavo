@@ -13,11 +13,9 @@ namespace {
 // They are as large as the videos in them, and the user has them elsewhere by now.
 void forgetPackages(const std::string& folder) {
     std::error_code error;
-    std::vector<std::filesystem::path> old;
-    for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
-        if (entry.path().extension() == storage::kPackageExtension) old.push_back(entry.path());
+    for (const std::string& path : files::entriesOf(folder)) {
+        if (std::filesystem::path(path).extension() == storage::kPackageExtension) std::filesystem::remove(path, error);
     }
-    for (const auto& path : old) std::filesystem::remove(path, error);
 }
 
 }  // namespace
