@@ -19,7 +19,8 @@ const char* typeOf(const std::string& path) {
     if (path.ends_with(".mp4")) return "video/mp4";
     if (path.ends_with(".png")) return "image/png";
     if (path.ends_with(".vtt")) return "text/vtt";
-    return "application/x-subrip";
+    if (path.ends_with(".srt")) return "application/x-subrip";
+    return "application/octet-stream";
 }
 
 Status statusOf(nf_result result, const char* problem) { return result == NF_OK || result == NF_CANCELLED ? Status::success() : Status::failure(problem); }

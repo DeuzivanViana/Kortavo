@@ -53,6 +53,8 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
 - Ten themes, or dark and light as the phone. The timeline shows a section for each kind of track; a tap on its name hides or
   silences it. The preview uses small copies of large videos and adapts to the speed of the phone; the export
   always reads the originals.
+- **Take a project to another device**: one `.kortavo` file holds the timeline, the settings of the project and every video, photo
+  and sound in it. *Open a file* on the first page of the other device goes on from there.
 - Every change can be undone, and projects save themselves.
 
 ## Use it

@@ -510,3 +510,30 @@ TEST(the_beat_becomes_marks) {
     user.tap("Find the beat");
     CHECK(user.waitsFor("Every beat"));  // a plain tone has no beat, and nothing breaks
 }
+
+TEST(a_project_is_taken_along_and_opened_again) {
+    User user;
+    user.beginProject();
+    user.tap("Utilities");
+    user.tap("Take along");
+    CHECK(user.waitsFor("Share"));
+    user.tap("Share");
+    const std::string package = user.device.phone.shared;
+    CHECK(package.ends_with("Project 1.kortavo"));
+
+    user.app.onKey(Key::Back);
+    user.look();
+    for (int i = 0; i < 3 && !user.sees("Open a file"); i++) {
+        user.app.onKey(Key::Back);
+        user.look();
+    }
+    user.device.phone.choice = {{files::read(package).value_or(""), "Project 1.kortavo"}};  // a copy brings the contents
+    user.tap("Open a file");
+    CHECK(user.waitsFor("The project is here, with all its files"));
+    CHECK_EQ(size_t{2}, user.device.store.list().size());
+
+    user.device.phone.choice = {{"no project", "notes.txt"}};
+    user.tap("Open a file");
+    CHECK(user.waitsFor("This is not a Kortavo project"));
+    CHECK_EQ(size_t{2}, user.device.store.list().size());
+}

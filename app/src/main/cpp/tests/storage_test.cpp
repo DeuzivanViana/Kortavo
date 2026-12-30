@@ -1,11 +1,13 @@
 #include <filesystem>
 
 #include "base/files.h"
+#include "base/tar.h"
 #include "captions/caption_track.h"
 #include "check.h"
 #include "samples.h"
 #include "storage/preferences.h"
 #include "storage/project_json.h"
+#include "storage/project_package.h"
 #include "storage/project_store.h"
 
 using namespace kortavo;
@@ -203,4 +205,91 @@ TEST(the_look_chosen_before_there_were_themes_stays) {
     CHECK_EQ(std::string("light"), PreferencesFile(path).get().theme);
     CHECK(files::write(path, R"({"look": 0, "theme": "violet"})").ok());
     CHECK_EQ(std::string("violet"), PreferencesFile(path).get().theme);
+}
+
+namespace {
+
+// A project with a video that is used, one that is not, and a cover.
+std::string makeTrip(ProjectStore& store) {
+    timeline::Project project;
+    project.name = "Trip";
+    std::string id;
+    CHECK(store.create(project, id).ok());
+    const std::string used = store.mediaFolder(id) + "/a very long name \xC3\xA9 of a beach.mp4", unused = store.mediaFolder(id) + "/unused.mp4";
+    CHECK(files::write(used, std::string(3000, 'v')).ok());
+    CHECK(files::write(unused, "unused").ok());
+    CHECK(files::write(store.coverPath(id), "cover").ok());
+    edit::insertIntoMain(project, edit::addAsset(project, samples::video(used)), 0);
+    edit::addAsset(project, samples::video(unused));
+    project.markers = {1000, 2000};
+    CHECK(store.save(id, project).ok());
+    return id;
+}
+
+}  // namespace
+
+TEST(a_project_travels_in_one_file) {
+    TempFolder temp;
+    ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    const std::string id = makeTrip(here), package = (temp.path / "trip.kortavo").string();
+    Progress progress;
+    CHECK(storage::packProject(here, id, package, progress).ok());
+
+    std::string arrived;
+    CHECK(storage::unpackProject(there, package, progress, arrived).ok());
+    timeline::Project before, after;
+    CHECK(here.load(id, before).ok());
+    CHECK(there.load(arrived, after).ok());
+    CHECK_EQ(before.name, after.name);
+    CHECK_EQ(before.duration(), after.duration());
+    CHECK(before.markers == after.markers);
+    CHECK_EQ(size_t{1}, after.assets.size());
+    CHECK_EQ(std::string(3000, 'v'), files::read(after.assets[0].path).value_or(""));
+    CHECK_EQ(std::string("cover"), files::read(there.coverPath(arrived)).value_or(""));
+    // The same file twice makes two projects.
+    CHECK(storage::unpackProject(there, package, progress, arrived).ok());
+    CHECK_EQ(size_t{2}, there.list().size());
+}
+
+TEST(a_cut_or_strange_package_leaves_nothing) {
+    TempFolder temp;
+    ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    const std::string package = (temp.path / "trip.kortavo").string(), cut = (temp.path / "cut").string();
+    Progress progress;
+    CHECK(storage::packProject(here, makeTrip(here), package, progress).ok());
+    const std::string whole = files::read(package).value_or("");
+    std::string id;
+    for (const size_t length : {size_t{0}, size_t{100}, size_t{600}, whole.size() / 2, whole.size() - 1024}) {
+        CHECK(files::write(cut, whole.substr(0, length)).ok());
+        CHECK(!storage::unpackProject(there, cut, progress, id).ok());
+    }
+    CHECK(files::write(cut, "PK a zip of something else" + std::string(2000, 'x')).ok());
+    CHECK(!storage::unpackProject(there, cut, progress, id).ok());
+    CHECK(there.list().empty());
+
+    progress.cancel();
+    CHECK(storage::unpackProject(there, package, progress, id).wasCancelled());
+    CHECK(there.list().empty());
+    CHECK(storage::packProject(here, here.list()[0].id, package, progress).wasCancelled());
+    CHECK(!files::exists(package));
+}
+
+TEST(a_package_cannot_write_outside_of_its_project) {
+    TempFolder temp;
+    ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    timeline::Project project;
+    CHECK(here.load(makeTrip(here), project).ok());
+    const std::string bad = (temp.path / "bad").string();
+    for (const std::string name : {"media/../../../evil.mp4", "../evil.mp4", "/tmp/kortavo-tests/evil.mp4", "media/.evil.mp4", "previews/evil.mp4"}) {
+        project.assets[0].path = name;
+        TarWriter tar(bad);
+        CHECK(tar.add("project.json", storage::toJson(project)).ok());
+        CHECK(tar.add(name, "evil").ok());
+        CHECK(tar.finish().ok());
+        Progress progress;
+        std::string id;
+        CHECK(storage::unpackProject(there, bad, progress, id).ok());  // the project opens, without that file
+        CHECK(std::filesystem::is_empty(there.mediaFolder(id)));
+    }
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(temp.path)) CHECK(entry.path().filename().string().find("evil") == std::string::npos);
 }

@@ -32,6 +32,9 @@ public:
     virtual bool isTouched() const = 0;
 };
 
+// Asks where a packed project shall go, or tells why there is none.
+void offerPackage(Host& host, const Status& status, const std::string& path);
+
 // One of the places the program can be in.
 class Screen {
 public:

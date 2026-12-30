@@ -5,6 +5,7 @@
 #include <ctime>
 #include <span>
 
+#include "studio/portable.h"
 #include "ui/formats.h"
 
 namespace kortavo::ui {
@@ -61,12 +62,27 @@ void HomeScreen::create(int ratioWidth, int ratioHeight) {
     else host_.say(status.message());
 }
 
+void HomeScreen::pack(const storage::ProjectSummary& project) {
+    studio::packProject(host_.tools(), host_.worker(), project.id, project.name, [&host = host_](const Status& status, const std::string& path) { offerPackage(host, status, path); });
+}
+
+void HomeScreen::unpack() {
+    host_.tools().phone.pick(studio::PickKind::Projects, false, [this](std::vector<studio::PickedFile> files) {
+        if (files.empty()) return;
+        studio::openPackage(host_.tools(), host_.worker(), files.front(), [this](const Status& status, const std::string&) {
+            run(status);
+            if (status.ok()) host_.say("The project is here, with all its files");
+        });
+    });
+}
+
 void HomeScreen::showMenu(const storage::ProjectSummary& project) {
     host_.ask(Dialog::menu(project.name,
                            {{"Rename", Icon::Edit, [this, project] {
                                  host_.ask(Dialog::prompt("Rename project", project.name, "Rename", [this, id = project.id](const std::string& name) { run(host_.tools().store.rename(id, name)); }));
                              }},
                             {"Duplicate", Icon::Duplicate, [this, id = project.id] { run(host_.tools().store.duplicate(id)); }},
+                            {"Take to another device", Icon::Export, [this, project] { pack(project); }},
                             {"Delete", Icon::Delete, [this, project] {
                                  host_.ask(Dialog::confirm("Delete \"" + project.name + "\"?", "The project and the files imported into it go for good. Your gallery keeps its own.", "Delete",
                                                            [this, id = project.id] { run(host_.tools().store.remove(id)); }));
@@ -144,9 +160,9 @@ void HomeScreen::drawProjects(Painter& p, const Rect& rest) {
     Rect head{rest.x, rest.y - scroll_.at, rest.w, top};
     p.label(head.cutTop(p.u(kHeading)), "Start with a format", Font::Small, color::muted);
     drawStarts(p, head.cutTop(p.u(kStart)));
-    if (projects_.empty()) return drawNothing(p, {rest.x, head.y, rest.w, rest.bottom() - head.y});
+    p.button(head.cutRight(p.u(150)).inset(0, p.u(3)), "Open a file", [this] { unpack(); }, ButtonStyle::Plain, Icon::Import);
+    if (projects_.empty()) return drawNothing(p, {rest.x, head.bottom(), rest.w, rest.bottom() - head.bottom()});
     p.label(head, "Your projects", Font::Small, color::muted);
-    p.label(head, std::to_string(projects_.size()), Font::Small, color::faint, Side::Right);
     for (size_t i = 0; i < projects_.size(); i++) {
         const auto column = static_cast<float>(i % columns), row = static_cast<float>(i / columns);
         const Rect card{rest.x + column * (width + gap), head.bottom() + row * (height + gap), width, height};

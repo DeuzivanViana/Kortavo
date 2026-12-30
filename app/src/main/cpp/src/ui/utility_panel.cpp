@@ -1,5 +1,6 @@
 #include "edit/operations.h"
 #include "studio/cover.h"
+#include "studio/portable.h"
 #include "studio/silence.h"
 #include "ui/panels.h"
 
@@ -37,6 +38,15 @@ void duplicate(Desk& desk) {
     const Status status = desk.host().tools().store.duplicate(session.id());
     if (status.ok()) session.say("The copy is in the list of projects");
     else session.say(status);
+}
+
+// The project in one file, for another device.
+void takeAlong(Desk& desk) {
+    Session& session = desk.session();
+    session.pause();
+    session.save();
+    Host& host = desk.host();
+    studio::packProject(host.tools(), host.worker(), session.id(), session.project().name, [&host](const Status& status, const std::string& path) { offerPackage(host, status, path); });
 }
 
 void muteVideos(Desk& desk) {
@@ -104,6 +114,7 @@ constexpr Utility kUtilities[] = {
     {Icon::Caption, "Captions", [](Desk& desk) { desk.open(captions(desk)); }},
     {Icon::Edit, "Rename", rename},
     {Icon::Duplicate, "Copy", duplicate},
+    {Icon::Export, "Take along", takeAlong},
     {Icon::Film, "Details", showDetails},
 };
 

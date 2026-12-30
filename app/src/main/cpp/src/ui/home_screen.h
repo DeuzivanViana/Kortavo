@@ -28,6 +28,8 @@ private:
     void reload();
     void create();  // in the format of the settings
     void create(int ratioWidth, int ratioHeight);
+    void pack(const storage::ProjectSummary& project);
+    void unpack();
     void showMenu(const storage::ProjectSummary& project);
     void run(const Status& status);
     void drawCard(Painter& p, const Rect& rect, const storage::ProjectSummary& project);

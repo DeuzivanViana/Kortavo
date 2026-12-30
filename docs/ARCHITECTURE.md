@@ -16,7 +16,7 @@ speech    the recognizer: whisper.cpp                             -> captions
 media     what is asked of codecs, as interfaces                  -> timeline
 audio     mixing, stretching time, loudness and beats             -> media
 render    what is seen at one moment; tables of effects           -> captions, media
-storage   projects as JSON in folders                             -> timeline
+storage   projects as JSON in folders, or in one file to travel   -> timeline
 engine    playing, previews, thumbnails, exporting, listening     -> audio, render
 gl        the compositor, with OpenGL ES 3                        -> render
 studio    a project while it is open; importing; captioning       -> engine, storage
