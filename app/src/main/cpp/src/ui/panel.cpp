@@ -99,7 +99,7 @@ void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::S
         const bool on = all[i].id == current;
         p.canvas.fill(box, color::raised, p.u(radius::medium));
         if (all[i].id.empty()) p.icon(box, Icon::Close, color::muted);
-        else if (const auto film = samples.film(kind, all[i].id)) p.canvas.picture((*film)[moves ? static_cast<size_t>(momentAt(p.seconds, i, isLoop, backwards)) : 0], box, p.u(radius::medium));
+        else if (const auto film = samples.film(kind, all[i].id)) p.canvas.picture((*film)[film->size() > 1 ? static_cast<size_t>(momentAt(p.seconds, i, isLoop, backwards)) : 0], box, p.u(radius::medium));
         if (on) p.canvas.outline(box, color::accent, p.u(radius::medium), p.u(2));
         p.label({box.x, box.bottom() + p.u(2), side, p.u(kTileLabel - 2)}, all[i].label, Font::Small, on ? color::text : color::muted, Side::Center);
         p.onTap(whole, [pick, id = std::string(all[i].id)] { pick(id); });

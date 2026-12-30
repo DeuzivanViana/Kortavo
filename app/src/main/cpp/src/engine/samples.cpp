@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "base/threads.h"
+
 namespace kortavo::engine {
 namespace {
 
@@ -11,6 +13,8 @@ constexpr Micros kShapeMoment = kSecond * 7 / 10;
 constexpr size_t kMostFilms = 20, kMostStills = 80;  // 1.1 MB and 80 KB each
 constexpr std::chrono::milliseconds kSeen{600};      // a little longer than a panel stands still between two frames
 constexpr std::chrono::seconds kStaysAtLeast{3}, kRests{5};  // kRests: then the thread gives its graphics back
+constexpr int kRestsFor = 4;  // times as long as it worked, while a movie plays
+constexpr std::chrono::milliseconds kShortestRest{15}, kLongestRest{250};
 constexpr Micros kLoopTime = 2 * kSecond, kWordTime = kSecond * 45 / 100;
 constexpr float kSaidSize = 0.225f;
 
@@ -214,11 +218,11 @@ void Samples::forgetAll() {
     wishes_.clear();
 }
 
-void Samples::hold(bool held) {
+void Samples::setGentle(bool gentle) {
     {
         const std::lock_guard lock(mutex_);
-        if (held == held_) return;
-        held_ = held;
+        if (gentle == gentle_) return;
+        gentle_ = gentle;
     }
     wished_.notify_one();
 }
@@ -229,18 +233,23 @@ void Samples::forgetUnseen() {
 }
 
 std::optional<Samples::Key> Samples::nextWish() {
-    const auto last = std::max_element(wishes_.begin(), wishes_.end(), [this](const Key& a, const Key& b) { return done_[a].used < done_[b].used; });
-    if (last == wishes_.end()) return std::nullopt;
-    Key next = *last;
-    const Clock::time_point latest = done_[next].used;
+    Clock::time_point latest{};
+    for (const Key& key : wishes_) latest = std::max(latest, done_[key].used);
     std::erase_if(wishes_, [&](const Key& key) {
-        if (key == next) return true;
         const auto slot = done_.find(key);
         const bool isGone = latest - slot->second.used > kSeen;
         if (isGone) done_.erase(slot);  // asked for again when it comes back
         return isGone;
     });
-    return next;
+    const auto rank = [this](const Key& key) {
+        const Slot& slot = done_[key];
+        return std::pair(slot.film == nullptr, slot.used);
+    };
+    const auto next = std::max_element(wishes_.begin(), wishes_.end(), [&](const Key& a, const Key& b) { return rank(a) < rank(b); });
+    if (next == wishes_.end()) return std::nullopt;
+    Key key = *next;
+    wishes_.erase(next);
+    return key;
 }
 
 void Samples::forgetOld(bool all) {
@@ -261,13 +270,20 @@ void Samples::forgetOld(bool all) {
     }
 }
 
+void Samples::rest(std::unique_lock<std::mutex>& lock, Clock::duration worked) {
+    if (!gentle_) return;
+    const Clock::duration time = std::clamp<Clock::duration>(worked * kRestsFor, kShortestRest, kLongestRest);
+    wished_.wait_for(lock, time, [this] { return ends_ || !gentle_; });
+}
+
 void Samples::work() {
+    stepBack();
     std::unique_ptr<OffscreenPainter> painter;
     std::shared_ptr<const Pixels> base;
     OnePicture picture(nullptr);
     std::unique_lock lock(mutex_);
     while (true) {
-        const auto hasWork = [this] { return ends_ || (!held_ && !wishes_.empty()); };
+        const auto hasWork = [this] { return ends_ || !wishes_.empty(); };
         if (!painter) {
             wished_.wait(lock, hasWork);
         } else if (!wished_.wait_for(lock, kRests, hasWork)) {
@@ -282,26 +298,28 @@ void Samples::work() {
         if (!wish) continue;
         const Key& key = *wish;
         const bool changed = base != base_;
+        // Something to look at soon, for every tile, before the first one moves.
+        const bool isFirstLook = gentle_ && isFilm(key.kind) && done_[key].film == nullptr;
         base = base_;
         lock.unlock();
         if (changed) picture = OnePicture(base);
         if (!painter) painter = graphics_.makeOffscreen();
         auto film = std::make_shared<Film>();
-        const auto isWanted = [&] {
-            const std::lock_guard again(mutex_);
-            const auto slot = done_.find(key);
-            return slot != done_.end() && !held_;
-        };
-        bool isWhole = true;
-        for (int moment = 0; painter && moment < (isFilm(key.kind) ? kMoments : 1) && !ends_; moment++) {
-            if (moment > 0 && !(isWhole = isWanted())) break;
+        const int first = isFirstLook ? kMoments - 1 : 0, end = isFilm(key.kind) ? kMoments : 1;
+        for (int moment = first; painter && moment < end; moment++) {
+            const Clock::time_point began = Clock::now();
             film->push_back(std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, moment, picture), picture, kSide, kSide)));
+            std::unique_lock again(mutex_);
+            rest(again, Clock::now() - began);
+            if (ends_ || !done_.contains(key)) break;
         }
         lock.lock();
         // Of an old picture by now: it was asked for again.
         const auto slot = done_.find(key);
-        if (slot != done_.end() && !isWhole) wishes_.push_back(key);
-        else if (slot != done_.end() && (base == base_ || !needsBase(key.kind))) slot->second.film = film->empty() ? nullptr : std::move(film);
+        if (slot != done_.end() && !ends_ && (base == base_ || !needsBase(key.kind))) {
+            if (isFirstLook && !film->empty()) wishes_.push_back(key);
+            slot->second.film = film->empty() ? nullptr : std::move(film);
+        }
         lock.unlock();
         if (wake_) wake_();
         lock.lock();

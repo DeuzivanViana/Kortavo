@@ -43,7 +43,7 @@ EditorScreen::EditorScreen(Host& host, std::string id, timeline::Project project
 
 void EditorScreen::update() {
     session_.update();
-    host_.samples().hold(session_.playing());
+    host_.samples().setGentle(session_.playing());
     if (export_) export_->update();
     if (panel_ && !panel_->stillFits()) closePanel();
     if (std::string message = session_.takeMessage(); !message.empty()) host_.say(std::move(message));
@@ -51,7 +51,7 @@ void EditorScreen::update() {
 
 void EditorScreen::onPause() {
     session_.pause();
-    host_.samples().hold(false);
+    host_.samples().setGentle(false);
     session_.save();
     if (host_.worker().busy() || export_) return;  // that goes on, and needs the decoders
     // Android may end a program that is out of sight without another word, so all is done before that.

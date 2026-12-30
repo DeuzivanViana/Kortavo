@@ -690,14 +690,6 @@ TEST(only_samples_that_are_seen_are_painted) {
         for (int i = 0; i < 500 && !samples.film(SampleKind::Loop, id); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
         return samples.film(SampleKind::Loop, id) != nullptr;
     };
-    // While a movie plays there is none.
-    samples.hold(true);
-    for (int i = 0; i < 30; i++) (void)samples.film(SampleKind::Loop, "gone" + std::to_string(i));
-    std::this_thread::sleep_for(std::chrono::milliseconds(700));
-    CHECK_EQ(0, graphics.small.load());
-    // Those of before were scrolled away.
-    (void)samples.film(SampleKind::Loop, "here");
-    samples.hold(false);
     CHECK(waitFor("here"));
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     CHECK_EQ(engine::Samples::kMoments, graphics.small.load());
@@ -708,6 +700,41 @@ TEST(only_samples_that_are_seen_are_painted) {
     samples.forgetUnseen();
     CHECK(samples.film(SampleKind::Loop, "here") == here);
     CHECK(samples.film(SampleKind::Loop, "other") == nullptr);
+}
+
+TEST(samples_come_while_a_movie_plays_and_leave_it_room) {
+    using engine::SampleKind;
+    fakes::FakeGraphics graphics;
+    engine::Samples samples(graphics, {});
+    samples.setGentle(true);
+    const std::vector<std::string> ids{"a", "b", "c", "d"};
+    const auto began = std::chrono::steady_clock::now();
+    bool allStillFirst = false;
+    size_t whole = 0;
+    for (int i = 0; i < 3000 && whole < ids.size(); i++) {
+        size_t there = 0;
+        whole = 0;
+        for (const std::string& id : ids) {
+            const auto film = samples.film(SampleKind::Loop, id);
+            there += film != nullptr;
+            whole += film && film->size() == static_cast<size_t>(engine::Samples::kMoments);
+        }
+        allStillFirst = allStillFirst || (there == ids.size() && whole == 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK_EQ(ids.size(), whole);
+    CHECK(allStillFirst);
+    // It rested after each picture.
+    CHECK(std::chrono::steady_clock::now() - began > std::chrono::milliseconds(15) * (ids.size() * engine::Samples::kMoments));
+    // Once it stands still there are no rests, not even the one that had begun.
+    samples.setGentle(false);
+    CHECK(samples.film(SampleKind::Loop, "e") == nullptr);
+    std::shared_ptr<const engine::Samples::Film> film;
+    for (int i = 0; i < 500 && !film; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        film = samples.film(SampleKind::Loop, "e");
+    }
+    CHECK(film && film->size() == static_cast<size_t>(engine::Samples::kMoments));
 }
 
 TEST(previews_of_movements_rest_and_do_not_begin_together) {

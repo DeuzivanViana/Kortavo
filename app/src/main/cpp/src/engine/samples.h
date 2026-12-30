@@ -34,13 +34,13 @@ public:
     void setBase(std::shared_ptr<const Pixels> base);
     // Null until it is there.
     std::shared_ptr<const Pixels> get(SampleKind kind, std::string_view id);
-    // Of what moves, all kMoments pictures or none, so that nothing flickers. Of an entrance, the last one is when it has
-    // arrived.
+    // Of what moves, all kMoments pictures, so that nothing flickers. Of an entrance, the last one is when it has arrived.
+    // While a movie plays, that last one comes first and alone: the others take a while.
     using Film = std::vector<std::shared_ptr<const Pixels>>;
     std::shared_ptr<const Film> film(SampleKind kind, std::string_view id);
 
-    // While a movie plays, nothing new is painted.
-    void hold(bool held);
+    // While a movie plays: one small picture at a time, with rests between them that leave the phone to the movie.
+    void setGentle(bool gentle);
     // Lets go of those that are not on the screen.
     void forgetUnseen();
     // Lets go of all of them. What is looked at is made again.
@@ -60,7 +60,8 @@ private:
     };
 
     void work();
-    // What is on the screen now, the latest first. Those that were scrolled away before their turn are dropped.
+    void rest(std::unique_lock<std::mutex>& lock, Clock::duration worked);  // when gentle
+    // What is on the screen now, those with nothing to show first, then the latest. Those that were scrolled away before their turn are dropped.
     std::optional<Key> nextWish();
     void forgetOld(bool all);  // those not seen for a while: when there are many, or all of them
 
@@ -71,7 +72,7 @@ private:
     std::shared_ptr<const Pixels> base_;
     std::vector<Key> wishes_;
     std::map<Key, Slot> done_;
-    bool held_ = false;
+    bool gentle_ = false;
     std::atomic<bool> ends_ = false;
     std::thread thread_;
 };

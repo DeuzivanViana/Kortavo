@@ -14,6 +14,7 @@ namespace kortavo::platform {
 namespace {
 
 constexpr uint64_t kKeepFrames = 240;  // about four seconds
+constexpr uint64_t kTryAgain = 5;  // frames after something could not be made
 constexpr float kSizes[] = {11.5f, 14, 19};  // of ui::Font, in units
 
 constexpr char kVertex[] = R"(#version 300 es
@@ -127,6 +128,7 @@ void GlCanvas::beginFrame(int width, int height) {
     width_ = width;
     height_ = height;
     frame_++;
+    isIncomplete_ = false;
     vertices_.clear();
     parts_.clear();
     clip_.reset();
@@ -224,20 +226,34 @@ void GlCanvas::line(ui::Point from, ui::Point to, Color color, float thickness) 
 
 // ---------------------------------------------------------------- pictures
 
+template <typename Draw>
+GLuint GlCanvas::made(Kept& kept, bool isNew, const Draw& draw) {
+    kept.lastUse = frame_;
+    if (kept.texture.id() != 0) return kept.texture.id();
+    isIncomplete_ = true;
+    if (!isNew && frame_ - kept.triedAt < kTryAgain) return 0;
+    kept.triedAt = frame_;
+    const SurfaceHandle surface = draw();
+    if (!surface) return 0;
+    while (glGetError() != GL_NO_ERROR) {}  // of something before
+    gl::Texture texture(pixelsOf(*surface));
+    if (glGetError() == GL_NO_ERROR) kept.texture = std::move(texture);
+    return kept.texture.id();
+}
+
 void GlCanvas::icon(ui::Icon icon, const ui::Rect& rect, Color color) {
     const int side = std::max(1, static_cast<int>(std::lround(rect.w)));
     const auto [slot, isNew] = icons_.try_emplace({icon, side});
-    if (isNew) {
+    const GLuint texture = made(slot->second, isNew, [&] {
         const std::string svg = svgOf(icon);
         const StreamHandle source(SDL_IOFromConstMem(svg.data(), svg.size()));
         SurfaceHandle surface(source ? IMG_LoadSizedSVG_IO(source.get(), side, side) : nullptr);
         if (surface) surface.reset(SDL_ConvertSurface(surface.get(), SDL_PIXELFORMAT_RGBA32));
-        if (surface) slot->second.texture = gl::Texture(pixelsOf(*surface));
-    }
-    slot->second.lastUse = frame_;
-    if (slot->second.texture.id() == 0) return;
+        return surface;
+    });
+    if (texture == 0) return;
     const auto size = static_cast<float>(side);
-    add({std::round(rect.x), std::round(rect.y), size, size}, {.color = color, .texture = slot->second.texture.id()});
+    add({std::round(rect.x), std::round(rect.y), size, size}, {.color = color, .texture = texture});
 }
 
 const GlCanvas::Kept* GlCanvas::keep(const std::shared_ptr<const Pixels>& pixels) {
@@ -287,11 +303,7 @@ void GlCanvas::text(ui::Font font, std::string_view text, ui::Point topLeft, Col
     if (text.empty()) return;
     const auto [slot, isNew] = texts_.try_emplace({font, std::string(text)});
     Kept& kept = slot->second;
-    if (isNew) {
-        if (const SurfaceHandle surface = fonts_.render(faceOf(font), text, {255, 255, 255, 255})) kept.texture = gl::Texture(pixelsOf(*surface));
-    }
-    kept.lastUse = frame_;
-    if (kept.texture.id() == 0) return;
+    if (made(kept, isNew, [&] { return fonts_.render(faceOf(font), text, {255, 255, 255, 255}); }) == 0) return;
     const ui::Rect place{std::round(topLeft.x), std::round(topLeft.y), static_cast<float>(kept.texture.width), static_cast<float>(kept.texture.height)};
     add(place, {.color = color, .texture = kept.texture.id()});
 }

@@ -96,8 +96,8 @@ waits for them (`priority`, `operating-rate`). Utilities > Player stats shows ho
 A phone is shared with other apps, which take its time and its memory. Sound therefore has a third of a second ahead in the phone
 (`platform/android_speaker.cpp`, AAudio; SDL's way had 43 ms) and up to 0.7 seconds in `engine::Player`. `ui::App` looks at the memory of
 the phone every five seconds and listens to Android (`onTrimMemory`); when little is left, what is not on the screen goes: samples,
-thumbnails, decoders. `engine::Samples` paints only tiles that are seen, none while a movie plays, and gives its graphics back after
-five seconds without work.
+thumbnails, decoders. `engine::Samples` paints only tiles that are seen and gives its graphics back after
+five seconds without work. While a movie plays it decodes nothing, rests four times as long as it works, and shows each tile still before any of them moves.
 
 Videos over 1080 rows get a light copy in the background (`engine::LightCopies`: 540 rows, every picture whole), and only the preview reads it.
 `ExactFrames` has no way to it, so nothing of a copy can get into a movie. A decoder that fails is not the end of a video:

@@ -12,6 +12,7 @@ namespace {
 using ui::Key;
 using ui::PointerAction;
 
+constexpr Sint32 kIncompleteMs = 50;  // until the next frame when something is missing from the last
 constexpr Sint32 kKeyboardMs = 80;  // how often to look at the keyboard while text can be typed
 constexpr float kUnitsAcross = 392, kWidestInDp = 480;
 
@@ -111,6 +112,7 @@ void SdlWindow::waitForEvents(const ui::App& app) {
     auto wait = static_cast<Sint32>(app.nextFrame() * 1000);
     // The keyboard slides in and out without telling.
     if (keyboardHeight_ > 0 || SDL_TextInputActive(window_.get())) wait = std::min(wait, kKeyboardMs);
+    if (canvas_ && canvas_->isIncomplete()) wait = std::min(wait, kIncompleteMs);
     if (fitted_ && wait > 0) SDL_WaitEventTimeout(nullptr, wait);
 }
 

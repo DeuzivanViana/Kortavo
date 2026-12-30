@@ -22,6 +22,8 @@ public:
 
     void beginFrame(int width, int height);
     void endFrame();
+    // Whether an icon or a text of the last frame could not be made. Another frame may bring it.
+    bool isIncomplete() const { return isIncomplete_; }
 
     void fill(const ui::Rect& rect, Color color, float radius) override;
     void outline(const ui::Rect& rect, Color color, float radius, float thickness) override;
@@ -52,7 +54,7 @@ private:
     // A texture made from something else, dropped when it has not been drawn for a while.
     struct Kept {
         gl::Texture texture;
-        uint64_t lastUse = 0;
+        uint64_t lastUse = 0, triedAt = 0;
         std::weak_ptr<const Pixels> of;  // of pictures
     };
     struct Look {
@@ -62,6 +64,10 @@ private:
         float left = 0, top = 0, right = 1, bottom = 1;  // of the texture
     };
 
+    // Its texture, from the surface that `draw` gives. When memory is short that can fail: then it is tried again a little
+    // later, or a button would stay invisible for as long as it is looked at. 0 while there is none.
+    template <typename Draw>
+    GLuint made(Kept& kept, bool isNew, const Draw& draw);
     const Kept* keep(const std::shared_ptr<const Pixels>& pixels);
     void add(ui::Point middle, float halfX, float halfY, ui::Point along, const Look& look);
     void add(const ui::Rect& rect, const Look& look) { add(rect.center(), rect.w / 2, rect.h / 2, {1, 0}, look); }
@@ -83,6 +89,7 @@ private:
     std::unique_ptr<gl::Program> squares_;
     std::unique_ptr<gl::Target> unfinished_;
     uint64_t frame_ = 0;
+    bool isIncomplete_ = false;
     int width_ = 0, height_ = 0;
 };
 
