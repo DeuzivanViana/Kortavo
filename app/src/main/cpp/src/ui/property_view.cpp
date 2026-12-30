@@ -1,7 +1,9 @@
 #include "ui/property_view.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "render/catalog.h"
 
@@ -63,6 +65,17 @@ std::string PropertyView::text(float value) const {
         case Unit::Factor: break;
     }
     return percent(value);
+}
+
+std::optional<float> PropertyView::parsed(std::string_view text) const {
+    std::string number(text);
+    std::replace(number.begin(), number.end(), ',', '.');
+    char* end = nullptr;
+    float value = std::strtof(number.c_str(), &end);
+    if (end == number.c_str() || !std::isfinite(value)) return std::nullopt;
+    if (unit_ == Unit::Signed || unit_ == Unit::Percent || unit_ == Unit::Factor) value /= 100;
+    if (unit_ == Unit::Count) value = std::round(value);
+    return std::clamp(value, std::min(from_, to_), std::max(from_, to_));
 }
 
 }  // namespace kortavo::ui

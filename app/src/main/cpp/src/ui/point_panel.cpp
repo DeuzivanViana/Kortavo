@@ -3,6 +3,7 @@
 #include <numbers>
 #include <set>
 
+#include "edit/point_snapping.h"
 #include "edit/points.h"
 #include "render/shape_source.h"
 #include "studio/outlining.h"
@@ -21,6 +22,7 @@ using timeline::ShapeContent;
 constexpr float kReach = 24;       // of a finger, in units
 constexpr float kOnTheWay = 16;    // so near to the outline, a new point lies on it
 constexpr float kFine = 0.3f;      // how much slower than the finger the pad moves a point
+constexpr float kSticks = 7, kSticksFine = 3;  // how far a line pulls, in units: under the finger, and from the pad
 constexpr float kMagnified = 4;
 constexpr Color kShade{0, 0, 0, 150}, kUnderLine{40, 40, 40, 255};  // behind points and lines, which may lie on any picture
 constexpr float kRoomy = 15;       // with less room for each point, those of the other contours are drawn small
@@ -36,7 +38,7 @@ public:
     }
 
     std::string_view title() const override { return contours_ ? "Contours" : adds_ ? "Tap where a new point goes" : "Edit points"; }
-    float height() const override { return 330; }
+    float height() const override { return 366; }
     bool stillFits() const override { return ClipPanel::stillFits() && clip().as<ShapeContent>() != nullptr && shape().outline == "path"; }
 
     bool looksClosely() const override { return true; }
@@ -58,18 +60,22 @@ public:
         drawTools(p, rect.cutTop(p.u(40)));
         rect.cutTop(p.u(4));
         if (contours_) return drawContours(p, rect);
+        drawWalk(p, rect.cutTop(p.u(34)));
+        rect.cutTop(p.u(4));
         drawEasings(p, rect);
         if (!chosen_.empty()) drawRound(p, rect.cutBottom(p.u(Column::kRow)));
         rect.cutBottom(p.u(4));
-        const Rect lens = rect.cutRight(std::min(rect.h, rect.w * 0.45f));
-        rect.cutRight(p.u(8));
+        if (preferences().get().pointLens) {
+            drawLens(p, rect.cutLeft(std::min(rect.h, rect.w * 0.45f)));
+            rect.cutLeft(p.u(8));
+        }
         drawPad(p, rect);
-        drawLens(p, lens);
     }
 
     void drawOver(Painter& p, const Rect& movie) override {
         forget();
         if (!look(p, movie)) return;
+        drawGuides(p, view_);
         drawPath(p, view_, false);
         p.onTouch(movie, [this](Point at) { tap(at); });
         p.onDrag(movie, {.begin = [this](Point at) { take(at); }, .move = [this](Point at, Point delta) { drag(at, delta); }, .end = [this](Point) { letGo(); }});
@@ -103,6 +109,7 @@ private:
         }
     };
 
+    storage::PreferencesFile& preferences() const { return session().tools().preferences; }
     const ShapeContent& shape() const { return *clip().as<ShapeContent>(); }
     const Node& nodeAt(NodePlace place) const { return shape().path[place.contour].nodes[place.node]; }
     timeline::Point half() const { return {std::max(shape().width.at(local()), 0.002f) / 2, std::max(shape().height.at(local()), 0.002f) / 2}; }
@@ -130,7 +137,7 @@ private:
     // ---------------------------------------------------------------- the tools
 
     void drawTools(Painter& p, Rect bar) {
-        const float width = bar.w / 9;
+        const float width = bar.w / 8;
         const bool any = !chosen_.empty();
         const auto tool = [&](Icon icon, bool enabled, Painter::Action action, bool on = false, Color ink = color::text) {
             const Rect place = bar.cutLeft(width);
@@ -146,12 +153,34 @@ private:
         tool(Icon::Delete, any, [this] { remove(); }, false, any ? color::danger : color::faint);
         tool(smooth ? Icon::Corner : Icon::Smooth, any, [this, smooth] { changeOnce([&](ShapeContent& s, Micros) { edit::setSmooth(s, chosen(), !smooth, half()); }); });
         tool(Icon::Select, true, [this] { chooseContour(); });
-        tool(Icon::Back, true, [this] { step(-1); });
         tool(Icon::Previous, true, [this] { goToKey(-1); });
         const bool isKey = edit::hasKey(shape(), local());
         tool(isKey ? Icon::KeyframeOn : Icon::Keyframe, true, [this, isKey] { changeOnce([isKey](ShapeContent& s, Micros at) { edit::setKey(s, at, !isKey); }); }, false,
              edit::isMoving(shape()) ? color::key : color::text);
         tool(Icon::Next, true, [this] { goToKey(1); });
+    }
+
+    // From point to point without touching the picture, and how the finger moves them.
+    void drawWalk(Painter& p, Rect bar) {
+        const size_t count = shape().path[contour_].nodes.size();
+        const std::string where = chosen_.size() == 1 ? std::to_string(chosen_.begin()->node + 1) + " of " + std::to_string(count) : std::to_string(chosen_.empty() ? count : chosen_.size()) + (chosen_.empty() ? " points" : " chosen");
+        Rect walk = bar.cutLeft(p.u(168));
+        p.canvas.fill(walk, color::raised, p.u(radius::medium));
+        p.iconButton(walk.cutLeft(p.u(44)), Icon::Back, [this] { step(-1); });
+        p.iconButton(walk.cutRight(p.u(44)), Icon::Forward, [this] { step(1); });
+        p.label(walk, where, Font::Body, color::text, Side::Center);
+        const auto option = [&](Icon icon, bool storage::Preferences::*member, std::string_view on, std::string_view off) {
+            const bool now = preferences().get().*member;
+            const Rect place = bar.cutRight(p.u(44));
+            if (now) p.canvas.fill(place.centered(p.u(34)), color::raised, p.u(radius::medium));
+            p.iconButton(place, icon, [this, member, says = std::string(now ? off : on)] {
+                preferences().change([member](storage::Preferences& to) { to.*member = !(to.*member); });
+                session().say(says);
+            }, now ? color::accent : color::muted);
+        };
+        option(Icon::Search, &storage::Preferences::pointLens, "The magnifier is shown", "The magnifier is hidden");
+        option(Icon::Magnet, &storage::Preferences::pointSnapping, "Points stick to the grid, the middle and each other", "Points move freely");
+        option(preferences().get().pointLock ? Icon::Lock : Icon::Unlock, &storage::Preferences::pointLock, "Locked: a touch on the picture only chooses, the pad moves", "Points can be dragged on the picture");
     }
 
     void remove() {
@@ -257,17 +286,60 @@ private:
 
     // ---------------------------------------------------------------- pad and magnifier
 
+    // Moves all chosen points so that `anchor` gets to `wanted`, or to what it sticks to near there.
+    void moveTo(NodePlace anchor, timeline::Point wanted, float reach) {
+        guides_ = {};
+        if (preferences().get().pointSnapping) {
+            // On the screen always as far, but never past the next line of the grid.
+            const float within = std::min(reach * unit_ / std::max(std::hypot(view_.acrossX, view_.acrossY), 1.0f), edit::kPointGrid / 2);
+            guides_ = edit::snapPoint(edit::restingPoints(shape(), chosen(), local()), wanted, half(), within);
+            wanted = guides_.place;
+        }
+        change("move points", [&](ShapeContent& s, Micros at) {
+            const Node& node = s.path[anchor.contour].nodes[anchor.node];
+            edit::moveNodes(s, chosen(), at, {wanted.x - node.x.at(at), wanted.y - node.y.at(at)});
+        });
+    }
+
+    void drawGuides(Painter& p, const View& view) const {
+        constexpr float kFar = 2;  // canvas heights: over the whole picture
+        const auto draw = [&](Point from, Point to) { p.canvas.line(view.heights(from), view.heights(to), color::accent, p.u(1)); };
+        if (guides_.guideAcross) draw({*guides_.guideAcross * view.half.x, -kFar}, {*guides_.guideAcross * view.half.x, kFar});
+        if (guides_.guideDown) draw({-kFar, *guides_.guideDown * view.half.y}, {kFar, *guides_.guideDown * view.half.y});
+    }
+
+    // The lines points stick to, as far as the magnifier sees.
+    void drawGrid(Painter& p, const View& view, const Rect& window) const {
+        const float d = view.acrossX * view.downY - view.downX * view.acrossY;
+        if (std::fabs(d) < 1e-6f) return;
+        const float reach = std::hypot(window.w, window.h) / 2 / std::sqrt(std::fabs(d));
+        const Point way{window.center().x - view.middle.x, window.center().y - view.middle.y};
+        const Point middle{(way.x * view.downY - way.y * view.downX) / d, (way.y * view.acrossX - way.x * view.acrossY) / d};
+        const int lines = std::min(static_cast<int>(reach / edit::kPointGrid) + 1, 24);
+        const auto nearest = [](float at) { return std::round(at / edit::kPointGrid) * edit::kPointGrid; };
+        for (int i = -lines; i <= lines; i++) {
+            const float x = nearest(middle.x) + static_cast<float>(i) * edit::kPointGrid, y = nearest(middle.y) + static_cast<float>(i) * edit::kPointGrid;
+            p.canvas.line(view.heights({x, middle.y - reach}), view.heights({x, middle.y + reach}), color::onPicture.withAlpha(0.16f), p.u(0.8f));
+            p.canvas.line(view.heights({middle.x - reach, y}), view.heights({middle.x + reach, y}), color::onPicture.withAlpha(0.16f), p.u(0.8f));
+        }
+    }
+
     void drawPad(Painter& p, const Rect& rect) {
         p.canvas.fill(rect, color::raised, p.u(radius::large));
         const std::string_view hint = chosen_.empty() ? "Tap a point on the picture, or draw a box around some" : chosen_.size() == 1 ? "Swipe here to move the point in small steps" : "Swipe here to move the points in small steps";
         p.paragraph(rect.inset(p.u(14), p.u(14)), hint, Font::Small, color::muted);
-        p.onDrag(rect, {.begin = [this](Point) { gone_ = {}; },
-                        .move = [this](Point, Point delta) {
-                            const Point way = view_.inverse({(delta.x - gone_.x) * kFine, (delta.y - gone_.y) * kFine});
-                            gone_ = delta;
-                            change("move points", [&](ShapeContent& s, Micros at) { edit::moveNodes(s, chosen(), at, {way.x, way.y}); });
+        p.onDrag(rect, {.begin = [this](Point) {
+                            if (!chosen_.empty()) start_ = placeOf(*chosen_.begin());
                         },
-                        .end = [this](Point) { session().release(); }});
+                        .move = [this](Point, Point delta) {
+                            if (chosen_.empty()) return;
+                            const Point way = view_.inverse({delta.x * kFine, delta.y * kFine});
+                            moveTo(*chosen_.begin(), {start_.x + way.x, start_.y + way.y}, kSticksFine);
+                        },
+                        .end = [this](Point) {
+                            guides_ = {};
+                            session().release();
+                        }});
     }
 
     void drawLens(Painter& p, const Rect& rect) {
@@ -276,8 +348,14 @@ private:
         const Point from = focus(), to = rect.center();
         const Rect large{to.x + (movie_.x - from.x) * kMagnified, to.y + (movie_.y - from.y) * kMagnified, movie_.w * kMagnified, movie_.h * kMagnified};
         if (const unsigned texture = session().stage().texture(); texture != 0) p.canvas.movie(texture, large);
-        drawPath(p, view_.magnified(kMagnified, from, to), true, rect);
-        p.canvas.outline(rect, color::line, 0, p.u(1));
+        const View near = view_.magnified(kMagnified, from, to);
+        if (preferences().get().pointSnapping) drawGrid(p, near, rect);
+        drawGuides(p, near);
+        drawPath(p, near, true, rect);
+        // A frame in the color of the panel, wide enough to cover the corners of all that.
+        const float round = p.u(radius::large);
+        p.canvas.outline(rect.inset(-round, -round), color::surface, 2 * round, round);
+        p.canvas.outline(rect, color::line, round, p.u(1));
     }
 
     // What the magnifier looks at.
@@ -305,6 +383,7 @@ private:
         return false;
     }
 
+    timeline::Point placeOf(NodePlace place) const { return {nodeAt(place).x.at(local()), nodeAt(place).y.at(local())}; }
     Point nodePlace(const View& view, NodePlace place) const { return view.place(nodeAt(place).x.at(local()), nodeAt(place).y.at(local())); }
     Point handlePlace(const View& view, NodePlace place, Handle handle) const {
         const Node& node = nodeAt(place);
@@ -426,11 +505,16 @@ private:
     // ---------------------------------------------------------------- a finger that moves
 
     void take(Point at) {
-        gone_ = {};
         held_.reset();
         heldHandle_.reset();
         box_.reset();
         if (adds_) return;
+        // Locked, a finger that slips changes nothing: it chooses, or draws a box.
+        if (preferences().get().pointLock) {
+            if (const auto place = nearestNode(at)) choose(*place);
+            else beginBox(at);
+            return;
+        }
         if (chosen_.size() <= 2) {
             float nearest = kReach * unit_;
             for (const NodePlace place : chosen_) {
@@ -449,7 +533,9 @@ private:
             }
         }
         if (held_) {
-            if (heldHandle_) {
+            if (!heldHandle_) {
+                start_ = placeOf(*held_);
+            } else {
                 const Node& node = nodeAt(*held_);
                 const bool isOut = *heldHandle_ == Handle::Out;
                 start_ = {(isOut ? node.outX : node.inX).at(local()), (isOut ? node.outY : node.inY).at(local())};
@@ -459,10 +545,15 @@ private:
         held_ = nearestNode(at);
         if (held_) {
             if (!chosen_.contains(*held_)) choose(*held_);
+            start_ = placeOf(*held_);
         } else {
-            box_ = Rect{at.x, at.y, 0, 0};
-            corner_ = at;
+            beginBox(at);
         }
+    }
+
+    void beginBox(Point at) {
+        box_ = Rect{at.x, at.y, 0, 0};
+        corner_ = at;
     }
 
     void drag(Point at, Point delta) {
@@ -473,12 +564,13 @@ private:
         if (!held_ || !edit::exists(shape(), *held_)) return;
         if (heldHandle_) {
             const Point way = view_.inverse(delta);
-            change("move handle", [&](ShapeContent& s, Micros time) { edit::moveHandle(s, *held_, *heldHandle_, time, {start_.x + way.x, start_.y + way.y}, half()); });
+            timeline::Point end{start_.x + way.x, start_.y + way.y};
+            if (preferences().get().pointSnapping) end = edit::snapHandle(end, half());
+            change("move handle", [&](ShapeContent& s, Micros time) { edit::moveHandle(s, *held_, *heldHandle_, time, end, half()); });
             return;
         }
-        const Point way = view_.inverse({delta.x - gone_.x, delta.y - gone_.y});
-        gone_ = delta;
-        change("move points", [&](ShapeContent& s, Micros time) { edit::moveNodes(s, chosen(), time, {way.x, way.y}); });
+        const Point way = view_.inverse(delta);
+        moveTo(*held_, {start_.x + way.x, start_.y + way.y}, kSticks);
     }
 
     void letGo() {
@@ -494,6 +586,7 @@ private:
         box_.reset();
         held_.reset();
         heldHandle_.reset();
+        guides_ = {};
         session().release();
     }
 
@@ -509,8 +602,9 @@ private:
     std::optional<NodePlace> held_;
     std::optional<Handle> heldHandle_;
     std::optional<Rect> box_;
-    Point corner_, gone_;
-    timeline::Point start_;
+    Point corner_;
+    timeline::Point start_;  // of the point or handle it holds
+    edit::PointSnap guides_{};
 };
 
 }  // namespace

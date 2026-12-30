@@ -13,6 +13,8 @@ struct Preferences {
     Preview preview = Preview::Auto;
     bool vibration = true, snapping = true;
     bool thirds = false, safeAreas = false, scopes = false;  // over the preview, never in the movie
+    bool transformPad = false;  // moving, sizing and turning by dragging in an area instead of on sliders
+    bool pointLens = true, pointSnapping = false, pointLock = false;  // while points are edited
 
     int ratioWidth = 9, ratioHeight = 16;  // of new projects
     bool formatOfFirst = true;             // they take the one of the first video instead

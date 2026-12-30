@@ -14,8 +14,10 @@ PanelPtr speed(Desk& desk);
 PanelPtr volume(Desk& desk);
 PanelPtr steady(Desk& desk);
 PanelPtr animation(Desk& desk);
-PanelPtr transform(Desk& desk);
 PanelPtr blend(Desk& desk);
+
+// ---------------------------------------------------------------- its place, size and turn: transform_panel.cpp
+PanelPtr transform(Desk& desk);
 
 // ---------------------------------------------------------------- its picture: look_panels.cpp
 PanelPtr filter(Desk& desk);

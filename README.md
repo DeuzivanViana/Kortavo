@@ -38,6 +38,7 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   itself, and copies in a row or a circle. All of it moves.
 - **Points**: any text or shape turns into an outline to form by hand: move, add and take away points, bend curves with
   their handles, round single corners, cut holes with more contours, and let the form change from keyframe to keyframe.
+  Points can stick to a grid, the middle and each other, and be locked against slips.
 - **Texts and captions**: 13 ready looks, fonts, outline, shadow, box, words that light up as they are said. SRT and WebVTT files go in and
   out.
 - **Captions from speech**: whisper.cpp writes them on the phone itself, word by word, in the language it hears, and can

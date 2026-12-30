@@ -1,5 +1,6 @@
 #include <array>
 #include <cmath>
+#include <cstdio>
 
 #include "ui/panels.h"
 
@@ -12,6 +13,14 @@ using timeline::Easing;
 using timeline::Property;
 
 constexpr float kHighest = 1.6f, kLowest = -0.6f;  // of the curve, so that it can overshoot
+constexpr float kSpeedPart = 0.3f;                 // of the height, for the fastest moment
+
+// Hundredths matter between two keyframes.
+std::string secondsText(Micros time) {
+    char text[24];
+    std::snprintf(text, sizeof text, "%.2f s", toSeconds(time));
+    return text;
+}
 
 // Every number of the clip that can move: its keyframes on a line of time, and the way between two of them as a curve.
 class KeyPanel final : public ClipPanel {
@@ -27,7 +36,7 @@ public:
     }
 
     std::string_view title() const override { return "Keyframes"; }
-    float height() const override { return 330; }
+    float height() const override { return 400; }
 
     void draw(Painter& p, Rect rect) override {
         if (!property_->fits(clip())) property_ = &firstOf(clip());
@@ -120,17 +129,16 @@ private:
                         Font::Small, color::muted);
             return;
         }
-        const float side = std::min(rect.h, p.u(150));
-        drawCurve(p, rect.cutLeft(side), key->easing);
-        rect.cutLeft(p.u(12));
-        const Painter::Clipped clipped = p.clip(rect);
         const std::span<const timeline::EasingEntry> ways = timeline::easings();
-        const float gap = p.u(6), width = (rect.w - gap) / 2, height = p.u(32);
-        p.scroll(rect, ways_, static_cast<float>((ways.size() + 1) / 2) * (height + gap), Axis::Down);
-        for (size_t i = 0; i < ways.size(); i++) {
-            const Rect place{rect.x + static_cast<float>(i % 2) * (width + gap), rect.y + static_cast<float>(i / 2) * (height + gap) - ways_.at, width, height};
-            if (p.visible(place)) p.chip(place, ways[i].label, ways[i].easing == key->easing, [this, easing = ways[i].easing] { setEasing(easing); });
+        std::vector<std::string_view> names;
+        int current = -1;
+        for (const timeline::EasingEntry& way : ways) {
+            if (way.easing == key->easing) current = static_cast<int>(names.size());
+            names.push_back(way.label);
         }
+        p.chips(rect.cutBottom(p.u(32)), names, current, ways_, [this, ways](int i) { setEasing(ways[static_cast<size_t>(i)].easing); });
+        rect.cutBottom(p.u(8));
+        drawCurve(p, rect, *key);
     }
 
     void setEasing(const Easing& easing) const {
@@ -138,19 +146,43 @@ private:
         session().release();
     }
 
-    void drawCurve(Painter& p, const Rect& rect, const Easing& easing) {
+    // The value over the time between two keyframes, on a grid that tells both; and how fast it changes, faintly.
+    void drawCurve(Painter& p, const Rect& rect, const timeline::Keyframe& key) {
+        const Easing easing = key.easing;
+        const timeline::Keyframe* next = value().after(key.at);
+        if (next == nullptr) return;
         p.canvas.fill(rect, color::raised, p.u(radius::medium));
-        const Rect box = rect.inset(p.u(12), p.u(4));
+        const Rect box{rect.x + p.u(50), rect.y + p.u(6), rect.w - p.u(62), rect.h - p.u(26)};
         const auto placeOf = [&](float x, float y) { return Point{box.x + x * box.w, box.y + (kHighest - y) / (kHighest - kLowest) * box.h}; };
-        for (const float level : {0.0f, 1.0f}) p.canvas.line(placeOf(0, level), placeOf(1, level), color::line, p.u(1));
-        constexpr int kSteps = 40;
-        Point last = placeOf(0, 0);
-        for (int i = 1; i <= kSteps; i++) {
-            const float t = static_cast<float>(i) / kSteps;
-            const Point next = placeOf(t, easing.at(t));
-            p.canvas.line(last, next, color::text, p.u(2));
-            last = next;
+        const auto level = [&](float at, float strength) { p.canvas.line(placeOf(0, at), placeOf(1, at), color::line.withAlpha(strength), p.u(1)); };
+        for (int i = -2; i <= 6; i++) level(static_cast<float>(i) / 4, i == 0 || i == 4 ? 1 : 0.4f);
+        for (int i = 0; i <= 8; i++) p.canvas.line(placeOf(static_cast<float>(i) / 8, kHighest), placeOf(static_cast<float>(i) / 8, kLowest), color::line.withAlpha(i % 4 == 0 ? 0.9f : 0.4f), p.u(1));
+
+        const PropertyView view(*property_, clip());
+        for (const float at : {0.0f, 0.5f, 1.0f}) {
+            const std::string shown = view.text(key.value + (next->value - key.value) * at);
+            p.label({rect.x + p.u(4), placeOf(0, at).y - p.u(8), p.u(42), p.u(16)}, shown, Font::Small, at == 0.5f ? color::faint : color::muted, Side::Right);
+            const Micros time = key.at + static_cast<Micros>(static_cast<double>(next->at - key.at) * at);
+            const Side side = at == 0 ? Side::Left : at == 1 ? Side::Right : Side::Center;
+            p.label({box.x, box.bottom() + p.u(2), box.w, p.u(16)}, secondsText(time), Font::Small, at == 0.5f ? color::faint : color::muted, side);
         }
+
+        constexpr int kSteps = 64;
+        std::array<float, kSteps + 1> values;
+        for (int i = 0; i <= kSteps; i++) values[static_cast<size_t>(i)] = easing.at(static_cast<float>(i) / kSteps);
+        const auto way = [&values](int i) { return std::fabs(values[static_cast<size_t>(i)] - values[static_cast<size_t>(i - 1)]); };
+        float fastest = 0;
+        for (int i = 1; i <= kSteps; i++) fastest = std::max(fastest, way(i));
+        const auto speedAt = [&](int i) { return Point{box.x + (static_cast<float>(i) - 0.5f) / kSteps * box.w, box.bottom() - way(i) / std::max(fastest, 1e-6f) * box.h * kSpeedPart}; };
+        for (int i = 2; i <= kSteps; i++) p.canvas.line(speedAt(i - 1), speedAt(i), color::accent.withAlpha(0.4f), p.u(1.2f));
+        for (int i = 1; i <= kSteps; i++) p.canvas.line(placeOf(static_cast<float>(i - 1) / kSteps, values[static_cast<size_t>(i - 1)]), placeOf(static_cast<float>(i) / kSteps, values[static_cast<size_t>(i)]), color::text, p.u(2));
+        p.label({box.x, box.y, box.w - p.u(4), p.u(16)}, "Speed", Font::Small, color::accent.withAlpha(0.7f), Side::Right);
+
+        // Where the playhead is.
+        const float now = std::clamp(static_cast<float>(local() - key.at) / static_cast<float>(std::max<Micros>(next->at - key.at, 1)), 0.0f, 1.0f);
+        const Point dot = placeOf(now, easing.at(now));
+        p.canvas.line({dot.x, box.y}, {dot.x, box.bottom()}, color::accent.withAlpha(0.6f), p.u(1));
+        p.canvas.fill({dot.x - p.u(5), dot.y - p.u(5), p.u(10), p.u(10)}, color::accent, p.u(5));
         if (easing.kind != Easing::Kind::Curve) return;
         for (const bool first : {true, false}) {
             const Point end = placeOf(first ? 0 : 1, first ? 0 : 1), handle = first ? placeOf(easing.x1, easing.y1) : placeOf(easing.x2, easing.y2);

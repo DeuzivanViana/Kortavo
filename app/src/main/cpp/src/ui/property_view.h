@@ -1,6 +1,8 @@
 #pragma once
 
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "timeline/properties.h"
 #include "ui/painter.h"
@@ -19,6 +21,8 @@ public:
     float toSlider(float value) const;
     float fromSlider(float place) const;
     std::string text(float value) const;
+    // The value someone typed, with or without its unit, kept within what the slider allows. None when it is no number.
+    std::optional<float> parsed(std::string_view text) const;
 
     std::string label;
     std::string owner;  // the effect it belongs to, if any

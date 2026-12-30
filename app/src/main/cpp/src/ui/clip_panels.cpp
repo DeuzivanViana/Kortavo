@@ -172,34 +172,6 @@ private:
     Scroll tabs_, list_;
 };
 
-// ---------------------------------------------------------------- place, size, turn
-
-class TransformPanel final : public ClipPanel {
-public:
-    using ClipPanel::ClipPanel;
-
-    std::string_view title() const override { return "Transform"; }
-    float height() const override { return 268; }
-
-    void draw(Painter& p, Rect rect) override {
-        Rect buttons = rect.cutBottom(p.u(38));
-        const float gap = p.u(8), width = (buttons.w - 2 * gap) / 3;
-        p.button(buttons.cutLeft(width), "Mirror", [this] { apply([](Clip& c) { c.look.transform.flipX = !c.look.transform.flipX; }); }, ButtonStyle::Plain, Icon::Flip);
-        buttons.cutLeft(gap);
-        p.button(buttons.cutLeft(width), "Flip", [this] { apply([](Clip& c) { c.look.transform.flipY = !c.look.transform.flipY; }); });
-        buttons.cutLeft(gap);
-        p.button(buttons, "Reset", [this] { apply([](Clip& c) { c.look.transform = {}; }); });
-        rect.cutBottom(p.u(6));
-
-        Column rows(p, rect, scroll_, length_);
-        for (const std::string_view id : {"scale", "rotation", "x", "y", "opacity", "tilt-x", "tilt-y", "blur"}) animate(p, rows, id);
-    }
-
-private:
-    Scroll scroll_;
-    float length_ = 0;
-};
-
 // ---------------------------------------------------------------- how it mixes with what is below
 
 class BlendPanel final : public ClipPanel {
@@ -226,7 +198,6 @@ PanelPtr speed(Desk& desk) { return std::make_unique<SpeedPanel>(desk); }
 PanelPtr steady(Desk& desk) { return std::make_unique<SteadyPanel>(desk); }
 PanelPtr volume(Desk& desk) { return std::make_unique<VolumePanel>(desk); }
 PanelPtr animation(Desk& desk) { return std::make_unique<AnimationPanel>(desk); }
-PanelPtr transform(Desk& desk) { return std::make_unique<TransformPanel>(desk); }
 PanelPtr blend(Desk& desk) { return std::make_unique<BlendPanel>(desk); }
 
 }  // namespace kortavo::ui::panels

@@ -9,6 +9,7 @@ enum class Icon {
     Keyframe, KeyframeOn, Transform, Freeze, Detach, Lift, Drop, Transition, Style, Font, Align, Words,
     Media, Music, Text, Sticker, Overlay, Caption, Effect, Ratio, Background, Voice, Beat, Link, Unlink, Eye, EyeOff,
     Edit, Paste, Film, Picture, Flip, Snapshot, Import, Listen, Reverse, Steady, Level, Grip, Search, Points, Corner, Smooth, Contour, Select,
+    Forward, Lock, Unlock, Magnet, Sliders, Pad,
 };
 
 }  // namespace kortavo::ui

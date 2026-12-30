@@ -12,6 +12,12 @@ constexpr std::string_view linesOf(Icon icon) {
     switch (icon) {
         case Icon::Add: return R"(<path d="M12 5V19M5 12H19"/>)";
         case Icon::Back: return R"(<path d="M14.5 5.5L8 12L14.5 18.5"/>)";
+        case Icon::Forward: return R"(<path d="M9.5 5.5L16 12L9.5 18.5"/>)";
+        case Icon::Lock: return R"(<rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8 10.5V8A4 4 0 0 1 16 8V10.5M12 14V16.5"/>)";
+        case Icon::Unlock: return R"(<rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8 10.5V8A4 4 0 0 1 15.6 6.4M12 14V16.5"/>)";
+        case Icon::Magnet: return R"(<path d="M5 4H9.5V12A2.5 2.5 0 0 0 14.5 12V4H19V12A7 7 0 0 1 5 12ZM5 8H9.5M14.5 8H19"/>)";
+        case Icon::Sliders: return R"(<path d="M4 6.5H20M4 12H20M4 17.5H20"/><g fill="#fff"><circle cx="15" cy="6.5" r="1.8"/><circle cx="8" cy="12" r="1.8"/><circle cx="13" cy="17.5" r="1.8"/></g>)";
+        case Icon::Pad: return R"(<rect x="3.5" y="3.5" width="17" height="17" rx="3.4"/><path d="M12 7V17M7 12H17M10.5 8.4L12 6.9L13.5 8.4M10.5 15.6L12 17.1L13.5 15.6M8.4 10.5L6.9 12L8.4 13.5M15.6 10.5L17.1 12L15.6 13.5"/>)";
         case Icon::Previous: return R"(<path d="M15.5 6L9.5 12L15.5 18M6 6.5V17.5"/>)";
         case Icon::Reverse: return R"(<path fill="#fff" d="M11 6.5L4 12L11 17.5ZM19.5 6.5L12.5 12L19.5 17.5Z"/>)";
         case Icon::Steady: return R"(<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4H18.5A1.5 1.5 0 0 1 20 5.5V8M20 16V18.5A1.5 1.5 0 0 1 18.5 20H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M12 8V16M8 12H16"/>)";

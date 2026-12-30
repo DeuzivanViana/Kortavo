@@ -4,6 +4,7 @@
 #include "fakes.h"
 #include "ui/app.h"
 #include "ui/frame_pace.h"
+#include "ui/property_view.h"
 #include "ui/theme.h"
 #include "ui/throw.h"
 
@@ -76,6 +77,10 @@ public:
             return;
         }
         tap(found->at);
+    }
+    Point placeOf(const std::string& text) const {
+        const WrittenCanvas::Text* found = find(text);
+        return found == nullptr ? Point{} : found->at;
     }
     void tap(Point at) {
         app.onPointer(PointerAction::Down, at, now_);
@@ -384,4 +389,73 @@ TEST(a_format_on_the_first_page_begins_a_project) {
     User user;
     user.tap("1:1");
     CHECK(user.sees("Add media") && user.sees("1:1"));
+}
+
+TEST(points_are_walked_locked_and_drawn_without_a_magnifier) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Shapes");
+    user.tap("Star");
+    user.app.onKey(Key::Back);
+    user.look();
+    user.tap("Points");
+    CHECK(user.sees("1 of 10"));
+    const Point walk = user.placeOf("1 of 10");
+    user.tap(Point{walk.x + 62, walk.y});
+    CHECK(user.sees("2 of 10"));
+    user.tap(Point{walk.x - 62, walk.y});
+    user.tap(Point{walk.x - 62, walk.y});
+    CHECK(user.sees("10 of 10"));
+    // On the right: the lock, the magnet and the magnifier.
+    storage::PreferencesFile& preferences = user.app.tools().preferences;
+    user.tap(Point{358, walk.y});
+    CHECK(!preferences.get().pointLens);
+    user.tap(Point{314, walk.y});
+    CHECK(preferences.get().pointSnapping);
+    user.tap(Point{270, walk.y});
+    CHECK(preferences.get().pointLock);
+}
+
+TEST(a_clip_is_moved_on_a_pad_and_by_typed_values) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Shapes");
+    user.tap("Star");
+    user.app.onKey(Key::Back);
+    user.look();
+    user.tap("Transform");
+    CHECK(user.sees("Opacity"));
+    const Point center = user.placeOf("Center");
+    user.tap(Point{34, center.y});
+    CHECK(user.sees("Move") && user.sees("Tilt") && user.sees("Drag to move"));
+    const Point pad{120, user.placeOf("Drag to move").y - 40};
+    user.swipe(pad, {pad.x + 60, pad.y});
+    CHECK(user.sees("0%"));  // down it stayed
+    user.tap("0%");
+    CHECK(user.sees("Set"));
+    user.app.onKey(Key::Backspace);
+    user.app.onKey(Key::Backspace);
+    user.app.onText("25");
+    user.look();
+    user.tap("Set");
+    CHECK(user.sees("+25%"));
+    user.tap("Center");
+    CHECK(!user.sees("+25%"));
+}
+
+TEST(typed_values_are_understood) {
+    const timeline::Clip clip = timeline::Clip{};
+    const PropertyView across(timeline::property("x"), clip), turn(timeline::property("rotation"), clip), scale(timeline::property("scale"), clip);
+    CHECK_EQ(0.35f, *across.parsed("35"));
+    CHECK_EQ(-0.125f, *across.parsed("-12,5%"));
+    CHECK_EQ(1.0f, *across.parsed("900"));
+    CHECK_EQ(45.0f, *turn.parsed("45°"));
+    CHECK_EQ(1.5f, *scale.parsed("150"));
+    CHECK(!across.parsed("a lot") && !across.parsed("nan") && !across.parsed(""));
 }

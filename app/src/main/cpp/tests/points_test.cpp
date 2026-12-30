@@ -6,6 +6,7 @@
 #include "check.h"
 #include "edit/curves.h"
 #include "edit/operations.h"
+#include "edit/point_snapping.h"
 #include "edit/points.h"
 #include "edit/tracing.h"
 #include "render/shape_source.h"
@@ -168,4 +169,29 @@ TEST(a_text_on_its_track_becomes_a_shape_on_another) {
     CHECK(project.clip(text) != nullptr && project.clip(text)->as<ShapeContent>() != nullptr);
     CHECK_EQ(Micros{0}, project.clip(text)->start);
     CHECK(project.trackOf(text) != project.trackOf(other));
+}
+
+TEST(a_moved_point_sticks_to_the_middle_the_others_and_the_grid) {
+    ShapeContent shape = square();
+    const std::vector<Point> resting = restingPoints(shape, {{0, 0}}, 0);
+    CHECK_EQ(size_t{3}, resting.size());
+    // In line with the others across, at the middle down.
+    const PointSnap both = snapPoint(resting, {0.99f, 0.01f}, kSquare, 0.01f);
+    CHECK(both.place.x == 1 && both.guideAcross == 1.0f && both.place.y == 0 && both.guideDown == 0.0f);
+    // On the grid nothing needs a guide.
+    const PointSnap grid = snapPoint(resting, {0.352f, 0.37f}, kSquare, 0.005f);
+    CHECK(std::fabs(grid.place.x - 0.35f) < 1e-5f && !grid.guideAcross);
+    CHECK(std::fabs(grid.place.y - 0.35f) < 1e-5f && !grid.guideDown);
+    // As near on the screen in a shape that is wide.
+    CHECK(snapPoint(resting, {0.98f, 0.5f}, {1, 0.5f}, 0.01f).guideAcross == std::nullopt);
+}
+
+TEST(a_handle_sticks_every_fifteen_degrees) {
+    const Point level = snapHandle({0.4f, 0.01f}, kSquare);
+    CHECK(level.y == 0 && std::fabs(level.x - std::hypot(0.4f, 0.01f)) < 1e-5f);
+    const Point slanted = snapHandle({0.3f, 0.29f}, {0.5f, 0.5f});
+    CHECK(std::fabs(slanted.x - slanted.y) < 1e-5f);
+    const Point free = snapHandle({0.4f, 0.055f}, kSquare);
+    CHECK(free.x == 0.4f && free.y == 0.055f);
+    CHECK(length(snapHandle({0, 0}, kSquare)) == 0);
 }
