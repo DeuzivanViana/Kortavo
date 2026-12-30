@@ -7,7 +7,7 @@
 namespace kortavo::engine {
 namespace {
 
-constexpr size_t kMostIdle = 2;     // streams kept open though nothing shows them; phones have few decoders
+constexpr size_t kMostIdle = 1;     // streams kept open though nothing shows them; phones have few decoders
 constexpr size_t kMostClosing = 2;  // with more on their way out, new ones wait
 constexpr Micros kJump = kSecond / 2;  // from here on, a rough picture comes before the right one; a movie that plays may be so late
 constexpr auto kPatience = std::chrono::milliseconds(120);  // then what a slow decoder has reached is shown

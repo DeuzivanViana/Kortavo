@@ -93,6 +93,12 @@ What a phone decodes shares one chip. While a movie plays, `engine::AssetPreview
 wait, and a sound file stays open when the playhead goes to another place in it. As ExoPlayer does, decoders are told that somebody
 waits for them (`priority`, `operating-rate`). Utilities > Player stats shows how well a phone keeps up.
 
+A phone is shared with other apps, which take its time and its memory. Sound therefore has a third of a second ahead in the phone
+(`platform/android_speaker.cpp`, AAudio; SDL's way had 43 ms) and up to 0.7 seconds in `engine::Player`. `ui::App` looks at the memory of
+the phone every five seconds and listens to Android (`onTrimMemory`); when little is left, what is not on the screen goes: samples,
+thumbnails, decoders. `engine::Samples` paints only tiles that are seen, none while a movie plays, and gives its graphics back after
+five seconds without work.
+
 Videos over 1080 rows get a light copy in the background (`engine::LightCopies`: 540 rows, every picture whole), and only the preview reads it.
 `ExactFrames` has no way to it, so nothing of a copy can get into a movie. A decoder that fails is not the end of a video:
 `VideoReader` says so with a null, and the preview opens the file again.

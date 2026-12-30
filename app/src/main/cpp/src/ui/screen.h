@@ -58,6 +58,8 @@ public:
     // The program goes out of sight and may be ended without another word.
     virtual void onPause() {}
     virtual void onGraphicsLost() {}
+    // The phone has little left: what can be made again should go.
+    virtual void onLowMemory() {}
 };
 
 }  // namespace kortavo::ui

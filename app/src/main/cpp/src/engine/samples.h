@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -38,6 +39,10 @@ public:
     using Film = std::vector<std::shared_ptr<const Pixels>>;
     std::shared_ptr<const Film> film(SampleKind kind, std::string_view id);
 
+    // While a movie plays, nothing new is painted.
+    void hold(bool held);
+    // Lets go of those that are not on the screen.
+    void forgetUnseen();
     // Lets go of all of them. What is looked at is made again.
     void forgetAll();
 
@@ -55,8 +60,9 @@ private:
     };
 
     void work();
-    Key nextWish();       // what is on the screen now goes first
-    void forgetFilms();   // those not seen for a while, when there are many
+    // What is on the screen now, the latest first. Those that were scrolled away before their turn are dropped.
+    std::optional<Key> nextWish();
+    void forgetOld(bool all);  // those not seen for a while: when there are many, or all of them
 
     Graphics& graphics_;
     std::function<void()> wake_;
@@ -65,6 +71,7 @@ private:
     std::shared_ptr<const Pixels> base_;
     std::vector<Key> wishes_;
     std::map<Key, Slot> done_;
+    bool held_ = false;
     std::atomic<bool> ends_ = false;
     std::thread thread_;
 };

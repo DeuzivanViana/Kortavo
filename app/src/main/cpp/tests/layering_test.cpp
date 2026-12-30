@@ -28,7 +28,7 @@ const std::map<std::string, std::set<std::string>> kAllowed{
     {"gl", {"gl", "model", "render", "media", "timeline", "base", "GLES3", "GLES2", "EGL", "android"}},
     {"studio", {"studio", "model", "engine", "storage", "audio", "render", "captions", "media", "edit", "timeline", "base"}},
     {"ui", {"ui", "model", "studio", "engine", "storage", "audio", "render", "captions", "media", "edit", "timeline", "base"}},
-    {"platform", {"platform", "model", "ui", "studio", "gl", "engine", "storage", "audio", "render", "media", "captions", "timeline", "base", "SDL3", "SDL3_image", "SDL3_ttf", "nf", "GLES3", "EGL", "android", "sys"}},
+    {"platform", {"platform", "model", "ui", "studio", "gl", "engine", "storage", "audio", "render", "media", "captions", "timeline", "base", "SDL3", "SDL3_image", "SDL3_ttf", "nf", "GLES3", "EGL", "android", "aaudio", "sys"}},
 };
 
 // The folder in `#include "folder/file.h"` or `#include <folder/file.h>`; empty when there is none.

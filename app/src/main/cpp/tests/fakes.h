@@ -52,14 +52,21 @@ private:
 
 class GrayOffscreen final : public engine::OffscreenPainter {
 public:
-    Pixels paint(const render::FramePlan&, media::FrameProvider&, int width, int height) override { return Pixels::blank(width, height); }
+    explicit GrayOffscreen(std::atomic<int>* painted = nullptr) : painted_(painted) {}
+    Pixels paint(const render::FramePlan&, media::FrameProvider&, int width, int height) override {
+        if (painted_ != nullptr) ++*painted_;
+        return Pixels::blank(width, height);
+    }
+
+private:
+    std::atomic<int>* painted_;
 };
 
 class FakeGraphics final : public engine::Graphics {
 public:
-    std::atomic<int> painted{0};
+    std::atomic<int> painted{0}, small{0};  // small: without a window
     std::unique_ptr<render::FramePainter> makePainter() override { return std::make_unique<CountingPainter>(painted); }
-    std::unique_ptr<engine::OffscreenPainter> makeOffscreen() override { return std::make_unique<GrayOffscreen>(); }
+    std::unique_ptr<engine::OffscreenPainter> makeOffscreen() override { return std::make_unique<GrayOffscreen>(&small); }
     std::string name() const override { return "Test chip"; }
 };
 
@@ -108,7 +115,7 @@ public:
 // A phone nobody can hear.
 class SilentOutput final : public engine::AudioOutput {
 public:
-    bool start(std::function<void(float*, size_t)>) override { return false; }
+    bool start(Fill) override { return false; }
     void stop() override {}
     Micros latency() const override { return 0; }
 };

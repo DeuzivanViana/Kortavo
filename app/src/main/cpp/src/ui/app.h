@@ -26,7 +26,7 @@ public:
     void onText(std::string_view text);
     void onPause();
     void onGraphicsLost();
-    void onLowMemory() { samples_.forgetAll(); }
+    void onLowMemory();
 
     void update(uint64_t now);
     void draw(Canvas& canvas, uint64_t now);
@@ -71,6 +71,7 @@ private:
     std::unique_ptr<JobView> jobView_;  // null: the one for all jobs is made when it is drawn
     int viewed_ = 0;                    // the job it is for
     std::string message_;
+    uint64_t memoryAt_ = 0;  // when it is looked at again
     uint64_t messageUntil_ = 0, now_ = 0, lastDraw_ = 0;
     float nextFrame_ = 0;
     std::optional<std::pair<bool, Color>> bars_;  // as the phone was asked for them

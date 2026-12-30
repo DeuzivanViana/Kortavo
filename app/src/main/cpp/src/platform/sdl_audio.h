@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 
 #include "engine/devices.h"
 #include "platform/mailbox.h"
@@ -9,16 +10,19 @@
 
 namespace kortavo::platform {
 
+// The best one this device has.
+std::unique_ptr<engine::AudioOutput> makeSpeaker();
+
 class SdlSpeaker final : public engine::AudioOutput {
 public:
-    bool start(std::function<void(float* samples, size_t frames)> fill) override;
+    bool start(Fill fill) override;
     void stop() override { stream_.reset(); }
     Micros latency() const override { return latency_; }
 
 private:
     static void SDLCALL onWanted(void* self, SDL_AudioStream* stream, int wanted, int total);
 
-    std::function<void(float*, size_t)> fill_;
+    Fill fill_;
     std::vector<float> block_;  // of the thread of the loudspeaker
     std::atomic<Micros> latency_{0};
     AudioStreamHandle stream_;  // goes first: its thread uses the rest

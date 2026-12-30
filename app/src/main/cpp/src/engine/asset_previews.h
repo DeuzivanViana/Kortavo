@@ -37,6 +37,8 @@ public:
     // A phone has few decoders, and they share their speed: what is made here would hold up a movie that plays.
     enum class Work { All, Rough, None };  // Rough: no exact pictures; None: only what is in the folder
     void allow(Work work);
+    // Lets go of the pictures that were not asked for lately; they come back from the folder.
+    void forgetUnseen();
 
 private:
     struct Moment {
@@ -52,7 +54,7 @@ private:
     std::shared_ptr<const Pixels> nearest(const Moment& moment) const;
     void makeThumbnails();
     void makeWaveforms();
-    void forgetOld();
+    void forgetOld(size_t most);
     bool hasThumbnailToMake() const;
 
     media::MediaLibrary& library_;

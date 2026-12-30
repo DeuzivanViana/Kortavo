@@ -10,7 +10,8 @@ namespace kortavo::engine {
 namespace {
 
 constexpr size_t kMostWishes = 60;       // older ones have scrolled away
-constexpr size_t kMostThumbnails = 400;  // about 30 MB
+constexpr size_t kMostThumbnails = 160;  // about 14 MB; the folder has them all
+constexpr size_t kFewThumbnails = 50;    // about two screens
 constexpr int kFarthestStandIn = 12;     // steps from a picture that is missing to one shown in its place
 
 // A project that shows nothing but the asset.
@@ -169,20 +170,29 @@ void AssetPreviews::makeThumbnails() {
                 if (laterWishes_.size() > kMostWishes) laterWishes_.erase(laterWishes_.begin());
             }
         }
-        forgetOld();
+        forgetOld(kMostThumbnails);
         const bool rests = !hasThumbnailToMake();
         lock.unlock();
-        if (rests) frames.reset();  // gives the decoder back
+        if (rests) {  // gives the decoder and the graphics back
+            frames.reset();
+            painter.reset();
+        }
         if (wake_) wake_();
         lock.lock();
     }
 }
 
-void AssetPreviews::forgetOld() {
-    if (thumbnails_.size() <= kMostThumbnails) return;
-    const auto oldest = std::min_element(thumbnails_.begin(), thumbnails_.end(), [](const auto& a, const auto& b) { return a.second.lastUse < b.second.lastUse; });
-    for (std::vector<Wish>* wishes : {&thumbnailWishes_, &laterWishes_, &heldWishes_}) std::erase_if(*wishes, [&](const Wish& wish) { return wish.moment == oldest->first; });
-    thumbnails_.erase(oldest);
+void AssetPreviews::forgetUnseen() {
+    const std::lock_guard lock(mutex_);
+    forgetOld(kFewThumbnails);
+}
+
+void AssetPreviews::forgetOld(size_t most) {
+    while (thumbnails_.size() > most) {
+        const auto oldest = std::min_element(thumbnails_.begin(), thumbnails_.end(), [](const auto& a, const auto& b) { return a.second.lastUse < b.second.lastUse; });
+        for (std::vector<Wish>* wishes : {&thumbnailWishes_, &laterWishes_, &heldWishes_}) std::erase_if(*wishes, [&](const Wish& wish) { return wish.moment == oldest->first; });
+        thumbnails_.erase(oldest);
+    }
 }
 
 void AssetPreviews::makeWaveforms() {

@@ -24,6 +24,7 @@ public:
     bool wantsKeyboard() const override;
     bool wantsWholeScreen() const override { return wide_ && !export_; }
     void onPause() override;
+    void onLowMemory() override;
     void onGraphicsLost() override;
 
 private:

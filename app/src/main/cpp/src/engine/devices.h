@@ -16,11 +16,19 @@ namespace kortavo::engine {
 class AudioOutput {
 public:
     virtual ~AudioOutput() = default;
-    // `fill` writes pairs of samples at media::kSampleRate. False when there is no way to play.
-    virtual bool start(std::function<void(float* samples, size_t frames)> fill) = 0;
+    // Writes pairs of samples at media::kSampleRate and returns how many. The rest is silence.
+    using Fill = std::function<size_t(float* samples, size_t frames)>;
+    // False when there is no way to play.
+    virtual bool start(Fill fill) = 0;
+    // At once: what is still to be heard is dropped.
     virtual void stop() = 0;
     // How long after it was asked for a sound is heard.
     virtual Micros latency() const = 0;
+    // It keeps so much sound ahead that it can wait: where `fill` has nothing yet, it asks again a little later instead
+    // of being silent.
+    virtual bool isDeep() const { return false; }
+    // How many times it ran out of sound since start().
+    virtual int gaps() const { return 0; }
 };
 
 // The microphone.

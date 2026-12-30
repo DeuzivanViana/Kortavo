@@ -30,6 +30,7 @@ public:
 
     // The program goes out of sight: other apps may need the decoders. Does not wait, as Android does not either.
     void leave();
+    void closeUnseen() { frames_.closeUnseen(); }
     // Lets go of all decoders, which an export needs more.
     void rest();
     void setPlaying(bool playing) { frames_.setPlaying(playing); }

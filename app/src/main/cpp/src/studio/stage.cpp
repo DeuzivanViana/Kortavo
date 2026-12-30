@@ -51,7 +51,7 @@ std::vector<render::NeededFrame> comingUp(const timeline::Project& project, Micr
 engine::LightCopies::Wanted wantedBy(const storage::Preferences& preferences) {
     using Preview = storage::Preferences::Preview;
     using Wanted = engine::LightCopies::Wanted;
-    return preferences.preview == Preview::Sharp ? Wanted::None : preferences.preview == Preview::Smooth ? Wanted::ForAll : Wanted::ForLargeOnes;
+    return preferences.preview == Preview::Sharp ? Wanted::None : Wanted::ForLargeOnes;
 }
 
 }  // namespace

@@ -3,6 +3,7 @@
 #include "base/text.h"
 #include "base/time.h"
 #include "base/sha256.h"
+#include "base/memory.h"
 #include "check.h"
 #include "fakes.h"
 
@@ -52,4 +53,12 @@ TEST(a_file_is_known_by_its_sum) {
     CHECK_EQ(std::string("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"), sha256Of(path));
     CHECK(files::write(path, std::string(size_t{1} << 18, 'a')).ok());  // no more than one full piece
     CHECK_EQ(size_t{64}, sha256Of(path).size());
+}
+
+TEST(little_memory_is_noticed) {
+    CHECK(!kortavo::isMemoryTight("MemTotal:        7800000 kB\nMemFree: 90000 kB\nMemAvailable:    2400000 kB\n"));
+    CHECK(kortavo::isMemoryTight("MemTotal:        7800000 kB\nMemFree: 90000 kB\nMemAvailable:     800000 kB\n"));
+    CHECK(kortavo::isMemoryTight("MemTotal:        3800000 kB\nMemAvailable:     600000 kB\n"));
+    CHECK(!kortavo::isMemoryTight("MemTotal:        1900000 kB\nMemAvailable:     600000 kB\n"));  // small phones always have little
+    CHECK(!kortavo::isMemoryTight(""));
 }

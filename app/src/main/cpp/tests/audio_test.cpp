@@ -240,7 +240,7 @@ float steepest(const std::vector<float>& sound) {
 // A loudspeaker that asks when the test says so.
 class HandSpeaker final : public engine::AudioOutput {
 public:
-    bool start(std::function<void(float*, size_t)> fill) override {
+    bool start(Fill fill) override {
         const std::lock_guard lock(mutex_);
         fill_ = std::move(fill);
         return true;
@@ -263,7 +263,7 @@ public:
 
 private:
     std::mutex mutex_;
-    std::function<void(float*, size_t)> fill_;
+    Fill fill_;
 };
 
 }  // namespace
@@ -459,4 +459,86 @@ TEST(a_sound_decoder_that_was_taken_away_is_replaced) {
     library.soundBreaks = 1000;
     for (int64_t i = 3; i < 40; i++) mix(i);
     CHECK(library.opened <= 3);
+}
+
+namespace {
+
+// Has much sound ahead, as that of a phone: it plays from a queue, and asks for more whenever there is room.
+class DeepSpeaker final : public engine::AudioOutput {
+public:
+    ~DeepSpeaker() override { stop(); }
+    bool start(Fill fill) override {
+        ends_ = false;
+        thread_ = std::thread([this, fill = std::move(fill)] {
+            std::vector<float> block(512 * 2);
+            auto drained = std::chrono::steady_clock::now();
+            while (!ends_) {
+                const auto now = std::chrono::steady_clock::now();
+                if (queue_ > std::chrono::milliseconds(300) + now - drained) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    continue;
+                }
+                const size_t count = fill(block.data(), 512);
+                if (count == 0) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    continue;
+                }
+                if (queue_.count() == 0) drained = now;
+                if (queue_.count() > 0 && now - drained > queue_) gaps_++;
+                queue_ += std::chrono::microseconds(media::samplesToTime(512));
+                const std::lock_guard lock(mutex_);
+                heard.insert(heard.end(), block.begin(), block.end());
+            }
+        });
+        return true;
+    }
+    void stop() override {
+        ends_ = true;
+        if (thread_.joinable()) thread_.join();
+        queue_ = {};
+    }
+    Micros latency() const override { return 0; }
+    bool isDeep() const override { return true; }
+    int gaps() const override { return gaps_; }
+    std::vector<float> takeHeard() {
+        const std::lock_guard lock(mutex_);
+        return std::exchange(heard, {});
+    }
+
+private:
+    std::chrono::steady_clock::duration queue_{};
+    std::atomic<bool> ends_{true};
+    std::atomic<int> gaps_{0};
+    std::mutex mutex_;
+    std::vector<float> heard;
+    std::thread thread_;
+};
+
+}  // namespace
+
+TEST(a_phone_with_many_programs_plays_without_a_gap) {
+    timeline::Project project;
+    edit::addMedia(project, edit::addAsset(project, samples::music(30 * kSecond)), 0);
+    samples::FakeLibrary library;
+    library.soundStallMs = 450;  // of each half second
+    DeepSpeaker speaker;
+    engine::Player player(library, speaker);
+    player.setProject(std::make_shared<timeline::Project>(project));
+    for (const Micros from : {Micros{0}, 9 * kSecond, 4 * kSecond}) {
+        player.prepare(from);
+        waitUntil([&] { return player.isReady(); });
+        CHECK(speaker.takeHeard().empty());
+        player.play(from);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        CHECK_EQ(0, player.health().gaps);
+        player.pause();
+        const std::vector<float> heard = speaker.takeHeard();
+        CHECK(heard.size() > media::kSampleRate * 2);
+        CHECK(steepest(heard) < 0.06f);
+    }
+    // Paused and played again at once: nothing of before is heard.
+    player.play(kSecond);
+    player.pause();
+    player.play(2 * kSecond);
+    waitUntil([&] { return player.position() > 2 * kSecond; });
 }

@@ -615,6 +615,34 @@ TEST(movements_are_shown_whole_or_not_at_all) {
     CHECK(samples.film(engine::SampleKind::Entrance, "pop") == film);
 }
 
+TEST(only_samples_that_are_seen_are_painted) {
+    using engine::SampleKind;
+    fakes::FakeGraphics graphics;
+    engine::Samples samples(graphics, {});
+    const auto waitFor = [&](const char* id) {
+        for (int i = 0; i < 500 && !samples.film(SampleKind::Loop, id); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        return samples.film(SampleKind::Loop, id) != nullptr;
+    };
+    // While a movie plays there is none.
+    samples.hold(true);
+    for (int i = 0; i < 30; i++) (void)samples.film(SampleKind::Loop, "gone" + std::to_string(i));
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    CHECK_EQ(0, graphics.small.load());
+    // Those of before were scrolled away.
+    (void)samples.film(SampleKind::Loop, "here");
+    samples.hold(false);
+    CHECK(waitFor("here"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CHECK_EQ(engine::Samples::kMoments, graphics.small.load());
+    // With little memory, what is on the screen stays.
+    CHECK(waitFor("other"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    const auto here = samples.film(SampleKind::Loop, "here");
+    samples.forgetUnseen();
+    CHECK(samples.film(SampleKind::Loop, "here") == here);
+    CHECK(samples.film(SampleKind::Loop, "other") == nullptr);
+}
+
 TEST(previews_of_movements_rest_and_do_not_begin_together) {
     int still = 0, together = 0;
     for (int i = 0; i < 360; i++) {

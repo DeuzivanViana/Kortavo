@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "base/memory.h"
 #include "ui/editor_screen.h"
 #include "ui/home_screen.h"
 #include "ui/job_facts.h"
@@ -9,7 +10,7 @@
 namespace kortavo::ui {
 namespace {
 
-constexpr uint64_t kMessageMs = 3500;
+constexpr uint64_t kMessageMs = 3500, kMemoryEvery = 5000;
 constexpr float kProgressEvery = 0.08f;
 
 }  // namespace
@@ -50,6 +51,12 @@ void App::onPause() {
     screen_->onPause();
     samples_.forgetAll();  // out of sight, a program with little in memory is the last to be ended
 }
+
+void App::onLowMemory() {
+    samples_.forgetUnseen();
+    screen_->onLowMemory();
+}
+
 void App::onGraphicsLost() { screen_->onGraphicsLost(); }
 
 bool App::wantsKeyboard() const {
@@ -66,6 +73,11 @@ void App::update(uint64_t now) {
     if (!worker_.busy() || viewed_ != worker_.number()) jobView_.reset();
     background_.update();
     screen_->update();
+    // Newer versions of Android say nothing before it is too late.
+    if (now >= memoryAt_) {
+        memoryAt_ = now + kMemoryEvery;
+        if (isMemoryTight()) onLowMemory();
+    }
 }
 
 void App::draw(Canvas& canvas, uint64_t now) {

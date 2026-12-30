@@ -178,6 +178,12 @@ TEST(preferences_stay_and_damaged_ones_do_not_matter) {
     const Preferences repaired = PreferencesFile(path).get();
     CHECK(repaired.ratioWidth > 0 && repaired.framesPerSecond > 0);
     CHECK(repaired.theme.empty());
+    // Everybody begins anew with the careful ones, also who had saved the others before.
+    CHECK(files::write(path, R"({"preview": 0, "sixtyFrames": false, "thirds": true})").ok());
+    PreferencesFile saver(path);
+    CHECK(saver.get().preview == Preferences::Preview::Smooth && saver.get().sixtyFrames && saver.get().thirds);
+    saver.change([](Preferences& p) { p.sixtyFrames = false; });
+    CHECK(!PreferencesFile(path).get().sixtyFrames);
 }
 
 TEST(the_one_effect_of_older_projects_begins_the_stack) {

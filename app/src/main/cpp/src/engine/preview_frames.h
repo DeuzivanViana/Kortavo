@@ -46,6 +46,8 @@ public:
         uint64_t pictures = 0; // that have come so far
     };
     Health health() const;
+    // Closes the files that nothing on the screen shows.
+    void closeUnseen() { closeIdle(0); }
     // Closes everything, and waits until the decoders are free.
     void forgetAll();
     // The same without waiting.

@@ -10,13 +10,14 @@ namespace {
 
 using Json = nlohmann::json;
 
-// The one list of the fields, for both directions.
+// The one list of the fields, for both directions. A name that changes brings a new start for everybody: "previewSpeed"
+// and "frameLimit" were "preview" and "sixtyFrames" before both became careful with the battery.
 template <typename P, typename Visit>
 void describe(P& p, Visit visit) {
-    visit("theme", p.theme); visit("preview", p.preview); visit("vibration", p.vibration); visit("snapping", p.snapping);
+    visit("theme", p.theme); visit("previewSpeed", p.preview); visit("vibration", p.vibration); visit("snapping", p.snapping);
     visit("thirds", p.thirds); visit("safeAreas", p.safeAreas); visit("scopes", p.scopes); visit("health", p.health); visit("ratioWidth", p.ratioWidth); visit("ratioHeight", p.ratioHeight);
     visit("formatOfFirst", p.formatOfFirst); visit("shortSide", p.shortSide); visit("framesPerSecond", p.framesPerSecond); visit("codec", p.codec); visit("quality", p.quality);
-    visit("sixtyFrames", p.sixtyFrames); visit("transformPad", p.transformPad); visit("pointLens", p.pointLens); visit("pointSnapping", p.pointSnapping); visit("pointLock", p.pointLock);
+    visit("frameLimit", p.sixtyFrames); visit("transformPad", p.transformPad); visit("pointLens", p.pointLens); visit("pointSnapping", p.pointSnapping); visit("pointLock", p.pointLock);
     visit("speechModel", p.speechModel); visit("speechLanguage", p.speechLanguage); visit("speechToEnglish", p.speechToEnglish); visit("captionWords", p.captionWords);
 }
 

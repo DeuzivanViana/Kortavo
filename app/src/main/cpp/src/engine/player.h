@@ -46,10 +46,12 @@ private:
     void work();                                  // the mixing thread, which also opens and closes the loudspeaker
     void begin(Micros from, bool waits);
     void startClock();
+    void closeOutput(std::unique_lock<std::mutex>& lock);
     void openOutput(std::unique_lock<std::mutex>& lock);
     void mixBlock(std::unique_lock<std::mutex>& lock, std::vector<float>& block);
     bool hasRoom() const;
-    void take(float* samples, size_t frames);     // the thread of the loudspeaker
+    size_t take(float* samples, size_t frames);   // the thread of the loudspeaker
+    size_t takeWhole(float* samples, size_t frames);
     void copyOut(float* samples, size_t count);
     void correctClock(Micros heard);
     Micros positionNow() const;
@@ -73,6 +75,7 @@ private:
     Micros clockTime_ = 0;  // the position at clockStart_
     Clock::time_point clockStart_, closeAt_;
     mutable Micros shown_ = 0;  // the latest position told: time never goes back while it plays
+    bool isStale_ = false;      // a deep loudspeaker still has sound of the last run
     bool clockRuns_ = false, isOpen_ = false, ends_ = false;
     std::thread thread_;
 };

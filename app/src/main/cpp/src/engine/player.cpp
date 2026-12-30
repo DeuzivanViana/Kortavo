@@ -58,7 +58,7 @@ bool Player::isReady() const {
 
 Player::Health Player::health() const {
     const std::lock_guard lock(mutex_);
-    return {media::samplesToTime(static_cast<int64_t>(filled_ / 2)), gaps_};
+    return {media::samplesToTime(static_cast<int64_t>(filled_ / 2)), gaps_ + output_.gaps()};
 }
 
 void Player::play(Micros from) {
@@ -81,6 +81,7 @@ void Player::begin(Micros from, bool waits) {
         gaps_ = 0;
         wanted_ = kCushion;
         run_++;
+        isStale_ |= output_.isDeep() && flows_;
         readAt_ = filled_ = 0;
         flows_ = false;
         mixedTo_ = heardTo_ = clockTime_ = shown_ = from;
@@ -98,6 +99,8 @@ void Player::pause() {
         clockRuns_ = false;
         waits_ = false;
         playing_ = false;
+        // A deep one would go on for a while, and what it has cannot be faded.
+        isStale_ |= output_.isDeep();
         closeAt_ = Clock::now() + kLinger;
     }
     changed_.notify_all();
@@ -122,7 +125,9 @@ void Player::work() {
     std::vector<float> block(kBlock * 2);
     std::unique_lock lock(mutex_);
     while (!ends_) {
-        if (playing_) {
+        if (std::exchange(isStale_, false) && isOpen_) {
+            closeOutput(lock);
+        } else if (playing_) {
             if (!isOpen_ && !deaf_) openOutput(lock);
             else if (hasRoom()) mixBlock(lock, block);
             else changed_.wait(lock);
@@ -131,20 +136,24 @@ void Player::work() {
                 changed_.wait_until(lock, closeAt_);
                 continue;
             }
-            isOpen_ = false;
-            lock.unlock();
-            output_.stop();
-            lock.lock();
+            closeOutput(lock);
         } else {
             changed_.wait(lock);
         }
     }
 }
 
+void Player::closeOutput(std::unique_lock<std::mutex>& lock) {
+    isOpen_ = false;
+    lock.unlock();
+    output_.stop();
+    lock.lock();
+}
+
 void Player::openOutput(std::unique_lock<std::mutex>& lock) {
     const uint64_t run = run_;
     lock.unlock();
-    const bool opened = output_.start([this](float* samples, size_t frames) { take(samples, frames); });
+    const bool opened = output_.start([this](float* samples, size_t frames) { return take(samples, frames); });
     lock.lock();
     isOpen_ = opened;
     if (opened || !playing_ || run != run_) return;
@@ -175,7 +184,22 @@ void Player::mixBlock(std::unique_lock<std::mutex>& lock, std::vector<float>& bl
 
 // ---------------------------------------------------------------- the loudspeaker
 
-void Player::take(float* samples, size_t frames) {
+// All or nothing: the loudspeaker has enough for longer than a block takes to come.
+size_t Player::takeWhole(float* samples, size_t frames) {
+    {
+        const std::lock_guard lock(mutex_);
+        if (!playing_ || waits_ || isStale_ || filled_ < std::max(flows_ ? 0 : wanted_, frames * 2)) return 0;
+        copyOut(samples, frames * 2);
+        if (!std::exchange(flows_, true)) fadeIn(samples, frames);
+        correctClock(heardTo_ - output_.latency());
+        heardTo_ += media::samplesToTime(static_cast<int64_t>(frames));
+    }
+    changed_.notify_one();
+    return frames;
+}
+
+size_t Player::take(float* samples, size_t frames) {
+    if (output_.isDeep()) return takeWhole(samples, frames);
     {
         const std::lock_guard lock(mutex_);
         const bool begins = !flows_ && playing_ && !waits_ && filled_ >= std::max(wanted_, std::min((frames + kFade) * 2, ring_.size() - kBlock * 2));
@@ -201,6 +225,7 @@ void Player::take(float* samples, size_t frames) {
         }
     }
     changed_.notify_one();
+    return frames;
 }
 
 void Player::copyOut(float* samples, size_t count) {

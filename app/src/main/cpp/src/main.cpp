@@ -48,7 +48,7 @@ void runProgram() {
     const std::unique_ptr<media::MediaLibrary> library = platform::makeMediaLibrary();
     const std::unique_ptr<media::MovieWriterFactory> writers = platform::makeMovieWriters();
     platform::EglGraphics graphics;
-    platform::SdlSpeaker speaker;
+    const std::unique_ptr<engine::AudioOutput> speaker = platform::makeSpeaker();
     platform::SdlRecorder recorder(mailbox);
     const std::string folder = dataFolder();
     storage::ProjectStore store(files::join(folder, "projects"));
@@ -57,7 +57,7 @@ void runProgram() {
     ui::App app({.library = *library,
                  .writers = *writers,
                  .graphics = graphics,
-                 .output = speaker,
+                 .output = *speaker,
                  .recorder = recorder,
                  .store = store,
                  .phone = *phone,

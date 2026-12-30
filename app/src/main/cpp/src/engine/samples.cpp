@@ -8,8 +8,9 @@ namespace {
 constexpr Color kGround = Color::fromHex(0x2B2B2A), kInk = Color::fromHex(0xE8EAED), kFirst = Color::fromHex(0x2A2D3A), kWarm = Color::fromHex(0xD9C3A5);
 constexpr float kMoment = 0.4f;  // of what moves
 constexpr Micros kShapeMoment = kSecond * 7 / 10;
-constexpr size_t kMostFilms = 40;
-constexpr std::chrono::seconds kStaysAtLeast{3};
+constexpr size_t kMostFilms = 20, kMostStills = 80;  // 1.1 MB and 80 KB each
+constexpr std::chrono::milliseconds kSeen{600};      // a little longer than a panel stands still between two frames
+constexpr std::chrono::seconds kStaysAtLeast{3}, kRests{5};  // kRests: then the thread gives its graphics back
 constexpr Micros kLoopTime = 2 * kSecond, kWordTime = kSecond * 45 / 100;
 constexpr float kSaidSize = 0.225f;
 
@@ -202,7 +203,7 @@ std::shared_ptr<const Samples::Film> Samples::film(SampleKind kind, std::string_
     if (isNew) {
         wishes_.push_back(slot->first);
         wished_.notify_one();
-        forgetFilms();
+        forgetOld(false);
     }
     return slot->second.film;
 }
@@ -213,25 +214,50 @@ void Samples::forgetAll() {
     wishes_.clear();
 }
 
-Samples::Key Samples::nextWish() {
-    const auto next = std::max_element(wishes_.begin(), wishes_.end(), [this](const Key& a, const Key& b) { return done_[a].used < done_[b].used; });
-    Key key = std::move(*next);
-    wishes_.erase(next);
-    return key;
+void Samples::hold(bool held) {
+    {
+        const std::lock_guard lock(mutex_);
+        if (held == held_) return;
+        held_ = held;
+    }
+    wished_.notify_one();
 }
 
-void Samples::forgetFilms() {
-    std::vector<std::map<Key, Slot>::iterator> films;
-    for (auto slot = done_.begin(); slot != done_.end(); ++slot) {
-        if (isFilm(slot->first.kind)) films.push_back(slot);
-    }
-    if (films.size() <= kMostFilms) return;
-    std::sort(films.begin(), films.end(), [](const auto& a, const auto& b) { return a->second.used < b->second.used; });
-    // Never one that is on the screen, however large that is.
-    const Clock::time_point lately = Clock::now() - kStaysAtLeast;
-    for (size_t i = 0; i + kMostFilms < films.size() && films[i]->second.used < lately; i++) {
-        std::erase_if(wishes_, [&](const Key& key) { return key == films[i]->first; });
-        done_.erase(films[i]);
+void Samples::forgetUnseen() {
+    const std::lock_guard lock(mutex_);
+    forgetOld(true);
+}
+
+std::optional<Samples::Key> Samples::nextWish() {
+    const auto last = std::max_element(wishes_.begin(), wishes_.end(), [this](const Key& a, const Key& b) { return done_[a].used < done_[b].used; });
+    if (last == wishes_.end()) return std::nullopt;
+    Key next = *last;
+    const Clock::time_point latest = done_[next].used;
+    std::erase_if(wishes_, [&](const Key& key) {
+        if (key == next) return true;
+        const auto slot = done_.find(key);
+        const bool isGone = latest - slot->second.used > kSeen;
+        if (isGone) done_.erase(slot);  // asked for again when it comes back
+        return isGone;
+    });
+    return next;
+}
+
+void Samples::forgetOld(bool all) {
+    const Clock::time_point lately = Clock::now() - (all ? std::chrono::milliseconds(kSeen) : std::chrono::milliseconds(kStaysAtLeast));
+    for (const bool films : {true, false}) {
+        std::vector<std::map<Key, Slot>::iterator> slots;
+        for (auto slot = done_.begin(); slot != done_.end(); ++slot) {
+            if (isFilm(slot->first.kind) == films) slots.push_back(slot);
+        }
+        const size_t most = all ? 0 : films ? kMostFilms : kMostStills;
+        if (slots.size() <= most) continue;
+        std::sort(slots.begin(), slots.end(), [](const auto& a, const auto& b) { return a->second.used < b->second.used; });
+        // Never one that is on the screen, however large that is.
+        for (size_t i = 0; i + most < slots.size() && slots[i]->second.used < lately; i++) {
+            std::erase(wishes_, slots[i]->first);
+            done_.erase(slots[i]);
+        }
     }
 }
 
@@ -241,22 +267,41 @@ void Samples::work() {
     OnePicture picture(nullptr);
     std::unique_lock lock(mutex_);
     while (true) {
-        wished_.wait(lock, [this] { return ends_ || !wishes_.empty(); });
+        const auto hasWork = [this] { return ends_ || (!held_ && !wishes_.empty()); };
+        if (!painter) {
+            wished_.wait(lock, hasWork);
+        } else if (!wished_.wait_for(lock, kRests, hasWork)) {
+            lock.unlock();
+            painter.reset();
+            picture = OnePicture(base = nullptr);
+            lock.lock();
+            continue;
+        }
         if (ends_) return;
-        const Key key = nextWish();
+        const std::optional<Key> wish = nextWish();
+        if (!wish) continue;
+        const Key& key = *wish;
         const bool changed = base != base_;
         base = base_;
         lock.unlock();
         if (changed) picture = OnePicture(base);
         if (!painter) painter = graphics_.makeOffscreen();
         auto film = std::make_shared<Film>();
+        const auto isWanted = [&] {
+            const std::lock_guard again(mutex_);
+            const auto slot = done_.find(key);
+            return slot != done_.end() && !held_;
+        };
+        bool isWhole = true;
         for (int moment = 0; painter && moment < (isFilm(key.kind) ? kMoments : 1) && !ends_; moment++) {
+            if (moment > 0 && !(isWhole = isWanted())) break;
             film->push_back(std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, moment, picture), picture, kSide, kSide)));
         }
         lock.lock();
         // Of an old picture by now: it was asked for again.
         const auto slot = done_.find(key);
-        if (slot != done_.end() && (base == base_ || !needsBase(key.kind))) slot->second.film = film->empty() ? nullptr : std::move(film);
+        if (slot != done_.end() && !isWhole) wishes_.push_back(key);
+        else if (slot != done_.end() && (base == base_ || !needsBase(key.kind))) slot->second.film = film->empty() ? nullptr : std::move(film);
         lock.unlock();
         if (wake_) wake_();
         lock.lock();

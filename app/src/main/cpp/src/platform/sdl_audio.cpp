@@ -7,6 +7,9 @@
 #include "audio/wav_file.h"
 #include "base/files.h"
 #include "media/media_library.h"
+#ifdef SDL_PLATFORM_ANDROID
+#include "platform/android_speaker.h"
+#endif
 
 namespace kortavo::platform {
 namespace {
@@ -28,7 +31,14 @@ std::string wavOf(const std::vector<int16_t>& samples) {
 
 // ---------------------------------------------------------------- loudspeaker
 
-bool SdlSpeaker::start(std::function<void(float*, size_t)> fill) {
+std::unique_ptr<engine::AudioOutput> makeSpeaker() {
+#ifdef SDL_PLATFORM_ANDROID
+    if (std::unique_ptr<engine::AudioOutput> deep = makeDeepSpeaker()) return deep;
+#endif
+    return std::make_unique<SdlSpeaker>();
+}
+
+bool SdlSpeaker::start(Fill fill) {
     stream_.reset();
     fill_ = std::move(fill);
     constexpr SDL_AudioSpec wanted{SDL_AUDIO_F32, media::kChannels, media::kSampleRate};

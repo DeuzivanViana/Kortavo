@@ -22,7 +22,7 @@ using timeline::Asset;
 using timeline::AssetKind;
 
 // Pictures in use at once: the preview shows one, the GPU still reads some, and one is on its way.
-constexpr int kImages = 8;
+constexpr int kImages = 6;
 constexpr auto kImageWait = std::chrono::milliseconds(500);
 
 using ReaderPtr = std::shared_ptr<AImageReader>;
