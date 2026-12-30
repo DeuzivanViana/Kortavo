@@ -1,15 +1,16 @@
-# APKs of every commit and pull request, built with Gradle as Android Studio does.
+# Release APKs of every commit and pull request, built with Gradle as Android Studio does. Those of a tag go to Releases.
 name: APK
 
 on:
   push:
     branches: ["**"]
+    tags: ["**"]
   pull_request:
   workflow_dispatch:
 
-# Every commit keeps its APKs; of a pull request only the newest state counts.
+# Every commit and tag keeps its APKs; of a pull request only the newest state counts.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_type == 'tag' && github.ref || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -29,8 +30,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      # Without the secrets, as in pull requests from forks, Gradle signs with a debug key of this machine:
-      # the APK installs, but cannot update an app that is already there.
+      # Only pull requests, which from forks don't get the secrets, may go without them. Gradle then signs with
+      # a debug key of this machine: the APK installs, but cannot update an app that is already there.
       - name: Take the signing key from the secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -38,7 +39,10 @@ jobs:
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
+          if [ -z "$KEYSTORE_BASE64" ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "::error::The secret RELEASE_KEYSTORE_BASE64 is missing, so the APKs cannot be signed."
+            exit 1
+          elif [ -z "$KEYSTORE_BASE64" ]; then
             echo "No signing key: these APKs cannot update an installed app." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -60,10 +64,12 @@ jobs:
         env:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          version=${COMMIT::7}
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME//\//-}; fi
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           mkdir dist
           for kind in arm64-v8a universal; do
-            apk="dist/Kortavo-${COMMIT::7}-$kind.apk"
+            apk="dist/Kortavo-$version-$kind.apk"
             mv "app/build/outputs/apk/release/app-$kind-release.apk" "$apk"
             "$tools/zipalign" -c -P 16 4 "$apk"
             "$tools/apksigner" verify --print-certs "$apk" | grep SHA-256 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -81,3 +87,30 @@ jobs:
           path: dist/*-universal.apk
           archive: false
           if-no-files-found: error
+
+  # Apart from the build, so that only this job may write to the repository.
+  release:
+    if: github.ref_type == 'tag'
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # An APK is a zip too: it must stay as it is.
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: "*.apk"
+          merge-multiple: true
+          skip-decompress: true
+
+      # The release is already there when the tag was made with it on GitHub, or when this runs again.
+      - name: Publish the APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Kortavo $TAG" --generate-notes
+          gh release upload "$TAG" dist/*.apk --clobber

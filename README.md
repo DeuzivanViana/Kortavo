@@ -117,8 +117,10 @@ another with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
 
 Every commit and pull request gets its APKs: open its run under
 [Actions](https://github.com/DeuzivanViana/Kortavo/actions/workflows/apk.yml) and download one below *Artifacts*. They are signed with the key in the
-secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Without them every run
-has another debug key, and the app before it has to be uninstalled first.
+secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Without them the
+run fails, except in pull requests: those from forks get a debug key, and the app before it has to be uninstalled first.
+
+A tag, such as `v0.1.0`, publishes its APKs under [Releases](https://github.com/DeuzivanViana/Kortavo/releases).
 
 ### On a computer, without Android
 
