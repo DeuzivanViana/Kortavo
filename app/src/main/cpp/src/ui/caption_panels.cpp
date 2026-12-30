@@ -7,6 +7,7 @@
 #include "captions/spoken_language.h"
 #include "studio/captioning.h"
 #include "ui/panels.h"
+#include "ui/transcription_progress.h"
 
 namespace kortavo::ui::panels {
 namespace {
@@ -17,6 +18,11 @@ using timeline::TrackKind;
 void replace(Host& host, bool any, std::function<void()> action) {
     if (!any) action();
     else host.ask(Dialog::confirm("Replace the captions?", "The ones there are now go. Undo brings them back.", "Replace", std::move(action)));
+}
+
+void startWriting(Host& host, studio::Session& session, const std::shared_ptr<captions::Transcriber>& transcriber, const captions::Request& request) {
+    auto watch = studio::transcribe(session, host.worker(), transcriber, request);
+    host.showWork(std::make_unique<TranscriptionProgress>(std::move(watch), transcriber->writesText()));
 }
 
 // A row that leads somewhere: an icon, a name and a line about it.
@@ -153,7 +159,7 @@ private:
     void listen(const std::shared_ptr<captions::Transcriber>& transcriber) {
         if (transcriber->needsModel()) return desk_.open(writeCaptions(desk_));
         replace(host(), !captions::languagesOf(session().project()).empty(),
-                [&session = session(), &worker = host().worker(), transcriber] { studio::transcribe(session, worker, transcriber, {}); });
+                [&host = host(), &session = session(), transcriber] { startWriting(host, session, transcriber, {}); });
     }
 
     void chooseFormat() {
@@ -248,7 +254,7 @@ private:
         const storage::Preferences& now = preferences().get();
         const captions::Request request{studio::spokenLanguage(session().tools()), now.speechToEnglish, now.captionWords};
         replace(host(), !captions::languagesOf(session().project()).empty(),
-                [&session = session(), &worker = host().worker(), transcriber = *found, request] { studio::transcribe(session, worker, transcriber, request); });
+                [&host = host(), &session = session(), transcriber = *found, request] { startWriting(host, session, transcriber, request); });
         desk_.open(captions(desk_));
     }
 

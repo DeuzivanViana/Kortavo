@@ -17,7 +17,7 @@ public:
     std::string description() const override { return "Written from the speech, in 30 languages"; }
     bool writesText() const override { return true; }
     bool needsModel() const override { return true; }
-    Status transcribe(const captions::Speech& speech, const captions::Request& request, Progress& progress, std::vector<captions::Transcript>& found) override;
+    Status transcribe(const captions::Speech& speech, const captions::Request& request, Progress& progress, captions::TranscriptionWatch& watch, std::vector<captions::Transcript>& found) override;
 
 private:
     std::function<std::string()> model_;

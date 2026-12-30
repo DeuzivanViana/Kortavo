@@ -39,7 +39,7 @@ float backgroundOf(std::vector<float> windows) {
 
 }  // namespace
 
-Status SpeechFinder::transcribe(const Speech& speech, const Request&, Progress& progress, std::vector<Transcript>& found) {
+Status SpeechFinder::transcribe(const Speech& speech, const Request&, Progress& progress, TranscriptionWatch& watch, std::vector<Transcript>& found) {
     std::vector<Cue>& cues = found.emplace_back().cues;
     const std::vector<float> windows = loudness(speech.samples);
     if (windows.empty()) return Status::success();
@@ -47,7 +47,10 @@ Status SpeechFinder::transcribe(const Speech& speech, const Request&, Progress& 
 
     int start = -1, last = -1;  // of the phrase that goes on
     const auto close = [&] {
-        if (start >= 0 && last - start + 1 >= kShortest) cues.push_back({start * kWindowTime, (last + 1) * kWindowTime, kToBeWritten, {}});
+        if (start >= 0 && last - start + 1 >= kShortest) {
+            cues.push_back({start * kWindowTime, (last + 1) * kWindowTime, kToBeWritten, {}});
+            watch.hasPhrase({start * kWindowTime, preciseClockText(cues.back().end - cues.back().start) + " of speech"}, 0, 0);
+        }
         start = -1;
     };
     const auto count = static_cast<int>(windows.size());
@@ -59,6 +62,7 @@ Status SpeechFinder::transcribe(const Speech& speech, const Request&, Progress& 
         }
         if (start >= 0 && (i - last > kHangover || i - start >= kLongestPhrase)) close();
         progress.report(static_cast<double>(i) / count);
+        watch.hasHeard(i * kWindowTime);
     }
     close();
     return Status::success();

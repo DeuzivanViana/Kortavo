@@ -27,6 +27,8 @@ NativeForge. It runs on the processor of the phone, without a network.
   at the end of a phrase and no gap while somebody speaks, and `captions::setWordsAtOnce` cuts captions again that are there already.
 * **English** is the one language Whisper translates into. It listens a second time for it.
 * What it writes for noise, such as "[Music]", is left out.
+* **While it works** it tells a `captions::TranscriptionWatch` the model, the language, each token and each phrase, and
+  `ui::TranscriptionProgress` shows them. Within a window of 30 seconds the marks of time between the words say how far it is.
 
 Without the library, `CMakeLists.txt` leaves `src/speech/` out and the button is not there. Everything else works the same.
 
@@ -45,11 +47,13 @@ A class, a library, an entry in `transcribers()` in `main.cpp`. `src/captions/tr
 ```cpp
 virtual bool writesText() const = 0;
 virtual bool needsModel() const { return false; }
-virtual Status transcribe(const Speech& speech, const Request& request, Progress& progress, std::vector<Transcript>& found) = 0;
+virtual Status transcribe(const Speech& speech, const Request& request, Progress& progress, TranscriptionWatch& watch, std::vector<Transcript>& found) = 0;
 ```
 
 * `speech.samples` is one channel at 16 000 samples a second from -1 to 1. Music tracks are left out, because they only make it harder.
 * It runs on a worker thread and may take minutes. Call `progress.report(0..1)`, and stop when `progress.cancelled()`.
+* Tell `watch` what you know meanwhile, such as the model, the language and each phrase: the user sees it while waiting. All of it
+  is optional.
 * Add a `Transcript` to `found`: its language and its cues, with times from the start of `speech`. Any length will do: they are cut
   into captions that can be read (`captions::CueLimits`).
 * If the recognizer knows when each word is said, put that into `Cue::words`, counted from the start of the cue. Without it, words

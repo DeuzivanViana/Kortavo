@@ -60,7 +60,7 @@ public:
     std::string name() const override { return "One word"; }
     std::string description() const override { return ""; }
     bool writesText() const override { return true; }
-    Status transcribe(const captions::Speech&, const captions::Request& request, Progress&, std::vector<captions::Transcript>& found) override {
+    Status transcribe(const captions::Speech&, const captions::Request& request, Progress&, captions::TranscriptionWatch&, std::vector<captions::Transcript>& found) override {
         found.push_back({"pt", {{kSecond, 2 * kSecond, "olá", {}}}});
         if (request.alsoEnglish) found.push_back({"en", {{kSecond, 2 * kSecond, "hello", {}}}});
         return Status::success();

@@ -50,15 +50,16 @@ void exportSubtitles(Session& session, const std::string& extension, const std::
     session.say(status);
 }
 
-void transcribe(Session& session, Worker& worker, std::shared_ptr<captions::Transcriber> transcriber, const captions::Request& request) {
+std::shared_ptr<const captions::TranscriptionWatch> transcribe(Session& session, Worker& worker, std::shared_ptr<captions::Transcriber> transcriber, const captions::Request& request) {
     session.pause();
     auto found = std::make_shared<std::vector<captions::Transcript>>();
+    auto watch = std::make_shared<captions::TranscriptionWatch>();
     media::MediaLibrary& library = session.tools().library;
     const bool writesText = transcriber->writesText();
     worker.run(
         transcriber->name(),
-        [found, transcriber, request, &library, project = session.project()](Progress& progress) {
-            return engine::transcribe(project, false, *transcriber, request, library, progress, *found);
+        [found, watch, transcriber, request, &library, project = session.project()](Progress& progress) {
+            return engine::transcribe(project, false, *transcriber, request, library, progress, *watch, *found);
         },
         [&session, found, writesText](const Status& status) {
             if (!status.ok()) {
@@ -75,6 +76,7 @@ void transcribe(Session& session, Worker& worker, std::shared_ptr<captions::Tran
             for (const captions::Transcript& transcript : *found) languages += (languages.empty() ? "" : ", ") + std::string(captions::languageName(transcript.language));
             session.say(std::to_string(found->front().cues.size()) + " captions written: " + languages);
         });
+    return watch;
 }
 
 bool hasModel(const Tools& tools) { return files::exists(tools.preferences.get().speechModel); }

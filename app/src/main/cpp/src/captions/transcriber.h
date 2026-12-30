@@ -9,6 +9,7 @@
 #include "base/progress.h"
 #include "base/status.h"
 #include "captions/cue.h"
+#include "captions/transcription_watch.h"
 
 namespace kortavo::captions {
 
@@ -49,8 +50,9 @@ public:
     virtual bool needsModel() const { return false; }
 
     // Adds what was said to `found`, with word times when it knows them, and then a translation when it can and was asked
-    // for one. Runs on a worker thread, so it may take minutes: it reports its progress and stops soon after a cancel.
-    virtual Status transcribe(const Speech& speech, const Request& request, Progress& progress, std::vector<Transcript>& found) = 0;
+    // for one. Runs on a worker thread, so it may take minutes: it reports its progress and stops soon after a cancel. What
+    // else it tells `watch` is shown to the user meanwhile.
+    virtual Status transcribe(const Speech& speech, const Request& request, Progress& progress, TranscriptionWatch& watch, std::vector<Transcript>& found) = 0;
 };
 
 using Transcribers = std::vector<std::shared_ptr<Transcriber>>;

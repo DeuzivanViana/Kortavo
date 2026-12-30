@@ -25,7 +25,7 @@ public:
     std::string name() const override { return "Fake"; }
     std::string description() const override { return ""; }
     bool writesText() const override { return true; }
-    Status transcribe(const captions::Speech& speech, const captions::Request&, Progress&, std::vector<captions::Transcript>& found) override {
+    Status transcribe(const captions::Speech& speech, const captions::Request&, Progress&, captions::TranscriptionWatch&, std::vector<captions::Transcript>& found) override {
         heard = speech;
         found.push_back({"en", {{kSecond, 2 * kSecond, "hello", {}}}});
         return Status::success();
@@ -240,15 +240,18 @@ TEST(a_recognizer_hears_the_videos_at_its_own_rate) {
     fakes::Device device;
     const samples::ThreeClips movie;
     FakeTranscriber transcriber;
+    captions::TranscriptionWatch watch;
     Progress progress;
     std::vector<captions::Transcript> found;
-    CHECK(engine::transcribe(movie.project, false, transcriber, {}, device.library, progress, found).ok());
+    CHECK(engine::transcribe(movie.project, false, transcriber, {}, device.library, progress, watch, found).ok());
     CHECK(std::abs(static_cast<int>(transcriber.heard.samples.size()) - 30 * captions::Speech::kRate) < captions::Speech::kRate / 10);
     CHECK_EQ(size_t{1}, found.size());
     const std::vector<captions::Cue>& cues = found.front().cues;
     CHECK_EQ(size_t{1}, cues.size());
     CHECK_EQ(std::string("hello"), cues.front().text);
     CHECK_EQ(kSecond, cues.front().start);
+    CHECK_EQ(transcriber.heard.duration(), watch.state().duration);
+    CHECK(watch.state().levels && !watch.state().levels->empty());
 }
 
 TEST(a_recognizer_does_not_hear_the_music) {
@@ -256,9 +259,10 @@ TEST(a_recognizer_does_not_hear_the_music) {
     timeline::Project project;
     edit::addMedia(project, edit::addAsset(project, samples::music(5 * kSecond)), 0);
     FakeTranscriber transcriber;
+    captions::TranscriptionWatch watch;
     Progress progress;
     std::vector<captions::Transcript> found;
-    (void)engine::transcribe(project, false, transcriber, {}, device.library, progress, found);
+    (void)engine::transcribe(project, false, transcriber, {}, device.library, progress, watch, found);
     for (const float sample : transcriber.heard.samples) {
         if (sample == 0) continue;
         CHECK(false && "music in what the recognizer hears");

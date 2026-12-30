@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -8,6 +9,7 @@
 #include "studio/worker.h"
 #include "ui/dialog.h"
 #include "ui/input.h"
+#include "ui/job_view.h"
 #include "ui/painter.h"
 
 namespace kortavo::ui {
@@ -25,6 +27,8 @@ public:
     virtual studio::Tools& tools() = 0;
     // For work the user waits for: a bar covers the screen while it runs.
     virtual studio::Worker& worker() = 0;
+    // Shows more of the work that was just given to worker() than a bar, until it ends.
+    virtual void showWork(std::unique_ptr<JobView> view) = 0;
     // For work nobody waits for.
     virtual studio::Worker& background() = 0;
     virtual engine::Samples& samples() = 0;

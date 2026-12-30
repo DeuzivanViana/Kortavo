@@ -1,10 +1,10 @@
 #include "ui/export_progress.h"
 
 #include <array>
-#include <cstdio>
 #include <numeric>
 
 #include "base/files.h"
+#include "ui/facts.h"
 
 namespace kortavo::ui {
 namespace {
@@ -12,14 +12,6 @@ namespace {
 constexpr double kMeasure = 0.5;    // seconds between two looks at the speed
 constexpr size_t kMeasures = 60;    // that the graph keeps
 constexpr size_t kLately = 6;       // of them make the number
-constexpr float kFact = 34;         // units, for a name with its value below
-
-template <typename... Values>
-std::string written(const char* format, Values... values) {
-    char text[64];
-    std::snprintf(text, sizeof text, format, values...);
-    return text;
-}
 
 }  // namespace
 
@@ -39,7 +31,7 @@ void ExportProgress::draw(Painter& p, Rect rect, const engine::ExportWatch::Stat
     const float drawn = state.frames == 0 ? 0 : static_cast<float>(state.frame) / static_cast<float>(state.frames);
 
     // The picture takes what the numbers leave.
-    const float numbers = p.u(66 + 14 + 5 * kFact + 58);
+    const float numbers = p.u(66 + 14 + 5 * kFactHeight + 58);
     const float aspect = static_cast<float>(movie_.format.width) / static_cast<float>(movie_.format.height);
     const Rect place = rect.cutTop(std::max(rect.h - numbers, p.u(120)));
     const float height = std::min(place.h, place.w / aspect), width = height * aspect;
@@ -62,10 +54,6 @@ void ExportProgress::draw(Painter& p, Rect rect, const engine::ExportWatch::Stat
     const size_t lately = std::min(speeds_.size(), kLately);
     const float speed = lately == 0 ? 0 : std::accumulate(speeds_.end() - static_cast<std::ptrdiff_t>(lately), speeds_.end(), 0.0f) / static_cast<float>(lately);
     const Micros at = state.frames == 0 ? 0 : static_cast<Micros>(static_cast<double>(movie_.duration) * drawn);
-    struct Fact {
-        std::string_view name;
-        std::string value;
-    };
     const std::array<Fact, 10> facts{{
         {"Frame", std::to_string(state.frame) + " / " + std::to_string(state.frames)},
         {"Time in the movie", preciseClockText(at) + " / " + preciseClockText(movie_.duration)},
@@ -78,15 +66,7 @@ void ExportProgress::draw(Painter& p, Rect rect, const engine::ExportWatch::Stat
         {"Encoder", movie_.encoder.empty() ? "Unknown" : movie_.encoder},
         {"Graphics chip", movie_.chip.empty() ? "Unknown" : movie_.chip},
     }};
-    const float half = (rect.w - p.u(12)) / 2;
-    for (size_t i = 0; i < facts.size(); i += 2) {
-        Rect row = rect.cutTop(p.u(kFact));
-        for (size_t side = 0; side < 2; side++) {
-            Rect fact = side == 0 ? row.cutLeft(half) : row.cutRight(half);
-            p.label(fact.cutTop(p.u(14)), facts[i + side].name, Font::Small, color::faint);
-            p.label(fact.cutTop(p.u(17)), facts[i + side].value, Font::Body);
-        }
-    }
+    drawFacts(p, rect, facts);
     drawSpeed(p, rect.cutTop(p.u(50)));
 }
 

@@ -118,11 +118,41 @@ TEST(finds_when_somebody_speaks) {
         speech.samples[i] = static_cast<float>((talking ? 0.3 : 0.001) * std::sin(t * 2000) + 0.05 * std::sin(t * 100));  // over a hum
     }
     Progress progress;
+    TranscriptionWatch watch;
     std::vector<Transcript> found;
-    CHECK(SpeechFinder().transcribe(speech, {}, progress, found).ok());
+    CHECK(SpeechFinder().transcribe(speech, {}, progress, watch, found).ok());
     const std::vector<Cue>& cues = found.front().cues;
     CHECK_EQ(size_t{2}, cues.size());
     CHECK(std::llabs(cues[0].start - kSecond) < kSecond / 10 && std::llabs(cues[0].end - 2 * kSecond) < kSecond / 10);
+}
+
+TEST(a_watch_tells_how_far_a_recognizer_is) {
+    TranscriptionWatch watch;
+    watch.hasSound(10 * kSecond, {0.5f, 1});
+    watch.beginPass(0, 2);
+    watch.hasHeard(6 * kSecond);
+    watch.hasHeard(4 * kSecond);  // it tries a part again
+    CHECK_EQ(6 * kSecond, watch.state().heard);
+    watch.hasHeard(30 * kSecond);  // the window it hears is longer than the sound
+    CHECK_EQ(10 * kSecond, watch.state().heard);
+
+    watch.hasDraft("ol\u00E1 mun");
+    CHECK_EQ(std::string("ol\u00E1 mun"), watch.state().draft);
+    watch.hasPhrase({0, "ol\u00E1 mundo"}, 3, 0.9f);
+    watch.hasPhrase({kSecond, "tudo"}, 1, 0.5f);
+    CHECK(watch.state().draft.empty());
+    CHECK_EQ(2, watch.state().phrases);
+    CHECK_EQ(4, watch.state().words);
+    CHECK(std::abs(watch.state().sureness - 0.8f) < 0.001f);
+
+    for (int i = 0; i < 20; i++) watch.hasPhrase({i * kSecond, std::to_string(i)}, 1, 1);
+    CHECK_EQ(std::string("19"), watch.state().lines.back().text);
+    CHECK(watch.state().lines.size() < 10);
+
+    watch.beginPass(1, 2);
+    CHECK_EQ(Micros{0}, watch.state().heard);
+    CHECK_EQ(0, watch.state().phrases);
+    CHECK(watch.state().levels != nullptr);
 }
 
 TEST(each_language_has_its_own_track_and_place) {

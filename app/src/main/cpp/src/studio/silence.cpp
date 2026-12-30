@@ -37,7 +37,8 @@ void cutSilences(Session& session, Worker& worker) {
             progress.beginPart(0, 0.9);
             if (const Status status = engine::listen(project, false, library, progress, speech); !status.ok()) return status;
             progress.beginPart(0.9, 1);
-            return captions::SpeechFinder{}.transcribe(speech, {}, progress, *heard);
+            captions::TranscriptionWatch watch;  // nobody looks
+            return captions::SpeechFinder{}.transcribe(speech, {}, progress, watch, *heard);
         },
         [&session, heard](const Status& status) {
             if (!status.ok()) return session.say(status);

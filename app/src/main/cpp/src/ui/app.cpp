@@ -59,6 +59,7 @@ void App::update(uint64_t now) {
     now_ = now;
     gestures_.update(now);
     worker_.update();
+    if (!worker_.busy()) jobView_.reset();
     background_.update();
     screen_->update();
 }
@@ -92,7 +93,9 @@ void App::updateSystemBars() {
 void App::drawProgress(Painter& p, const Rect& safe) {
     p.touch.cover();
     p.canvas.fill(view_.screen, color::dim, 0);
-    const Rect box = Rect{safe.x + (safe.w - p.u(252)) / 2, safe.center().y - p.u(54), p.u(252), p.u(108)};
+    const float width = jobView_ ? std::min(safe.w - p.u(24), p.u(380)) : p.u(252);
+    const float height = std::min(p.u(108) + (jobView_ ? jobView_->height(p) + p.u(8) : 0), safe.h - p.u(16));
+    const Rect box{safe.x + (safe.w - width) / 2, safe.center().y - height / 2, width, height};
     p.canvas.fill(box, color::surface, p.u(radius::large));
     Rect rest = box.inset(p.u(14), p.u(10));
     Job& job = *worker_.current();
@@ -103,9 +106,12 @@ void App::drawProgress(Painter& p, const Rect& safe) {
     const Rect bar = rest.cutTop(p.u(16)).inset(0, p.u(6));
     p.canvas.fill(bar, color::line, bar.h / 2);
     p.canvas.fill({bar.x, bar.y, std::max(bar.w * part, bar.h), bar.h}, color::accent, bar.h / 2);
-    rest.cutTop(p.u(8));
     const bool stopping = job.progress().cancelled();
-    p.button(rest.cutTop(p.u(size::button)), stopping ? "Stopping…" : "Cancel", [this] { worker_.cancel(); });
+    p.button(rest.cutBottom(p.u(size::button)), stopping ? "Stopping…" : "Cancel", [this] { worker_.cancel(); });
+    if (jobView_) {
+        rest.cutBottom(p.u(8));
+        jobView_->draw(p, rest);
+    }
     p.lookAgainIn(kProgressEvery);
 }
 
