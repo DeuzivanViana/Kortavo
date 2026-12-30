@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <functional>
 #include <map>
@@ -38,6 +39,13 @@ public:
     // While the movie plays, a decoder that cannot keep up shows how far it is. Otherwise nobody wants to see its way: it
     // would look as if the movie played on by itself.
     void setPlaying(bool playing) { playing_ = playing; }
+    // How well the decoders keep up.
+    struct Health {
+        size_t decoders = 0;
+        Micros late = 0;       // the picture that is furthest behind its time
+        uint64_t pictures = 0; // that have come so far
+    };
+    Health health() const;
     // Closes everything, and waits until the decoders are free.
     void forgetAll();
     // The same without waiting.
@@ -48,7 +56,7 @@ private:
     class Stream {
     public:
         // `first`: what to show until there is something better.
-        Stream(media::MediaLibrary& library, const timeline::Asset& asset, const std::function<void()>& wake, media::FramePtr first);
+        Stream(media::MediaLibrary& library, const timeline::Asset& asset, const std::function<void()>& wake, media::FramePtr first, std::atomic<uint64_t>& pictures);
         ~Stream();
 
         // `moves`: the movie plays, and pictures on the way to `time` are better than none.
@@ -56,9 +64,11 @@ private:
         Micros wished() const;
         media::FramePtr newest() const;
         bool settled() const;
+        Micros late() const;
 
         timeline::AssetId asset;
         std::string path;
+        bool isVideo;
         uint64_t lastUse = 0;
 
     private:
@@ -71,6 +81,7 @@ private:
         bool rough_ = false;              // the decoder is only on the way to it
         media::FramePtr newest_;
         bool ends_ = false;
+        std::atomic<uint64_t>& pictures_;
         std::thread thread_;
     };
 
@@ -108,6 +119,7 @@ private:
     FileOf fileOf_;
     ModelShelf models_;
     std::map<timeline::AssetId, std::string> modelPaths_;  // by the last request
+    std::atomic<uint64_t> pictures_{0};
     Closer closer_;
     Streams streams_;
     std::set<timeline::ClipId> wanted_;  // by the last request

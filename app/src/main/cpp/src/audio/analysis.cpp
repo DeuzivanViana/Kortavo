@@ -18,6 +18,7 @@ void forEachBlock(media::AudioReader& reader, size_t frames, const Progress& pro
     std::vector<float> block(frames * 2);
     reader.seek(0);
     while (!progress.cancelled()) {
+        progress.waitWhileHeld();
         const size_t got = reader.read(block.data(), frames);
         if (got == 0) return;
         each(block.data(), got);

@@ -25,16 +25,27 @@ public:
 
     // May change while it plays.
     void setProject(std::shared_ptr<const timeline::Project> project);
+    // Mixes what comes first and opens the loudspeaker, so that play() from there is heard at once.
+    void prepare(Micros from);
+    bool isReady() const;
     void play(Micros from);
     void pause();
     bool playing() const { return playing_; }
     // The time that is heard now.
     Micros position() const;
+    // How well the phone keeps up.
+    struct Health {
+        Micros ahead = 0;  // sound that is ready
+        int gaps = 0;      // times there was none, since play()
+    };
+    Health health() const;
 
 private:
     using Clock = std::chrono::steady_clock;
 
     void work();                                  // the mixing thread, which also opens and closes the loudspeaker
+    void begin(Micros from, bool waits);
+    void startClock();
     void openOutput(std::unique_lock<std::mutex>& lock);
     void mixBlock(std::unique_lock<std::mutex>& lock, std::vector<float>& block);
     bool hasRoom() const;
@@ -52,6 +63,10 @@ private:
     std::shared_ptr<const timeline::Project> project_;
     std::vector<float> ring_;
     size_t readAt_ = 0, filled_ = 0;  // in samples
+    size_t wanted_ = 0;               // so much must be there before sound begins
+    int gaps_ = 0;
+    bool waits_ = false;              // prepared, and not yet playing
+    bool deaf_ = false;               // the loudspeaker does not open
     bool flows_ = false;              // sound comes out; otherwise it waits until there is enough of it
     uint64_t run_ = 0;                // a new one with each play(): what was mixed for the last is of no use
     Micros mixedTo_ = 0, heardTo_ = 0;

@@ -145,6 +145,8 @@ public:
         return count;
     }
 
+    bool failed() const override { return decoder_->failed(); }
+
 private:
     static constexpr size_t kKeep = 16'384;
     static constexpr Micros kRunUp = kSecond / 10;  // compressed sound is only right when what was before it is known

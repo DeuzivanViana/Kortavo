@@ -62,6 +62,22 @@ std::shared_ptr<const Pixels> AssetPreviews::thumbnail(const timeline::Asset& as
     return nearest(moment);
 }
 
+void AssetPreviews::allow(Work work) {
+    {
+        const std::lock_guard lock(mutex_);
+        if (work == work_) return;
+        work_ = work;
+        ending_.hold(work == Work::None);
+        if (work != Work::None) {
+            thumbnailWishes_.insert(thumbnailWishes_.begin(), std::make_move_iterator(heldWishes_.begin()), std::make_move_iterator(heldWishes_.end()));
+            heldWishes_.clear();
+        }
+    }
+    wished_.notify_all();
+}
+
+bool AssetPreviews::hasThumbnailToMake() const { return !thumbnailWishes_.empty() || (work_ == Work::All && !laterWishes_.empty()); }
+
 std::shared_ptr<const Pixels> AssetPreviews::nearest(const Moment& moment) const {
     const auto here = thumbnails_.lower_bound(moment);
     auto after = here, before = here;
@@ -99,8 +115,14 @@ void AssetPreviews::makeThumbnails() {
     };
     std::unique_lock lock(mutex_);
     for (;;) {
-        wished_.wait(lock, [this] { return ending_.cancelled() || !thumbnailWishes_.empty() || !laterWishes_.empty(); });
+        wished_.wait(lock, [this, &frames] { return ending_.cancelled() || hasThumbnailToMake() || (work_ == Work::None && frames); });
         if (ending_.cancelled()) return;
+        if (!hasThumbnailToMake()) {
+            lock.unlock();
+            frames.reset();  // the movie that plays may need the decoder
+            lock.lock();
+            continue;
+        }
         Wish wish;
         const bool isNear = lasts(wish, thumbnailWishes_);
         if (!isNear) lasts(wish, laterWishes_);
@@ -108,6 +130,18 @@ void AssetPreviews::makeThumbnails() {
 
         std::shared_ptr<const Pixels> pixels = isNear ? cache_.picture(wish.asset, wish.moment.time) : nullptr;
         const bool wasKept = pixels != nullptr;
+        if (!wasKept) {
+            lock.lock();
+            if (work_ == Work::None) {
+                heldWishes_.push_back(std::move(wish));
+                if (heldWishes_.size() > kMostWishes) {
+                    thumbnails_.erase(heldWishes_.front().moment);
+                    heldWishes_.erase(heldWishes_.begin());
+                }
+                continue;
+            }
+            lock.unlock();
+        }
         if (!wasKept) {
             if (!painter) painter = graphics_.makeOffscreen();
             if (!frames || project.assets.front().id != wish.asset.id) {
@@ -136,7 +170,7 @@ void AssetPreviews::makeThumbnails() {
             }
         }
         forgetOld();
-        const bool rests = thumbnailWishes_.empty() && laterWishes_.empty();
+        const bool rests = !hasThumbnailToMake();
         lock.unlock();
         if (rests) frames.reset();  // gives the decoder back
         if (wake_) wake_();
@@ -147,7 +181,7 @@ void AssetPreviews::makeThumbnails() {
 void AssetPreviews::forgetOld() {
     if (thumbnails_.size() <= kMostThumbnails) return;
     const auto oldest = std::min_element(thumbnails_.begin(), thumbnails_.end(), [](const auto& a, const auto& b) { return a.second.lastUse < b.second.lastUse; });
-    for (std::vector<Wish>* wishes : {&thumbnailWishes_, &laterWishes_}) std::erase_if(*wishes, [&](const Wish& wish) { return wish.moment == oldest->first; });
+    for (std::vector<Wish>* wishes : {&thumbnailWishes_, &laterWishes_, &heldWishes_}) std::erase_if(*wishes, [&](const Wish& wish) { return wish.moment == oldest->first; });
     thumbnails_.erase(oldest);
 }
 
@@ -155,7 +189,7 @@ void AssetPreviews::makeWaveforms() {
     stepBack();
     std::unique_lock lock(mutex_);
     for (;;) {
-        wished_.wait(lock, [this] { return ending_.cancelled() || !waveformWishes_.empty(); });
+        wished_.wait(lock, [this] { return ending_.cancelled() || (work_ != Work::None && !waveformWishes_.empty()); });
         if (ending_.cancelled()) return;
         const timeline::Asset asset = std::move(waveformWishes_.back());
         waveformWishes_.pop_back();

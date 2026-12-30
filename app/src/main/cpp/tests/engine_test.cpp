@@ -296,6 +296,35 @@ TEST(thumbnails_come_back_from_the_disk) {
     CHECK(engine::PreviewCache(folder).waveform(asset) != nullptr);
 }
 
+TEST(nothing_else_uses_a_decoder_while_a_movie_plays) {
+    using Work = engine::AssetPreviews::Work;
+    fakes::Device device;
+    const std::string folder = files::join(device.folder.path(), "held");
+    const auto waitFor = [](const auto& ask) {
+        for (int i = 0; i < 2000 && !ask(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return ask() != nullptr;
+    };
+    timeline::Asset asset = samples::video("video.mp4", 60 * kSecond);
+    asset.id = timeline::AssetId{1};
+    {
+        engine::PreviewCache cache(folder);
+        cache.add(asset, 3 * kSecond, Pixels::blank(20, 10));
+    }
+    engine::AssetPreviews previews(device.library, device.graphics, folder, {});
+    previews.allow(Work::None);
+    for (int i = 10; i < 20; i++) (void)previews.thumbnail(asset, i * kSecond);
+    (void)previews.waveform(asset);
+    CHECK(waitFor([&] { return previews.thumbnail(asset, 3 * kSecond); }));  // that is in the folder
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK_EQ(0, device.library.videosOpened.load());
+    CHECK_EQ(0, device.library.opened.load());
+    previews.allow(Work::Rough);
+    CHECK(waitFor([&] { return previews.thumbnail(asset, 15 * kSecond); }));
+    CHECK(waitFor([&] { return previews.waveform(asset); }));
+    previews.allow(Work::All);
+    CHECK(waitFor([&] { return engine::PreviewCache(folder).picture(asset, 15 * kSecond); }));  // the exact ones are kept
+}
+
 TEST(an_export_tells_the_screen_where_it_is) {
     fakes::Device device;
     samples::ThreeClips movie;

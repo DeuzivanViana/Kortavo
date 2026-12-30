@@ -34,6 +34,10 @@ public:
     std::shared_ptr<const Pixels> thumbnail(const timeline::Asset& asset, Micros time);
     std::shared_ptr<const audio::Waveform> waveform(const timeline::Asset& asset);
 
+    // A phone has few decoders, and they share their speed: what is made here would hold up a movie that plays.
+    enum class Work { All, Rough, None };  // Rough: no exact pictures; None: only what is in the folder
+    void allow(Work work);
+
 private:
     struct Moment {
         timeline::AssetId asset;
@@ -49,6 +53,7 @@ private:
     void makeThumbnails();
     void makeWaveforms();
     void forgetOld();
+    bool hasThumbnailToMake() const;
 
     media::MediaLibrary& library_;
     Graphics& graphics_;
@@ -59,6 +64,8 @@ private:
     std::mutex mutex_;  // of everything below
     std::condition_variable wished_;
     std::vector<Wish> thumbnailWishes_, laterWishes_;  // later: the right picture for one that is only near
+    std::vector<Wish> heldWishes_;                    // that need a decoder, while none may be used
+    Work work_ = Work::All;
     std::vector<timeline::Asset> waveformWishes_;
     struct Thumbnail {
         std::shared_ptr<const Pixels> pixels;  // null while it is being made, or when it cannot be

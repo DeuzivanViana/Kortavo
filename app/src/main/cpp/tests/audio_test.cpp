@@ -78,8 +78,10 @@ TEST(a_file_is_opened_once_while_it_plays_on) {
     std::vector<float> block(1024 * 2);
     for (int i = 0; i < 100; i++) mixer.mix(project, media::samplesToTime(i * 1024), block.data(), 1024);
     CHECK_EQ(1, library.opened);
-    mixer.mix(project, 30 * kSecond, block.data(), 1024);
-    CHECK_EQ(2, library.opened);
+    // Going to another place in it is quicker than opening it again.
+    mixer.mix(project, 5 * kSecond, block.data(), 1024);
+    CHECK_EQ(1, library.opened);
+    CHECK(loudest(block, 0, block.size()) > 0.4f);
 }
 
 TEST(loud_mixes_are_turned_down_and_not_cut) {
@@ -356,7 +358,7 @@ TEST(playing_never_clicks) {
     }
     CHECK(loudest(heard, 0, heard.size()) > 0.4f);
     CHECK(steepest(heard) < 0.06f);  // of the tone itself 0.03
-    for (int i = 0; i < 100 && speaker.isOpen(); i++) wait();
+    for (int i = 0; i < 400 && speaker.isOpen(); i++) wait();
     CHECK(!speaker.isOpen());
 }
 
@@ -392,4 +394,69 @@ TEST(time_never_goes_back_while_it_plays) {
     player.pause();
     player.play(0);
     CHECK(player.position() < kSecond / 2);
+}
+
+namespace {
+
+void waitUntil(const std::function<bool()>& there) {
+    for (int i = 0; i < 1000 && !there(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    CHECK(there());
+}
+
+// As a loudspeaker does: a block each time the last one is over.
+std::vector<float> hearFor(HandSpeaker& speaker, Micros length) {
+    std::vector<float> heard;
+    const auto begin = std::chrono::steady_clock::now();
+    for (int64_t i = 0; media::samplesToTime(i * 1024) < length; i++) {
+        std::this_thread::sleep_until(begin + std::chrono::microseconds(media::samplesToTime(i * 1024)));
+        speaker.ask(heard, 1024);
+    }
+    return heard;
+}
+
+}  // namespace
+
+TEST(sound_that_was_prepared_begins_at_once_and_a_busy_phone_does_not_break_it) {
+    timeline::Project project;
+    edit::addMedia(project, edit::addAsset(project, samples::music(20 * kSecond)), 0);
+    samples::FakeLibrary library;
+    library.soundStallMs = 200;
+    HandSpeaker speaker;
+    engine::Player player(library, speaker);
+    player.setProject(std::make_shared<timeline::Project>(project));
+    for (const Micros from : {Micros{0}, 7 * kSecond, 3 * kSecond}) {
+        player.prepare(from);
+        waitUntil([&] { return player.isReady(); });
+        std::vector<float> before;
+        speaker.ask(before, 1024);
+        CHECK_EQ(0.0f, loudest(before, 0, before.size()));
+        CHECK_EQ(from, player.position());
+        player.play(from);
+        const std::vector<float> heard = hearFor(speaker, kSecond * 3 / 2);
+        CHECK(loudest(heard, 0, 1024) > 0.4f);
+        CHECK(steepest(heard) < 0.06f);
+        CHECK_EQ(0, player.health().gaps);
+        CHECK(player.health().ahead > 0);
+        player.pause();
+    }
+    CHECK_EQ(1, library.opened);  // another place in the file is no reason to open it again
+}
+
+TEST(a_sound_decoder_that_was_taken_away_is_replaced) {
+    timeline::Project project;
+    edit::addMedia(project, edit::addAsset(project, samples::music(4 * kSecond)), 0);
+    samples::FakeLibrary library;
+    Mixer mixer(library);
+    std::vector<float> block(1024 * 2);
+    const auto mix = [&](int64_t i) { mixer.mix(project, media::samplesToTime(i * 1024), block.data(), 1024); };
+    mix(0);
+    library.soundBreaks = 1;
+    mix(1);
+    mix(2);
+    CHECK_EQ(2, library.opened);
+    CHECK(loudest(block, 0, block.size()) > 0.4f);
+    // One that always fails is not opened with every block.
+    library.soundBreaks = 1000;
+    for (int64_t i = 3; i < 40; i++) mix(i);
+    CHECK(library.opened <= 3);
 }

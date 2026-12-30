@@ -90,6 +90,7 @@ public:
 
 private:
     TrackDecoder(const std::string& path);
+    bool start(const std::string& type, AMediaFormat* format, ANativeWindow* surface);
     void feed();
 
     FileDescriptor file_;

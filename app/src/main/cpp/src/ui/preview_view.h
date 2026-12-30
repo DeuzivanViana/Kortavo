@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <tuple>
@@ -30,6 +31,7 @@ private:
 
     void paint(Painter& p);
     void measure(Painter& p);
+    void drawHealth(Painter& p, const Rect& rect);
     void drawGuides(Painter& p) const;
     const render::Outline* outlineOf(timeline::ClipId clip) const;
     const render::Outline* hit(Point at) const;
@@ -55,6 +57,15 @@ private:
     unsigned texture_ = 0;
     Moment painted_{};
     FramePace pace_;
+    double paintedAt_ = 0;
+    uint64_t paintings_ = 0;
+    struct Health {
+        double at = 0;  // when these lines were written, and what had been counted then
+        uint64_t pictures = 0, paintings = 0;
+        Micros late = 0, least = 0;
+        std::array<std::string, 3> lines;
+    };
+    Health health_;
     double stillAt_ = 0;     // when the picture gets sharp again
     double quietAt_ = 0;     // when nobody has worked here for a while
     std::shared_ptr<const Pixels> scopes_;  // while they are wanted

@@ -46,6 +46,9 @@ public:
     bool playing() const { return starts_ || player_.playing(); }
     void play();
     void pause();
+    engine::Player::Health soundHealth() const { return player_.health(); }
+    // While somebody works here, work that can wait does.
+    void setQuiet(bool quiet);
 
     // ---------------------------------------------------------------- the clip being worked on
     timeline::ClipId selection() const { return selection_; }

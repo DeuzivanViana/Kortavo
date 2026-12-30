@@ -116,6 +116,7 @@ constexpr Utility kUtilities[] = {
     {Icon::Duplicate, "Copy", duplicate},
     {Icon::Export, "Take along", takeAlong},
     {Icon::Film, "Details", showDetails},
+    {Icon::Speed, "Player stats", toggle<&storage::Preferences::health>},
 };
 
 class UtilityPanel final : public Panel {
@@ -135,7 +136,7 @@ public:
             const Utility& utility = kUtilities[i];
             const Rect place{rect.x + static_cast<float>(i % kColumns) * (width + gap), rect.y + static_cast<float>(i / kColumns) * (height + gap) - scroll_.at, width, height};
             if (!p.visible(place)) continue;
-            const bool on = (utility.label == "Thirds" && preferences.thirds) || (utility.label == "Safe areas" && preferences.safeAreas) || (utility.label == "Scopes" && preferences.scopes);
+            const bool on = (utility.label == "Thirds" && preferences.thirds) || (utility.label == "Safe areas" && preferences.safeAreas) || (utility.label == "Scopes" && preferences.scopes) || (utility.label == "Player stats" && preferences.health);
             p.canvas.fill(place, on ? color::accent : color::raised, p.u(radius::medium));
             Rect inner = place.inset(p.u(3), p.u(6));
             p.icon(inner.cutTop(p.u(26)), utility.icon, on ? color::onAccent : color::text);

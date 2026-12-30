@@ -87,7 +87,11 @@ while the movie plays: with a finger that has stopped, they would look like a mo
 A phone's decoder can begin only at a sync point, which may be seconds back. `media::FrameWalk` decides when that is worth it, and
 it is tested without a phone. The rule: nothing that plays may send a decoder back for a time that is only a little earlier.
 For the same reason the time of `engine::Player` never goes back while it plays, and `Session::play` waits a moment for the
-picture before the sound begins.
+picture before the sound begins; `engine::Player::prepare` mixes in the meantime, so that both begin together.
+
+What a phone decodes shares one chip. While a movie plays, `engine::AssetPreviews` therefore decodes nothing (`allow`), light copies
+wait, and a sound file stays open when the playhead goes to another place in it. As ExoPlayer does, decoders are told that somebody
+waits for them (`priority`, `operating-rate`). Utilities > Player stats shows how well a phone keeps up.
 
 Videos over 1080 rows get a light copy in the background (`engine::LightCopies`: 540 rows, every picture whole), and only the preview reads it.
 `ExactFrames` has no way to it, so nothing of a copy can get into a movie. A decoder that fails is not the end of a video:

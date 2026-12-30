@@ -103,9 +103,15 @@ void Mixer::mixTracks(const timeline::Project& project, const std::vector<timeli
 Mixer::Voice& Mixer::voiceFor(const timeline::Project& project, const Clip& clip, const Clip* before, Micros time) {
     const timeline::MediaContent& media = *clip.as<timeline::MediaContent>();
     const auto found = voices_.find(clip.id);
+    std::unique_ptr<media::AudioReader> reader;
+    bool renewed = false;
     if (found != voices_.end()) {
         Voice& voice = found->second;
-        if (voice.media == media && voice.start == clip.start && std::llabs(voice.next - time) <= kNoSeek) return voice;
+        const bool failed = voice.reader && voice.reader->failed(), follows = std::llabs(voice.next - time) <= kNoSeek;
+        renewed = failed && follows;
+        if (voice.media == media && voice.start == clip.start && follows && (!failed || voice.renewed)) return voice;
+        // Opening a file takes a phone longer than going to another place in it.
+        if (voice.media.asset == media.asset && !failed) reader = std::move(voice.reader);
         voices_.erase(found);
     }
     if (const auto last = before == nullptr ? voices_.end() : voices_.find(before->id); last != voices_.end() && std::llabs(last->second.next - time) <= kNoSeek && time - clip.start <= kNoSeek) {
@@ -115,7 +121,8 @@ Mixer::Voice& Mixer::voiceFor(const timeline::Project& project, const Clip& clip
         taken.mapped().start = clip.start;
         return voices_.insert(std::move(taken)).position->second;
     }
-    Voice voice{library_.openAudio(project.asset(media.asset)->path), TimeStretcher(media.speed, media.keepPitch), media, clip.start, time};
+    if (!reader) reader = library_.openAudio(project.asset(media.asset)->path);
+    Voice voice{std::move(reader), TimeStretcher(media.speed, media.keepPitch), media, clip.start, time, true, renewed};
     if (voice.reader) voice.reader->seek(timeline::sourceTimeAt(media, time - clip.start));
     return voices_.emplace(clip.id, std::move(voice)).first->second;
 }

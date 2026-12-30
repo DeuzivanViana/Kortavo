@@ -43,10 +43,19 @@ struct ThreeClips {
 // A tone of 440 Hz at half the loudness, on both channels.
 class ToneReader final : public media::AudioReader {
 public:
-    explicit ToneReader(Micros duration) : end_(media::timeToSamples(duration)) {}
+    // `stallMs`: how long it now and then takes, once for each half second of sound. `breaks`: how many decoders fail.
+    explicit ToneReader(Micros duration, int stallMs = 0, std::atomic<int>* breaks = nullptr) : end_(media::timeToSamples(duration)), stallMs_(stallMs), breaks_(breaks) {}
+
+    bool failed() const override { return failed_; }
 
     void seek(Micros time) override { at_ = media::timeToSamples(time); }
     size_t read(float* samples, size_t frames) override {
+        if (breaks_ != nullptr && *breaks_ > 0) {
+            --*breaks_;
+            failed_ = true;
+        }
+        if (failed_) return 0;
+        if (stallMs_ > 0 && at_ / (media::kSampleRate / 2) != (at_ + static_cast<int64_t>(frames)) / (media::kSampleRate / 2)) std::this_thread::sleep_for(std::chrono::milliseconds(stallMs_));
         size_t done = 0;
         for (; done < frames && at_ < end_; done++, at_++) {
             const auto t = static_cast<double>(at_) / media::kSampleRate;
@@ -57,6 +66,9 @@ public:
 
 private:
     int64_t at_ = 0, end_;
+    int stallMs_;
+    std::atomic<int>* breaks_;
+    bool failed_ = false;
 };
 
 // A picture that says which moment it is.
@@ -185,6 +197,8 @@ public:
     std::atomic<int> opened{0};
     std::atomic<int> videosOpened{0}, refusals{0};  // refusals: how many times no decoder is free
     std::atomic<int> failures{0};                    // how many times a decoder stops in the middle of a video
+    std::atomic<int> soundBreaks{0};                 // the same for sound
+    int soundStallMs = 0;                            // now and then it waits so long for sound
     bool struggles = false;                          // decoders cannot keep up
     std::optional<PhoneDecoder::Traits> phone;       // read as a phone does
     std::atomic<int> seeks{0};                       // of those
@@ -220,7 +234,7 @@ public:
         opened++;
         const auto found = files.find(originalName(path));
         if (found == files.end()) return nullptr;
-        return std::make_unique<ToneReader>(found->second.duration);
+        return std::make_unique<ToneReader>(found->second.duration, soundStallMs, &soundBreaks);
     }
     media::FramePtr decodeImage(std::string_view, int) override { return std::make_shared<media::PixelFrame>(Pixels::blank(4, 4)); }
     media::FramePtr loadImage(const std::string&) override { return std::make_shared<media::PixelFrame>(Pixels::blank(8, 8)); }

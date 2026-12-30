@@ -50,23 +50,32 @@ void Session::play() {
     if (playing()) return;
     starts_ = true;
     startsAt_ = Clock::now() + kWaitForPicture;
+    previews_.allow(engine::AssetPreviews::Work::None);
+    player_.prepare(playhead_);
     tools_.phone.keepAwake(true);
     startWhenReady();
 }
 
 void Session::startWhenReady() {
     const bool isReady = showsWhole() ? stage_.isReady(whole(), wholeTime(playhead_)) : stage_.isReady(project(), playhead_);
-    if (!isReady && Clock::now() < startsAt_) return;
+    if ((!isReady || !player_.isReady()) && Clock::now() < startsAt_) return;
     starts_ = false;
     stage_.setPlaying(true);
     player_.play(playhead_);
 }
 
+void Session::setQuiet(bool quiet) {
+    stage_.setQuiet(quiet);
+    using Work = engine::AssetPreviews::Work;
+    previews_.allow(playing() ? Work::None : quiet ? Work::All : Work::Rough);
+}
+
 void Session::pause() {
     if (!playing()) return;
     tools_.phone.keepAwake(false);
-    if (std::exchange(starts_, false)) return;
+    previews_.allow(engine::AssetPreviews::Work::Rough);
     player_.pause();
+    if (std::exchange(starts_, false)) return;
     stage_.setPlaying(false);
     playhead_ = std::clamp<Micros>(player_.position(), 0, project().duration());
 }

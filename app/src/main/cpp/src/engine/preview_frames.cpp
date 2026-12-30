@@ -18,8 +18,8 @@ constexpr auto kTryAgain = std::chrono::milliseconds(120);
 
 // ---------------------------------------------------------------- Stream
 
-PreviewFrames::Stream::Stream(media::MediaLibrary& library, const timeline::Asset& file, const std::function<void()>& wake, media::FramePtr first)
-    : asset(file.id), path(file.path), newest_(std::move(first)), thread_([this, &library, file, wake] { work(library, file, wake); }) {}
+PreviewFrames::Stream::Stream(media::MediaLibrary& library, const timeline::Asset& file, const std::function<void()>& wake, media::FramePtr first, std::atomic<uint64_t>& pictures)
+    : asset(file.id), path(file.path), isVideo(file.kind == timeline::AssetKind::Video), newest_(std::move(first)), pictures_(pictures), thread_([this, &library, file, wake] { work(library, file, wake); }) {}
 
 PreviewFrames::Stream::~Stream() {
     {
@@ -53,6 +53,11 @@ media::FramePtr PreviewFrames::Stream::newest() const {
 bool PreviewFrames::Stream::settled() const {
     const std::lock_guard lock(mutex_);
     return done_ == wish_ && !rough_;
+}
+
+Micros PreviewFrames::Stream::late() const {
+    const std::lock_guard lock(mutex_);
+    return newest_ ? std::max<Micros>(wish_ - newest_->time, 0) : 0;
 }
 
 void PreviewFrames::Stream::work(media::MediaLibrary& library, timeline::Asset file, const std::function<void()>& wake) {
@@ -99,6 +104,7 @@ void PreviewFrames::Stream::work(media::MediaLibrary& library, timeline::Asset f
         const auto away = [this](const media::FramePtr& of) { return std::llabs(of->time - wish_); };
         const bool helps = frame && (!newest_ || (away(frame) < away(newest_) && (moves || wish_ != time || (jumps && begins))));
         if (frame && !there && !helps) continue;
+        if (frame && frame != newest_) pictures_++;
         if (frame) std::swap(newest_, frame);
         lock.unlock();
         frame.reset();  // the old picture may take the decoder's lock, so not inside of ours
@@ -212,7 +218,7 @@ void PreviewFrames::ask(const timeline::Project& project, const render::NeededFr
                 waiting_ |= isShown;
                 return;
             }
-            stream = std::make_unique<Stream>(library_, file, wake_, std::move(before));
+            stream = std::make_unique<Stream>(library_, file, wake_, std::move(before), pictures_);
         }
         open = streams_.emplace(needed.clip, std::move(stream)).first;
     }
@@ -259,6 +265,14 @@ void PreviewFrames::forgetAll() {
 media::FramePtr PreviewFrames::frame(timeline::ClipId clip, timeline::AssetId, Micros) {
     const auto stream = streams_.find(clip);
     return stream == streams_.end() ? nullptr : stream->second->newest();
+}
+
+PreviewFrames::Health PreviewFrames::health() const {
+    Health health{streams_.size(), 0, pictures_};
+    for (const auto& [clip, stream] : streams_) {
+        if (stream->lastUse == use_ && stream->isVideo) health.late = std::max(health.late, stream->late());
+    }
+    return health;
 }
 
 bool PreviewFrames::settled() const {

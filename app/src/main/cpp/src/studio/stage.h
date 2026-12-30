@@ -33,6 +33,7 @@ public:
     // Lets go of all decoders, which an export needs more.
     void rest();
     void setPlaying(bool playing) { frames_.setPlaying(playing); }
+    engine::PreviewFrames::Health health() const { return frames_.health(); }
     // While somebody works with the preview, light copies wait.
     void setQuiet(bool quiet) { copies_.hold(!quiet); }
     // The graphics chip has lost everything: the next picture begins from nothing.

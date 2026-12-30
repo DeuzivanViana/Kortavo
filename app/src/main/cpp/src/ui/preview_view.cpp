@@ -9,6 +9,7 @@ namespace kortavo::ui {
 namespace {
 
 constexpr int kSharpest = 1080, kSharpestPlaying = 720, kSmooth = 360;  // pixels of the short side: more only costs battery
+constexpr double kSoon = 1.0 / 75;  // seconds: no movie has more pictures than 60 a second, and some screens show 120
 constexpr double kMeasureEvery = 0.12;  // seconds between two looks of the scopes
 constexpr double kStill = 0.15;  // seconds without a new time, after which the picture gets sharp
 constexpr double kQuiet = 1.5;  // seconds without a new picture, after which work nobody waits for goes on
@@ -44,6 +45,7 @@ void PreviewView::draw(Painter& p, const Rect& rect, Use use) {
     paint(p);
     p.canvas.movie(texture_, movie_);
     if (use == Use::Arrange) drawGuides(p);
+    if (session_.tools().preferences.get().health) drawHealth(p, rect);
     if (scopes_) p.canvas.picture(scopes_, {rect.x + p.u(8), rect.y + p.u(8), p.u(196), p.u(72)}, p.u(radius::small));
     if (use != Use::Arrange || session_.playing()) return;
     if (session_.selected() != nullptr && session_.selected()->as<timeline::CameraContent>() != nullptr) return noteCamera(p, rect);
@@ -96,9 +98,12 @@ void PreviewView::paint(Painter& p) {
     // Asked before painting: a picture that comes in between is painted with the next frame.
     const bool settled = stage.settled();
     if (session_.playing() || now != painted_ || !complete_) quietAt_ = p.seconds + kQuiet;
-    stage.setQuiet(p.seconds >= quietAt_);
+    session_.setQuiet(p.seconds >= quietAt_);
     if (p.seconds < quietAt_) p.lookAgainIn(static_cast<float>(quietAt_ - p.seconds));
-    if (texture_ == 0 || now != painted_ || !complete_) {
+    const bool isSoon = session_.playing() && p.seconds < paintedAt_ + kSoon && std::get<0>(now) == std::get<0>(painted_);
+    if (texture_ == 0 || (!isSoon && (now != painted_ || !complete_))) {
+        paintedAt_ = p.seconds;
+        paintings_++;
         const bool whole = session_.showsWhole();
         texture_ = stage.paint(whole ? session_.whole() : session_.project(), whole ? session_.wholeTime(std::get<1>(now)) : std::get<1>(now), std::get<2>(now), std::get<3>(now));
         complete_ = settled && now == painted_;
@@ -108,6 +113,26 @@ void PreviewView::paint(Painter& p) {
     if (session_.playing() || (!complete_ && stage.settled())) p.keepMoving();
     if (session_.tools().preferences.get().scopes) measure(p);
     else scopes_.reset();
+}
+
+// What a phone does while it plays, for who looks for the reason of a movie that stumbles.
+void PreviewView::drawHealth(Painter& p, const Rect& rect) {
+    const engine::PreviewFrames::Health pictures = session_.stage().health();
+    const engine::Player::Health sound = session_.soundHealth();
+    if (p.seconds >= health_.at + 1) {
+        const auto perSecond = [&](uint64_t now, uint64_t before) { return static_cast<int>(std::lround(static_cast<double>(now - before) / (p.seconds - health_.at))); };
+        health_.lines = {"Decoded " + std::to_string(perSecond(pictures.pictures, health_.pictures)) + "/s   Drawn " + std::to_string(perSecond(paintings_, health_.paintings)) + "/s   " + std::to_string(std::get<2>(painted_)) + "x" + std::to_string(std::get<3>(painted_)),
+                         "Behind " + std::to_string(health_.late / 1000) + " ms   Decoders " + std::to_string(pictures.decoders),
+                         "Sound ready " + std::to_string(health_.least / 1000) + " ms   Gaps " + std::to_string(sound.gaps)};
+        health_ = {p.seconds, pictures.pictures, paintings_, 0, sound.ahead, std::move(health_.lines)};
+    }
+    // The worst moment of each second counts.
+    health_.late = std::max(health_.late, pictures.late);
+    health_.least = std::min(health_.least, sound.ahead);
+    Rect box{rect.x + p.u(8), rect.bottom() - p.u(62), p.u(236), p.u(54)};
+    p.canvas.fill(box, Color{0, 0, 0, 170}, p.u(radius::small));
+    box = box.inset(p.u(8), p.u(4));
+    for (const std::string& line : health_.lines) p.label(box.cutTop(p.u(15)), line, Font::Small, color::onPicture);
 }
 
 void PreviewView::measure(Painter& p) {

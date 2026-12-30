@@ -39,6 +39,7 @@ private:
         Micros start;      // of the clip
         Micros next;       // the time that continues without a seek
         bool used = true;
+        bool renewed = false;  // its decoder had failed
     };
 
     // Whether the sound of a clip goes on in that of its neighbours, as after a split. Nothing may be heard of such a cut.

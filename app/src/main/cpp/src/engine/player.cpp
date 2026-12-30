@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 #include "base/threads.h"
 
@@ -9,12 +10,13 @@ namespace kortavo::engine {
 namespace {
 
 constexpr size_t kBlock = 1024;                              // pairs mixed at once
-constexpr size_t kRing = media::kSampleRate * 2 / 5 * 2;     // two fifths of a second: edits are heard soon, and slow phones keep up
-constexpr size_t kCushion = 2 * kBlock * 2;                  // in samples: so much must be there before sound begins
+constexpr size_t kRing = media::kSampleRate * 7 / 10 * 2;    // edits are heard soon, and slow phones keep up
+constexpr size_t kCushion = media::kSampleRate * 3 / 20 * 2; // in samples: so much must be there before sound begins
+constexpr size_t kRefill = media::kSampleRate * 2 / 5 * 2;   // and after a gap: one longer gap is better than many short ones
 constexpr size_t kFade = 192;                                // pairs: 4 ms
 constexpr Micros kWrong = kSecond / 4;                       // a clock this wrong is set, one less wrong is led to it
 constexpr int kLead = 16;                                    // by one part of so many, each time the loudspeaker asks
-constexpr auto kLinger = std::chrono::milliseconds(400);     // the loudspeaker stays open after a pause
+constexpr auto kLinger = std::chrono::seconds(2);            // the loudspeaker stays open after a pause: opening it takes time
 
 void fadeIn(float* samples, size_t frames) {
     const size_t length = std::min(kFade, frames);
@@ -47,10 +49,37 @@ void Player::setProject(std::shared_ptr<const timeline::Project> project) {
     project_ = std::move(project);
 }
 
+void Player::prepare(Micros from) { begin(from, true); }
+
+bool Player::isReady() const {
+    const std::lock_guard lock(mutex_);
+    return deaf_ || (isOpen_ && filled_ >= wanted_);
+}
+
+Player::Health Player::health() const {
+    const std::lock_guard lock(mutex_);
+    return {media::samplesToTime(static_cast<int64_t>(filled_ / 2)), gaps_};
+}
+
 void Player::play(Micros from) {
     {
         const std::lock_guard lock(mutex_);
+        if (std::exchange(waits_, false) && from == heardTo_) {
+            if (deaf_) startClock();
+            return;
+        }
+    }
+    begin(from, false);
+}
+
+void Player::begin(Micros from, bool waits) {
+    {
+        const std::lock_guard lock(mutex_);
         if (project_ == nullptr) return;
+        waits_ = waits;
+        deaf_ = false;
+        gaps_ = 0;
+        wanted_ = kCushion;
         run_++;
         readAt_ = filled_ = 0;
         flows_ = false;
@@ -67,6 +96,7 @@ void Player::pause() {
         if (!playing_) return;
         clockTime_ = positionNow();
         clockRuns_ = false;
+        waits_ = false;
         playing_ = false;
         closeAt_ = Clock::now() + kLinger;
     }
@@ -93,7 +123,7 @@ void Player::work() {
     std::unique_lock lock(mutex_);
     while (!ends_) {
         if (playing_) {
-            if (!isOpen_ && !clockRuns_) openOutput(lock);
+            if (!isOpen_ && !deaf_) openOutput(lock);
             else if (hasRoom()) mixBlock(lock, block);
             else changed_.wait(lock);
         } else if (isOpen_) {
@@ -118,7 +148,12 @@ void Player::openOutput(std::unique_lock<std::mutex>& lock) {
     lock.lock();
     isOpen_ = opened;
     if (opened || !playing_ || run != run_) return;
-    // Without a loudspeaker the time goes on by itself.
+    deaf_ = true;
+    if (!waits_) startClock();
+}
+
+// Without a loudspeaker the time goes on by itself.
+void Player::startClock() {
     clockStart_ = Clock::now();
     clockRuns_ = true;
 }
@@ -143,7 +178,7 @@ void Player::mixBlock(std::unique_lock<std::mutex>& lock, std::vector<float>& bl
 void Player::take(float* samples, size_t frames) {
     {
         const std::lock_guard lock(mutex_);
-        const bool begins = !flows_ && playing_ && filled_ >= std::max(kCushion, std::min((frames + kFade) * 2, ring_.size() - kBlock * 2));
+        const bool begins = !flows_ && playing_ && !waits_ && filled_ >= std::max(wanted_, std::min((frames + kFade) * 2, ring_.size() - kBlock * 2));
         size_t count = 0;
         if (flows_ || begins) {
             // What is not mixed yet is silence, and time does not go on in it: the picture waits as well.
@@ -152,6 +187,10 @@ void Player::take(float* samples, size_t frames) {
             if (begins) fadeIn(samples, count);
             // Enough stays to fade with, should the next block come too late.
             flows_ = playing_ && count == frames && filled_ / 2 >= kFade;
+            if (playing_ && !flows_) {
+                gaps_++;
+                wanted_ = kRefill;
+            }
             if (!flows_) fadeOut(samples, count);
         }
         if (!playing_) filled_ = 0;

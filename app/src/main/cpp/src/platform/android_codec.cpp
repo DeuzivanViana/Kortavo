@@ -12,6 +12,7 @@ namespace kortavo::platform {
 namespace {
 
 constexpr int64_t kWait = 10'000;                       // microseconds for one look at the decoder
+constexpr float kFastest = 120;                         // pictures a second, for the way from a sync point to the wanted one
 constexpr auto kGiveUp = std::chrono::seconds(4);       // of a decoder that says nothing
 
 template <typename Function>
@@ -63,17 +64,28 @@ std::unique_ptr<TrackDecoder> TrackDecoder::open(const std::string& path, std::s
         const std::string type = typeOf(format.get());
         if (!type.starts_with(kind)) continue;
         AMediaExtractor_selectTrack(extractor, i);
-        decoder->codec_.reset(AMediaCodec_createDecoderByType(type.c_str()));
-        if (!decoder->codec_) return nullptr;
         // Whoever draws the picture turns it.
         AMediaFormat_setInt32(format.get(), "rotation-degrees", 0);
-        if (AMediaCodec_configure(decoder->codec_.get(), format.get(), surface, nullptr, 0) != AMEDIA_OK) return nullptr;
-        if (AMediaCodec_start(decoder->codec_.get()) != AMEDIA_OK) return nullptr;
+        // Phones slow their decoders down to save power, unless they are told what for they are. Some refuse to be told.
+        const float rate = surface == nullptr ? static_cast<float>(intOf(format.get(), AMEDIAFORMAT_KEY_SAMPLE_RATE, 48'000)) : kFastest;
+        AMediaFormat_setInt32(format.get(), "priority", 0);  // somebody waits for it
+        AMediaFormat_setFloat(format.get(), "operating-rate", rate);
+        if (!decoder->start(type, format.get(), surface)) {
+            format.reset(AMediaExtractor_getTrackFormat(extractor, i));
+            AMediaFormat_setInt32(format.get(), "rotation-degrees", 0);
+            if (!decoder->start(type, format.get(), surface)) return nullptr;
+        }
         decoder->format_ = std::move(format);
         decoder->kind_ = kind;
         return decoder;
     }
     return nullptr;
+}
+
+bool TrackDecoder::start(const std::string& type, AMediaFormat* format, ANativeWindow* surface) {
+    codec_.reset();  // first: there may be only this one
+    codec_.reset(AMediaCodec_createDecoderByType(type.c_str()));
+    return codec_ && AMediaCodec_configure(codec_.get(), format, surface, nullptr, 0) == AMEDIA_OK && AMediaCodec_start(codec_.get()) == AMEDIA_OK;
 }
 
 void TrackDecoder::feed() {

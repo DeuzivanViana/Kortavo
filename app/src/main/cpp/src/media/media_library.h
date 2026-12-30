@@ -46,6 +46,8 @@ public:
     virtual void seek(Micros time) = 0;
     // How many of `frames` pairs of samples were read; fewer at the end only.
     virtual size_t read(float* samples, size_t frames) = 0;
+    // Its decoder is of no more use, as when the phone took it away for another app.
+    virtual bool failed() const { return false; }
 };
 
 // Every method may be called from any thread; each reader then belongs to the thread that uses it.
