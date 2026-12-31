@@ -88,6 +88,12 @@ struct EffectNow {
     float seconds = 0, left = 0;  // since it began, and until it ends
 };
 
+// Where the matte of a layer's picture is, and what is done with its edge.
+struct MatteNow {
+    std::string path;
+    timeline::CutOut edge;
+};
+
 // Where a layer is in one moment, and all else about it that the movements of a clip change.
 struct Stance {
     float x = 0, y = 0, scale = 1, rotation = 0, opacity = 1;
@@ -119,6 +125,7 @@ struct Layer : Stance {
     timeline::Mask mask;
     std::vector<ShapeSource::AreaPoint> maskArea;  // of a free one
     timeline::ChromaKey chroma;
+    std::optional<MatteNow> matte;
     bool showsMatte = false;  // in white what stays, in black what the key takes away
     timeline::Blend blend = timeline::Blend::Normal;
     float seconds = 0;    // since the clip began, for effects that move

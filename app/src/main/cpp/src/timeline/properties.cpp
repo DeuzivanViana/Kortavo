@@ -29,6 +29,9 @@ Animated* mask(Clip& clip) { return clip.as<TextContent>() == nullptr && clip.as
 template <Animated ChromaKeyOf<Animated>::* member>
 Animated* key(Clip& clip) { return clip.as<MediaContent>() == nullptr && clip.as<GroupContent>() == nullptr ? nullptr : &(clip.look.chroma.*member); }
 
+template <Animated CutOutOf<Animated>::* member>
+Animated* cutOut(Clip& clip) { return clip.as<MediaContent>() == nullptr ? nullptr : &(clip.look.cutOut.*member); }
+
 template <typename Kind, Animated Kind::* member>
 Animated* of(Clip& clip) {
     auto* content = clip.as<Kind>();
@@ -59,6 +62,7 @@ bool isBent(const Clip& clip) { return !clip.as<BackdropContent>()->warp.empty()
 bool isMasked(const Clip& clip) { return clip.look.mask.shape != MaskShape::None; }
 bool isKeyed(const Clip& clip) { return clip.look.chroma.on; }
 bool isKeyedExactly(const Clip& clip) { return isKeyed(clip) && clip.look.chroma.method == KeyMethod::Exact; }
+bool isCutOut(const Clip& clip) { return clip.look.cutOut.on; }
 bool hasLine(const Clip& clip) { return clip.as<ShapeContent>()->stroke.isAnimated() || clip.as<ShapeContent>()->stroke.base() > 0; }
 bool hasCopies(const Clip& clip) { return clip.as<ShapeContent>()->copies.isAnimated() || clip.as<ShapeContent>()->copies.base() > 1; }
 bool hasGradient(const Clip& clip) { return clip.as<ShapeContent>()->fill == Fill::Linear; }
@@ -151,6 +155,9 @@ constexpr Property kProperties[] = {
     {"key-feather", "Feather", 0, 1, 0, Unit::Percent, key<&ChromaKeyOf<Animated>::feather>, isKeyed},
     {"key-spill", "Take off", 0, 1, 1, Unit::Percent, key<&ChromaKeyOf<Animated>::spill>, isKeyed},
     {"key-keep", "Keep hues", 0, 1, 0.5f, Unit::Percent, key<&ChromaKeyOf<Animated>::keep>, isKeyed},
+
+    {"cut-shrink", "Shrink", -1, 1, 0, Unit::Signed, cutOut<&CutOutOf<Animated>::shrink>, isCutOut},
+    {"cut-feather", "Feather", 0, 1, 0, Unit::Percent, cutOut<&CutOutOf<Animated>::feather>, isCutOut},
 
     {"exposure", "Exposure", -1, 1, 0, Unit::Signed, adjust<&AdjustmentsOf<Animated>::exposure>},
     {"contrast", "Contrast", -1, 1, 0, Unit::Signed, adjust<&AdjustmentsOf<Animated>::contrast>},

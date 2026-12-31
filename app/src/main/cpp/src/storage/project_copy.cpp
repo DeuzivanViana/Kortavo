@@ -30,20 +30,25 @@ Status copyFile(const std::string& from, const std::string& to, const Step& step
 
 Status copyFiles(const ProjectStore& from, const std::string& id, const ProjectStore& to, const std::string& copy, timeline::Project& project, Progress& progress) {
     int64_t all = 1, done = 0;
-    for (const timeline::Asset& asset : project.assets) all += files::sizeOf(asset.path);
-    if (to.freeSpace() < all) return Status::failure("There is not enough room for a copy of the files: " + std::to_string(all / 1'000'000) + " MB");
+    std::vector<std::string*> paths;
     for (timeline::Asset& asset : project.assets) {
-        const std::string path = files::freePath(to.mediaFolder(copy), files::nameOf(asset.path));
+        paths.push_back(&asset.path);
+        for (timeline::Cutout& cutout : asset.cutouts) paths.push_back(&cutout.path);
+    }
+    for (const std::string* path : paths) all += files::sizeOf(*path);
+    if (to.freeSpace() < all) return Status::failure("There is not enough room for a copy of the files: " + std::to_string(all / 1'000'000) + " MB");
+    for (std::string* place : paths) {
+        const std::string path = files::freePath(to.mediaFolder(copy), files::nameOf(*place));
         // One that is missing here stays missing there, and the rest goes on.
-        if (files::exists(asset.path)) {
-            const Status status = copyFile(asset.path, path, [&](int64_t bytes) {
+        if (files::exists(*place)) {
+            const Status status = copyFile(*place, path, [&](int64_t bytes) {
                 done += bytes;
                 progress.count(done, all, Progress::Unit::Bytes);
                 return !progress.cancelled();
             });
             if (!status.ok()) return status;
         }
-        asset.path = path;
+        *place = path;
     }
     if (const std::string cover = from.coverPath(id); files::exists(cover)) (void)copyFile(cover, to.coverPath(copy), [](int64_t) { return true; });
     return progress.cancelled() ? Status::cancelled() : to.save(copy, project);

@@ -169,6 +169,10 @@ uniform vec4 keyMatte;   // black, white; shrink and feather in heights of the p
 uniform vec2 keySpill;   // how much is taken off, how far other hues are kept
 uniform float showsMatte;
 
+uniform float isCutOut, cutInverted;
+uniform sampler2D cut;   // what stays of the picture, much smaller than it
+uniform vec2 cutSize, cutEdge;  // cutEdge: shrink and feather in heights of the picture
+
 uniform vec4 hold;       // x, y, angle and zoom: moves the picture under its edges, to stand still
 uniform float whole;     // width by height of all of the picture
 
@@ -376,6 +380,47 @@ vec3 withoutSpill(vec3 rgb) {
     return rgb;
 }
 
+float cutAt(vec2 p) {
+    float part = texture(cut, toPicture(clamp(p, 0.0, 1.0))).r;
+    return mix(part, 1.0 - part, cutInverted);
+}
+
+// What stays of a pixel, by the matte. That is coarse, so at an edge those around that look like the pixel decide with it. An
+// edge also has the light of what was behind it: there the color comes from where the matte is sure.
+float cutOut(inout vec3 rgb) {
+    float part = cutAt(uv);
+    vec2 texel = 1.0 / (cutSize * crop.zw);
+    float reach = abs(cutEdge.x) + cutEdge.y;
+    if (reach > 0.0) {
+        float sum = 0.0;
+        for (int i = 0; i < 24; i++) {
+            float r = sqrt((float(i) + 0.5) / 24.0), a = float(i) * 2.39996;
+            sum += cutAt(uv + vec2(cos(a) * shape.y / shape.x, sin(a)) * r * reach);
+        }
+        float inside = (sum / 12.0 - 1.0) * reach, soft = max(cutEdge.y, texel.y);
+        part = smoothstep(-soft, soft, inside - cutEdge.x);
+    }
+    if (part <= 0.004 || part >= 0.996) return part;
+    float like = 0.0, likeSum = 0.0, sureSum = 0.0;
+    vec3 sure = vec3(0.0);
+    for (int i = 0; i < 20; i++) {
+        float r = sqrt((float(i) + 0.5) / 20.0), a = float(i) * 2.39996;
+        vec2 way = vec2(cos(a), sin(a)) * r * texel;
+        vec4 near = at(uv + way * 1.5);
+        vec3 off = near.rgb / max(near.a, 0.001) - rgb;
+        float weight = exp(-40.0 * dot(off, off));
+        like += weight * cutAt(uv + way * 1.5);
+        likeSum += weight;
+        float known = pow(cutAt(uv + way * 5.0), 4.0) + 0.0001;
+        near = at(uv + way * 5.0);
+        sure += known * near.rgb / max(near.a, 0.001);
+        sureSum += known;
+    }
+    if (reach <= 0.0) part = like / max(likeSum, 0.001);
+    rgb = mix(sure / sureSum, rgb, part);
+    return part;
+}
+
 void main() {
     vec4 c = sampled();
     vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
@@ -384,6 +429,7 @@ void main() {
         alpha *= matte(c);
         rgb = withoutSpill(rgb);
     }
+    if (isCutOut > 0.5) alpha *= cutOut(rgb);
     if (lutAmount > 0.0) rgb = looked(clamp(rgb, 0.0, 1.0));
     rgb = clamp(adjusted(rgb), 0.0, 1.0);
     if (curved > 0) rgb = throughCurves(rgb);

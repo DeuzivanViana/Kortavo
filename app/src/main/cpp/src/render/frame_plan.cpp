@@ -233,6 +233,25 @@ timeline::Carry carryIn(const Project& project, const std::vector<Track>& tracks
 // A layer may be pinned to what is seen in another one that is pinned itself. Those that end in a circle stop here.
 constexpr int kMostLinks = 4;
 
+// Of the cutouts of a file, the one that knows the moment, or almost: a transition goes over the ends of a clip.
+const timeline::Cutout* cutoutAt(const Asset& asset, Micros time) {
+    constexpr Micros kNear = kSecond;
+    const timeline::Cutout* best = nullptr;
+    Micros least = kNear;
+    for (const timeline::Cutout& cutout : asset.cutouts) {
+        const Micros away = std::max<Micros>({cutout.from - time, time - cutout.to, 0});
+        if (away > least) continue;
+        best = &cutout;
+        least = away;
+    }
+    return best;
+}
+
+std::optional<MatteNow> matteOf(const Asset* asset, Micros time, const timeline::CutOut& cutOut) {
+    const timeline::Cutout* found = asset == nullptr || !cutOut.on ? nullptr : cutoutAt(*asset, time);
+    return found == nullptr ? std::nullopt : std::optional(MatteNow{found->path, cutOut});
+}
+
 struct Stood {
     Pose pose;        // of the whole clip
     float scale = 1;  // without what the pose does to it
@@ -304,7 +323,8 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
             layer.width *= larger;
             layer.height *= larger;
         }
-        if (isMain && !look.chroma.on) layer.backdrop = project.canvas.blur;  // its blur would bring the wall back
+        layer.matte = matteOf(asset, std::get<MediaSource>(layer.source).time, at(look.cutOut, inside));
+        if (isMain && !look.chroma.on && !layer.matte) layer.backdrop = project.canvas.blur;  // its blur would bring the wall back
     } else if (const auto* text = clip.as<timeline::TextContent>()) {
         layer.source = textOf(*text, clip, inside, pose, scale * layer.stretched(), canvas * kTextRoom);
     } else if (const auto* shape = clip.as<timeline::ShapeContent>()) {
@@ -697,7 +717,10 @@ FramePlan inspected(FramePlan plan, const Inspection& inspection) {
     found->blur = found->backdrop = 0;
     found->blend = timeline::Blend::Normal;
     found->showsMatte = inspection.kind == Inspection::Kind::Matte;
-    if (!found->showsMatte) found->chroma = {};
+    if (!found->showsMatte) {
+        found->chroma = {};
+        found->matte.reset();
+    }
     plan.steps.clear();
     plan.steps.push_back(DrawLayer{std::move(*found)});
     plan.background = {};

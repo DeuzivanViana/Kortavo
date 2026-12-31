@@ -251,12 +251,23 @@ TargetPool::Lent InBetween::draw(timeline::ClipId clip, const Side& before, cons
         ways.before = before.frame;
         ways.after = after.frame;
     }
-    const auto fromBefore = follow(*ways.onward, *ways.back, part), fromAfter = follow(*ways.back, *ways.onward, 1 - part);
-    auto made = pool_.take(before.picture.width(), before.picture.height());
+    ways.fromBefore = follow(*ways.onward, *ways.back, part);
+    ways.fromAfter = follow(*ways.back, *ways.onward, 1 - part);
+    ways.part = part;
+    return mix(ways, before.picture.texture(), after.picture.texture(), before.picture.width(), before.picture.height());
+}
+
+TargetPool::Lent InBetween::drawAlike(timeline::ClipId clip, GLuint before, GLuint after, int width, int height) {
+    glDisable(GL_BLEND);
+    return mix(ways_.at(clip), before, after, width, height);
+}
+
+TargetPool::Lent InBetween::mix(const Ways& ways, GLuint before, GLuint after, int width, int height) {
+    auto made = pool_.take(width, height);
     made->bind();
-    const Program& p = programs_->mix.use().setTexture("before", 0, before.picture.texture()).setTexture("after", 1, after.picture.texture());
-    p.setTexture("fromBefore", 2, fromBefore->texture()).setTexture("fromAfter", 3, fromAfter->texture()).setTexture("trust", 4, ways.trust->texture());
-    p.set("part", part).set("upsideDown", 0).draw();
+    const Program& p = programs_->mix.use().setTexture("before", 0, before).setTexture("after", 1, after);
+    p.setTexture("fromBefore", 2, ways.fromBefore->texture()).setTexture("fromAfter", 3, ways.fromAfter->texture()).setTexture("trust", 4, ways.trust->texture());
+    p.set("part", ways.part).set("upsideDown", 0).draw();
     return made;
 }
 

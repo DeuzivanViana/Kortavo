@@ -36,6 +36,7 @@ public:
     media::FramePair pair(timeline::ClipId clip, timeline::AssetId asset, Micros time) override;
     media::ModelPtr model(timeline::AssetId asset) override;
     media::LutPtr lut(timeline::AssetId asset) override;
+    media::MattePtr matte(const std::string& path, Micros time) override { return mattes_.find(path, time); }
     // False while a picture that was asked for has not arrived.
     bool settled() const;
     // While the movie plays, a decoder that cannot keep up shows how far it is. Otherwise nobody wants to see its way: it
@@ -124,6 +125,7 @@ private:
     ModelShelf models_;
     LutShelf luts_;
     std::map<timeline::AssetId, std::string> paths_;  // of models and LUTs, by the last request
+    media::MatteShelf mattes_;
     std::atomic<uint64_t> pictures_{0};
     Closer closer_;
     Streams streams_;

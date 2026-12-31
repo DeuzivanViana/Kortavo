@@ -119,6 +119,7 @@ Status ProjectStore::load(const std::string& id, timeline::Project& project) con
     if (Status status = fromJson(*json, project); !status.ok()) return status;
     for (timeline::Asset& asset : project.assets) {
         asset.path = files::join(folder(id), insideProject(asset.path));
+        for (timeline::Cutout& cutout : asset.cutouts) cutout.path = files::join(folder(id), insideProject(cutout.path));
     }
     return Status::success();
 }
@@ -128,6 +129,9 @@ Status ProjectStore::save(const std::string& id, const timeline::Project& projec
     const std::string inside = folder(id) + '/';
     for (timeline::Asset& asset : saved.assets) {
         if (asset.path.starts_with(inside)) asset.path.erase(0, inside.size());
+        for (timeline::Cutout& cutout : asset.cutouts) {
+            if (cutout.path.starts_with(inside)) cutout.path.erase(0, inside.size());
+        }
     }
     return files::write(files::join(folder(id), kProjectFile), toJson(saved));
 }
@@ -160,7 +164,11 @@ Status ProjectStore::rename(const std::string& id, const std::string& name) cons
 
 void ProjectStore::removeUnusedMedia(const std::string& id, const timeline::Project& project) const {
     std::set<std::string> used;
-    for (const timeline::AssetId asset : timeline::usedAssets(project)) used.insert(files::nameOf(project.asset(asset)->path));
+    for (const timeline::AssetId id : timeline::usedAssets(project)) {
+        const timeline::Asset& asset = *project.asset(id);
+        used.insert(files::nameOf(asset.path));
+        for (const timeline::Cutout& cutout : asset.cutouts) used.insert(files::nameOf(cutout.path));
+    }
     std::error_code error;
     for (const std::string& path : files::entriesOf(mediaFolder(id))) {
         if (files::exists(path) && !used.contains(files::nameOf(path))) fs::remove(path, error);

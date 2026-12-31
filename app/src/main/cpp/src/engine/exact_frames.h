@@ -22,6 +22,7 @@ public:
     media::FramePair pair(timeline::ClipId clip, timeline::AssetId asset, Micros time) override { return read(clip, asset, time, true); }
     media::ModelPtr model(timeline::AssetId asset) override;
     media::LutPtr lut(timeline::AssetId asset) override;
+    media::MattePtr matte(const std::string& path, Micros time) override { return mattes_.find(path, time); }
     // Pictures from about the time, which come much faster: see VideoReader::frameNear().
     void beNear(bool near) { near_ = near; }
     // Whether a picture could not be had since the last call.
@@ -38,6 +39,7 @@ private:
     std::map<timeline::AssetId, media::FramePtr> images_;
     ModelShelf models_;
     LutShelf luts_;
+    media::MatteShelf mattes_;
     bool near_ = false, missed_ = false;
 };
 

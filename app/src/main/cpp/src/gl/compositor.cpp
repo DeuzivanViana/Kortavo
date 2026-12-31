@@ -28,7 +28,7 @@ constexpr int kMaskSide = 640;         // the longer side of what is known about
 constexpr size_t kMostCoarse = 8;      // pictures that eight bits can add up before one sees it
 constexpr size_t kMostPrograms = 32;   // of effects, transitions and patterns
 constexpr int kToneSteps = 256;        // of a curve, and around the wheel of hues; as in layerShader()
-constexpr int kTonesSlot = 1, kLutSlot = 2, kMaskSlot = 3;  // of textures, beside the picture
+constexpr int kTonesSlot = 1, kLutSlot = 2, kMaskSlot = 3, kCutSlot = 4;  // of textures, beside the picture
 
 float unit(uint8_t value) { return static_cast<float>(value) / 255.0f; }
 
@@ -77,6 +77,15 @@ void setKey(const Program& p, const timeline::ChromaKey& key) {
     }
     p.set("keyMatch", key.method == timeline::KeyMethod::Exact ? 1 : 0, key.reach, key.softness, key.light);
     p.set("keyMatte", key.black, key.white, key.shrink * kKeyEdge, std::max(key.feather, 0.0f) * kKeyEdge).set("keySpill", key.spill, key.keep);
+}
+
+void setCutOut(const Program& p, GLuint matte, int width, int height, const std::optional<render::MatteNow>& now) {
+    p.set("isCutOut", matte != 0 ? 1 : 0);
+    // A sampler must have a texture even when nothing reads it, and the slot of another one will not do.
+    p.setTexture("cut", kCutSlot, matte);
+    if (matte == 0) return;
+    p.set("cutSize", static_cast<float>(width), static_cast<float>(height)).set("cutInverted", now->edge.inverted ? 1 : 0);
+    p.set("cutEdge", now->edge.shrink * kKeyEdge, std::max(now->edge.feather, 0.0f) * kKeyEdge);
 }
 
 // The body of a layer that needs nothing done to its picture, so that others can be in the same one.
@@ -415,6 +424,7 @@ void Compositor::drawPicture(const Layer& layer, const Picture& picture, float o
     if (field != 0) p.setTexture("maskField", kMaskSlot, field);
     p.set("maskFeather", mask.feather).set("maskInverted", mask.inverted ? 1 : 0);
     setKey(p, layer.chroma);
+    setCutOut(p, picture.cut.texture, picture.cut.width, picture.cut.height, layer.matte);
     p.set("showsMatte", layer.showsMatte ? 1 : 0);
     p.set("ground", groundOf(blend)).draw();
 }
@@ -489,19 +499,27 @@ std::optional<Compositor::Picture> Compositor::pictureOf(const Layer& layer) {
 
 std::optional<Compositor::Picture> Compositor::mediaPicture(const Layer& layer, const render::MediaSource& source) {
     if (!source.between) {
-        const Target* frame = textureOf(frames_->frame(layer.clip, source.asset, source.time));
-        return frame == nullptr ? std::nullopt : std::optional(Picture{frame->texture(), layer.width, layer.height, nullptr, 0, 0});
+        const media::FramePtr frame = frames_->frame(layer.clip, source.asset, source.time);
+        const Target* only = textureOf(frame);
+        return only == nullptr ? std::nullopt : std::optional(Picture{only->texture(), layer.width, layer.height, nullptr, 0, 0, cutOf(layer, *frame)});
     }
     const media::FramePair pair = frames_->pair(layer.clip, source.asset, source.time);
     const float part = pair.partOf(source.time);
     const Target *before = part < 1 ? textureOf(pair.before) : nullptr, *after = part > 0 ? textureOf(pair.after) : nullptr;
     if (before == nullptr || after == nullptr) {
         const Target* only = before == nullptr ? after : before;
-        return only == nullptr ? std::nullopt : std::optional(Picture{only->texture(), layer.width, layer.height, nullptr, 0, 0});
+        return only == nullptr ? std::nullopt : std::optional(Picture{only->texture(), layer.width, layer.height, nullptr, 0, 0, cutOf(layer, before == nullptr ? *pair.after : *pair.before)});
     }
     auto made = between_.draw(layer.clip, {pair.before, *before}, {pair.after, *after}, part, std::max(width_, height_));
     const GLuint texture = made->texture();
-    return Picture{texture, layer.width, layer.height, std::move(made), 0, 0};
+    // The matte goes the ways of its picture, or its edge would stand still while the picture moves on.
+    Cut cut = cutOf(layer, *pair.before);
+    const Cut next = cutOf(layer, *pair.after);
+    if (cut.texture != 0 && next.texture != 0) {
+        cut.target = between_.drawAlike(layer.clip, cut.texture, next.texture, cut.width, cut.height);
+        cut.texture = cut.target->texture();
+    }
+    return Picture{texture, layer.width, layer.height, std::move(made), 0, 0, std::move(cut)};
 }
 
 const Target* Compositor::textureOf(const media::FramePtr& frame) {
@@ -515,6 +533,18 @@ const Target* Compositor::textureOf(const media::FramePtr& frame) {
         reading_.back().push_back(frame);
     }
     return kept.target.get();
+}
+
+Compositor::Cut Compositor::cutOf(const Layer& layer, const media::Frame& frame) {
+    const media::MattePtr matte = layer.matte ? frames_->matte(layer.matte->path, frame.time) : nullptr;
+    if (!matte) return {};
+    Kept& kept = kept_[matte.get()];
+    kept.used = true;
+    if (kept.of.lock() != matte) {
+        kept.texture = Texture(matte->width, matte->height, matte->alpha.data());
+        kept.of = matte;
+    }
+    return {kept.texture.id(), matte->width, matte->height, nullptr};
 }
 
 bool Compositor::import(const media::Frame& frame, Kept& kept) {

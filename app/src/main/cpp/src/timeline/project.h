@@ -12,6 +12,14 @@ namespace kortavo::timeline {
 
 enum class AssetKind { Video, Image, Audio, Model, Lut };
 
+// What was found out about who is seen in a stretch of a file: a file with a matte for each of its pictures.
+struct Cutout {
+    std::string path;
+    Micros from = 0, to = 0;
+
+    bool operator==(const Cutout&) const = default;
+};
+
 // A file the project uses. Clips point at it, so many can share one.
 struct Asset {
     AssetId id = AssetId::None;
@@ -25,6 +33,7 @@ struct Asset {
     Micros reversedStart = 0;
     SharedPath motion{};  // once it was looked for, to take the trembling out
     std::vector<Target> targets{};  // what was followed in it, for layers to be pinned to
+    std::vector<Cutout> cutouts{};  // the newest last
 
     bool operator==(const Asset&) const = default;
 };

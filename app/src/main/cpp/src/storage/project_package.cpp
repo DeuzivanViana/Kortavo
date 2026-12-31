@@ -27,14 +27,19 @@ Status write(const ProjectStore& store, const UserFonts& fonts, const std::strin
     std::erase_if(project.assets, [&used](const timeline::Asset& asset) { return !used.contains(asset.id); });
     std::vector<std::pair<std::string, std::string>> media;  // name and path
     int64_t all = 1, done = 0;
-    for (timeline::Asset& asset : project.assets) {
-        const std::string name = numbered(media.size() + 1, asset.path);
+    size_t number = 0;
+    const auto pack = [&](std::string& path) {
+        const std::string name = numbered(++number, path);
         // One that is missing here stays missing there, and the rest goes on.
-        if (files::exists(asset.path)) {
-            all += files::sizeOf(asset.path);
-            media.emplace_back(name, asset.path);
+        if (files::exists(path)) {
+            all += files::sizeOf(path);
+            media.emplace_back(name, path);
         }
-        asset.path = name;
+        path = name;
+    };
+    for (timeline::Asset& asset : project.assets) {
+        pack(asset.path);
+        for (timeline::Cutout& cutout : asset.cutouts) pack(cutout.path);
     }
     std::vector<std::pair<std::string, std::string>> letters;
     for (const std::string& font : userFontsOf(project)) {
@@ -69,7 +74,10 @@ Status write(const ProjectStore& store, const UserFonts& fonts, const std::strin
 
 Status readInto(ProjectStore& store, UserFonts& fonts, const std::string& id, TarReader& tar, const timeline::Project& project, int64_t all, Progress& progress) {
     std::set<std::string> wanted;
-    for (const timeline::Asset& asset : project.assets) wanted.insert(asset.path);
+    for (const timeline::Asset& asset : project.assets) {
+        wanted.insert(asset.path);
+        for (const timeline::Cutout& cutout : asset.cutouts) wanted.insert(cutout.path);
+    }
     std::set<std::string> wantedFonts;
     for (const std::string& font : userFontsOf(project)) wantedFonts.insert(kFonts + font);
     int64_t done = 0;

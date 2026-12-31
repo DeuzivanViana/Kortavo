@@ -25,6 +25,9 @@ public:
     // as a canvas of `side` pixels needs it.
     TargetPool::Lent draw(timeline::ClipId clip, const Side& before, const Side& after, float part, int side);
 
+    // Other pictures of the same two moments, on the ways and at the part of the last draw() for the clip.
+    TargetPool::Lent drawAlike(timeline::ClipId clip, GLuint before, GLuint after, int width, int height);
+
     // Around each painting: what it had no use for is freed.
     void begin();
     void end();
@@ -40,6 +43,8 @@ private:
     struct Ways {
         std::weak_ptr<const media::Frame> before, after;
         TargetPool::Lent onward, back;
+        TargetPool::Lent fromBefore, fromAfter;  // see follow()
+        float part = 0;
         TargetPool::Lent trust;  // one pixel: how much of the picture was found again
         bool used = true;
     };
@@ -49,6 +54,8 @@ private:
     TargetPool::Lent find(const Levels& from, const Levels& to);
     // Where the pixels of the made picture come from in one of the two, and how sure that is.
     TargetPool::Lent follow(const Target& own, const Target& other, float part);
+
+    TargetPool::Lent mix(const Ways& ways, GLuint before, GLuint after, int width, int height);
 
     TargetPool& pool_;
     TargetPool small_{32};  // its own: it needs many small ones at once

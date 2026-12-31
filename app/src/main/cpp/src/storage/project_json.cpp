@@ -106,6 +106,9 @@ void describe(V& v, Is<ChromaKeyOf<Animated>> auto& c) {
 }
 
 template <typename V>
+void describe(V& v, Is<CutOutOf<Animated>> auto& c) { v("on", c.on); v("inverted", c.inverted); v("shrink", c.shrink); v("feather", c.feather); }
+
+template <typename V>
 void describe(V& v, Is<Motion> auto& m) { v("in", m.in); v("out", m.out); v("loop", m.loop); v("inTime", m.inTime); v("outTime", m.outTime); v("blur", m.blur); }
 
 template <typename V>
@@ -116,7 +119,7 @@ void describe(V& v, Is<EffectUse> auto& e) {
 template <typename V>
 void describe(V& v, Is<Look> auto& l) {
     v("transform", l.transform); v("crop", l.crop); v("adjust", l.adjust); v("grading", l.grading); v("filter", l.filter); v("effects", l.effects);
-    v("mask", l.mask); v("chroma", l.chroma); v("blend", l.blend); v("motion", l.motion);
+    v("mask", l.mask); v("chroma", l.chroma); v("cutOut", l.cutOut); v("blend", l.blend); v("motion", l.motion);
 }
 
 template <typename V>
@@ -200,9 +203,12 @@ void describe(V& v, Is<Clip> auto& c) {
 }
 
 template <typename V>
+void describe(V& v, Is<Cutout> auto& c) { v("path", c.path); v("from", c.from); v("to", c.to); }
+
+template <typename V>
 void describe(V& v, Is<Asset> auto& a) {
     v("id", a.id); v("kind", a.kind); v("path", a.path); v("name", a.name); v("duration", a.duration); v("width", a.width);
-    v("height", a.height); v("hasAudio", a.hasAudio); v("reversedOf", a.reversedOf); v("reversedStart", a.reversedStart); v("motion", a.motion); v("targets", a.targets);
+    v("height", a.height); v("hasAudio", a.hasAudio); v("reversedOf", a.reversedOf); v("reversedStart", a.reversedStart); v("motion", a.motion); v("targets", a.targets); v("cutouts", a.cutouts);
 }
 
 template <typename V>
@@ -612,6 +618,7 @@ void repair(Project& project) {
         asset.height = std::clamp(asset.height, 0, kLargestSide);
         asset.duration = std::clamp<Micros>(asset.duration, 0, kLongest);
         std::erase_if(asset.targets, [](const Target& target) { return target.id == TargetId::None || !target.path; });
+        std::erase_if(asset.cutouts, [](const Cutout& cutout) { return cutout.path.empty() || cutout.from < 0 || cutout.to < cutout.from; });
         for (Target& target : asset.targets) {
             target.name = validUtf8(target.name);
             target.width = std::clamp(target.width, kLeastSpotSize, kMostSpot);

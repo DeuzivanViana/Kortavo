@@ -52,6 +52,8 @@ public:
     // Smooth when drawn small. Colors are multiplied by their alpha, except as they are in a picture of numbers or of a model.
     enum class Alpha { Multiplied, AsIs };
     explicit Texture(const Pixels& pixels, Alpha alpha = Alpha::Multiplied);
+    // One number in each pixel, a byte, which shaders find in red.
+    Texture(int width, int height, const uint8_t* bytes);
     // Numbers for texelFetch(), four in each texel, kNumbersWide texels in a row.
     explicit Texture(const std::vector<float>& numbers);
     static constexpr int kNumbersWide = 512;

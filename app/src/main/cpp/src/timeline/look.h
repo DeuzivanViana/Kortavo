@@ -132,6 +132,19 @@ inline ChromaKey at(const ChromaKeyOf<Animated>& k, Micros time) {
             k.shrink.at(time), k.feather.at(time), k.spill.at(time), k.keep.at(time)};
 }
 
+// Takes away what is behind the people in a video or a photo, with the matte that was made of it: see Asset::cutouts.
+template <typename Number>
+struct CutOutOf {
+    bool on = false;
+    bool inverted = false;  // the people go, and what is behind them stays
+    Number shrink = 0, feather = 0;
+
+    bool operator==(const CutOutOf&) const = default;
+};
+using CutOut = CutOutOf<float>;
+
+inline CutOut at(const CutOutOf<Animated>& c, Micros time) { return {c.on, c.inverted, c.shrink.at(time), c.feather.at(time)}; }
+
 enum class Blend { Normal, Screen, Multiply, Add, Darken, Lighten };
 
 // How a clip comes, goes, and moves in between.
@@ -153,6 +166,7 @@ struct Look {
     std::vector<EffectUse> effects;  // the first one works on the picture, each other on what the one before made
     MaskOf<Animated> mask;
     ChromaKeyOf<Animated> chroma;
+    CutOutOf<Animated> cutOut;
     Blend blend = Blend::Normal;
     Motion motion;
 

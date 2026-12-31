@@ -22,6 +22,9 @@ These notices do not cover Kortavo itself, whose license its author chooses.
 * whisper.cpp 1.9.6
   License: MIT
   https://github.com/ggml-org/whisper.cpp
+* Robust Video Matting, the model that finds people, made smaller
+  License: GPL-3.0, as Kortavo itself
+  https://github.com/PeterL1n/RobustVideoMatting
 * NativeForge runtime
   License: Zlib
   https://github.com/DeuzivanViana/NativeForge
@@ -1009,7 +1012,8 @@ Abril Fatface: Copyright (c) 2011, TypeTogether (www.type-together.com), with Re
 Orbitron: Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
 Press Start 2P: Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name "Press Start 2P".
 Monoton: Copyright (c) 2011 by vernon adams (vern@newtypography.co.uk), with Reserved Font Names "Monoton"
-Luckiest Guy (Apache License 2.0): Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence.http://www.apache.org/licenses/LICENSE-2.0.html
+Luckiest Guy (Apache License 2.0): Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence.
+http://www.apache.org/licenses/LICENSE-2.0.html
 Permanent Marker (Apache License 2.0): Copyright (c) 2010 by Font Diner, Inc. All rights reserved.
 
 All but the two under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0):

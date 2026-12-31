@@ -2,6 +2,7 @@
 
 #include "media/frame.h"
 #include "media/lut.h"
+#include "media/matte_file.h"
 #include "media/model.h"
 #include "timeline/clip.h"
 
@@ -19,6 +20,11 @@ public:
     virtual ModelPtr model(timeline::AssetId) { return nullptr; }
     // The colors in a LUT; null in the same cases, and then the colors stay.
     virtual LutPtr lut(timeline::AssetId) { return nullptr; }
+    // The matte of a picture, by its file and the time of the picture; null in the same cases.
+    virtual MattePtr matte(const std::string& path, Micros time) {
+        (void)path, (void)time;
+        return nullptr;
+    }
 };
 
 }  // namespace kortavo::media

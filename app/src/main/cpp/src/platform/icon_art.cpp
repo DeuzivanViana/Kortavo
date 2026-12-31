@@ -64,6 +64,7 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Crop: return R"(<path d="M7 2.8V17H21.2M2.8 7H17V21.2"/>)";
         case Icon::Mask: return R"(<rect x="3.5" y="4.5" width="17" height="15" rx="2.8"/><circle fill="#fff" cx="12" cy="12" r="3.8"/>)";
         case Icon::Key: return R"(<circle cx="12" cy="7.2" r="3.2"/><path d="M5.5 20V18.5A5 5 0 0 1 10.5 13.5H13.5A5 5 0 0 1 18.5 18.5V20"/><path stroke-dasharray="1.6 2.6" d="M3 20V3H21V20"/>)";
+        case Icon::Person: return R"(<circle fill="#fff" cx="12" cy="7.2" r="3.2"/><path fill="#fff" d="M5.5 20V18.5A5 5 0 0 1 10.5 13.5H13.5A5 5 0 0 1 18.5 18.5V20Z"/><path d="M3.5 4L6 6.5M6 4L3.5 6.5M18 4L20.5 6.5M20.5 4L18 6.5"/>)";
         case Icon::Blend: return R"(<circle cx="9" cy="12" r="5.8"/><circle cx="15" cy="12" r="5.8"/>)";
         case Icon::Opacity: return R"(<path d="M12 3.8C15.5 8 18 10.8 18 14A6 6 0 0 1 6 14C6 10.8 8.5 8 12 3.8Z"/>)";
         case Icon::Keyframe: return R"(<path d="M12 4.5L19.5 12L12 19.5L4.5 12ZM12 9.2V14.8M9.2 12H14.8"/>)";

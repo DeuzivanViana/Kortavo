@@ -17,8 +17,9 @@ model     bodies as triangles: forms, and glTF, OBJ and STL files with their mat
 media     what is asked of codecs, as interfaces                  -> timeline, model
 audio     mixing, stretching time, loudness and beats             -> media
 render    what is seen at one moment; tables of effects           -> captions, media
+vision    finds people in pictures: a small neural network        -> base
 storage   projects as JSON in folders, or in one file to travel   -> timeline
-engine    playing, previews, thumbnails, exporting, listening     -> audio, render
+engine    playing, previews, thumbnails, exporting, listening     -> audio, render, vision
 gl        the compositor, with OpenGL ES 3                        -> render
 studio    a project while it is open; importing; captioning       -> engine, storage
 ui        screens, panels and gestures, on a Canvas               -> studio
@@ -156,7 +157,7 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | one that saves | `studio::Saver` writes the project |
 | one for each 3D file and each LUT | `engine::FileShelf` reads it once |
 | one for each export's notice | `studio::WorkNotice` tells the notification how far it is; the screen's thread stands still out of sight |
-| workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer, the follower |
+| workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer, the follower, the one that finds people, with up to three more to share its sums |
 
 Those that are not urgent step back (`base/threads.h`), so that the finger and the sound come first.
 
@@ -202,6 +203,21 @@ light of the wall off. `render::inspected` leaves only that clip in a plan, as i
 
 Every row of colors is `drawColors`, whose wheel opens `ui/color_panel.cpp` over the panel. Its changes go through the same function as
 a tap on a dot, inside `Session::inOneStep`, so a finger that moves is one step to undo.
+
+## Cutting people out
+
+`vision::PersonNet` runs the model of Robust Video Matting, without a library for it: `vision/convolution.cpp` has the only sums that
+take time, and `person_net.cpp` the order of the layers. The model remembers the pictures before, so it goes through a video once, in
+order, and what it finds is kept:
+
+* `engine::findPeople` paints each picture of the file small (384 or 512 pixels on the longer side), and `media::MatteWriter` writes the
+  mattes beside the video, each with the time of its picture. About 10 MB hold a minute. `Asset::cutouts` says which file knows which stretch, and the file
+  is saved, packed and tidied up like the video itself.
+* `Look::cutOut` turns it on. `planFrame` names the matte, `FrameProvider::matte` gives the one of the very picture that is shown, and
+  `cutOut` in the layer shader makes the coarse matte follow the edges of the picture and takes the old background out of their color.
+
+A reversed file is a file of its own and needs a look of its own. `models/person.bin` is made by `tools/pack_person_model.py`, and
+`tests/cut_out_test.cpp` compares its result with that of the original in ONNX Runtime.
 
 ## Backgrounds
 

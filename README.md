@@ -68,6 +68,8 @@ More of it, from the computer build:
 - **Masks of any form**: six ready ones, from a split to a star, or a free one whose points you move, curve, add and cut holes with. The form itself changes from keyframe to keyframe, with a soft edge.
 - **Green screen of any color**: a pipette takes it from the picture, up to four tones of the same wall. By hue, which keeps hair and shadows, or by the
   exact color, with the matte to look at, its black and white, shrink, feather, and the light of the wall taken off. Keyframes move all of it.
+- **Cut people out** without a green screen: the phone finds them in every picture of a video, or in a photo, and what is behind them goes, or they do. A choice of fast or finer edges,
+  shrink and feather, and nothing leaves the phone.
 - **Any color, everywhere**: an area, a hue strip, hex, RGB or HSV, a pipette on the preview, and your own colors kept for every project.
 - **Movement**: every number of a clip can go through keyframes, with a curve you bend between each two. 96 entrances and
   exits, for the clip, its words or its letters, and 12 movements that go on, each shown moving before you choose it. *Motion blur* smears them like a camera does, letter by letter too.
@@ -190,10 +192,11 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 
 | Folder | What is in it |
 | --- | --- |
-| `app/src/main/cpp/src/` | the program: fourteen layers, each a library that may only use the ones below it |
+| `app/src/main/cpp/src/` | the program: sixteen layers, each a library that may only use the ones below it |
 | `app/src/main/cpp/tests/` | tests of the layers, and of the whole program by what is written on its screen |
 | `app/` | the Android app around it: id, version, permissions, icon |
 | `nativeforge/` | gives Gradle's build the libraries and flags of NativeForge |
+| `tools/` | the script that packs the model that finds people |
 | `runtime/` | the activities that run the program, from NativeForge ([zlib license](runtime/LICENSE)) |
 | `docs/` | how it is built, and the screenshots |
 
@@ -202,7 +205,8 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 [GPL-3.0](LICENSE). Kortavo uses [SDL3](https://github.com/libsdl-org/SDL), [SDL3_image](https://github.com/libsdl-org/SDL_image) and
 [SDL3_ttf](https://github.com/libsdl-org/SDL_ttf) (zlib), [nlohmann-json](https://github.com/nlohmann/json) (MIT),
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) and
-[android-bridge](https://github.com/DeuzivanViana/NativeForge/tree/main/packages/android-bridge) (zlib).
+[android-bridge](https://github.com/DeuzivanViana/NativeForge/tree/main/packages/android-bridge) (zlib). People are found by the model of
+[Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting) (GPL-3.0), which `tools/pack_person_model.py` made smaller.
 
 The first nine screenshots come from a phone, some with previews blacked out. The others come from the computer build at the size of a
 phone, with photos that are free to use: the mountain at night by Ian Beckley ([Pexels license](https://www.pexels.com/license/)), the pier

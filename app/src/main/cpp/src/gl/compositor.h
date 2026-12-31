@@ -50,11 +50,18 @@ private:
         TargetPool::Lent target;
         bool used = true;
     };
+    // What stays of a picture where people are cut out of it. Texture 0: all.
+    struct Cut {
+        GLuint texture = 0;
+        int width = 0, height = 0;
+        TargetPool::Lent target;  // when it was drawn for this one time
+    };
     struct Picture {
         GLuint texture = 0;
         float width = 0, height = 0;  // in canvas heights
         TargetPool::Lent target;      // when it was drawn for this one time
         float seenWidth = 0, seenHeight = 0;  // without the room around it, for the frame a finger takes hold of; 0: the same
+        Cut cut;
     };
 
     void carryOutAll(const std::vector<render::Step>& steps);
@@ -96,6 +103,8 @@ private:
     std::optional<Picture> mediaPicture(const render::Layer& layer, const render::MediaSource& source);
     std::optional<Picture> textPicture(const render::Layer& layer, const render::TextSource& source);
     Kept& keep(const std::shared_ptr<const Pixels>& pixels);
+    // The matte that belongs to a frame; nothing when the layer has none, or it cannot be read.
+    Cut cutOf(const render::Layer& layer, const media::Frame& frame);
     // The same text with its words and letters where they are in this moment.
     Picture movedPieces(const render::Layer& layer, const render::TextSource& source);
     std::optional<Picture> shapePicture(const render::Layer& layer, const render::ShapeSource& source);

@@ -51,8 +51,9 @@ kortavo_layer(model kortavo_base ${JSON})
 kortavo_layer(media kortavo_timeline kortavo_model)
 kortavo_layer(audio kortavo_media)
 kortavo_layer(render kortavo_captions kortavo_media)
+kortavo_layer(vision kortavo_base)
 kortavo_layer(storage kortavo_timeline ${JSON})
-kortavo_layer(engine kortavo_audio kortavo_render)
+kortavo_layer(engine kortavo_audio kortavo_render kortavo_vision)
 kortavo_layer(studio kortavo_engine kortavo_storage)
 kortavo_layer(ui kortavo_studio)
 # Captions written from what is said. Without whisper.cpp everything else works the same.
@@ -71,6 +72,11 @@ endif()
 # The fonts are put into the program by src/platform/own_fonts.cpp.
 file(GLOB fonts CONFIGURE_DEPENDS fonts/*.ttf)
 set_source_files_properties(src/platform/own_fonts.cpp PROPERTIES COMPILE_DEFINITIONS "KORTAVO_FONTS=\"${CMAKE_CURRENT_SOURCE_DIR}/fonts\"" OBJECT_DEPENDS "${fonts}")
+
+# So is the model that finds people, by src/vision/own_model.cpp. A picture takes it billions of multiplications.
+set(person_model "${CMAKE_CURRENT_SOURCE_DIR}/models/person.bin")
+set_source_files_properties(src/vision/own_model.cpp PROPERTIES COMPILE_DEFINITIONS "KORTAVO_PERSON_MODEL=\"${person_model}\"" OBJECT_DEPENDS "${person_model}")
+target_compile_options(kortavo_vision PRIVATE -O3)
 
 # NativeForge runs the target named "main".
 if(NATIVEFORGE OR ANDROID)
