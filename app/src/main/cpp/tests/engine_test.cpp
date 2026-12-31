@@ -254,7 +254,7 @@ TEST(a_recognizer_hears_the_videos_at_its_own_rate) {
     CHECK(watch.state().levels && !watch.state().levels->empty());
 }
 
-TEST(a_recognizer_does_not_hear_the_music) {
+TEST(a_recognizer_does_not_hear_the_audio_tracks_unless_asked) {
     fakes::Device device;
     timeline::Project project;
     edit::addMedia(project, edit::addAsset(project, samples::music(5 * kSecond)), 0);

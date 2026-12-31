@@ -19,6 +19,7 @@ void describe(P& p, Visit visit) {
     visit("formatOfFirst", p.formatOfFirst); visit("shortSide", p.shortSide); visit("framesPerSecond", p.framesPerSecond); visit("codec", p.codec); visit("quality", p.quality);
     visit("frameLimit", p.sixtyFrames); visit("layerSnapping", p.layerSnapping); visit("pointLens", p.pointLens); visit("pointSnapping", p.pointSnapping); visit("pointLock", p.pointLock); visit("colors", p.colors);
     visit("speechModel", p.speechModel); visit("speechLanguage", p.speechLanguage); visit("speechToEnglish", p.speechToEnglish); visit("captionWords", p.captionWords);
+    visit("captionAudioLayers", p.captionAudioLayers);
 }
 
 template <typename T>

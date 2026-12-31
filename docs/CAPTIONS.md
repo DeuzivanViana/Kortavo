@@ -2,7 +2,7 @@
 
 ```
 project -> engine::listen -> captions::Transcriber -> captions::reflow -> a caption track for each language
-           mixes the videos   speech to cues           cuts long cues     one step to undo
+           mixes all sound    speech to cues           cuts long cues     one step to undo
            to 16 kHz, mono                             into readable ones
 ```
 
@@ -50,7 +50,8 @@ virtual bool needsModel() const { return false; }
 virtual Status transcribe(const Speech& speech, const Request& request, Progress& progress, TranscriptionWatch& watch, std::vector<Transcript>& found) = 0;
 ```
 
-* `speech.samples` is one channel at 16 000 samples a second from -1 to 1. Music tracks are left out, because they only make it harder.
+* `speech.samples` is one channel at 16 000 samples a second from -1 to 1. It holds the videos and the audio layers. What is
+  muted stays out, and so do all audio layers when the user turns them off, since songs only make it harder.
 * It runs on a worker thread and may take minutes. Call `progress.report(0..1)`, and stop when `progress.cancelled()`.
 * Tell `watch` what you know meanwhile, such as the model, the language and each phrase: the user sees it while waiting. All of it
   is optional.

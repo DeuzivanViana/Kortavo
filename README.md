@@ -108,6 +108,7 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
 
 **Captions**, **Auto captions**. The first time it asks for a speech model: tap one and it is downloaded. *Base* is good in
 English; *Small* is needed for Portuguese and most other languages and takes longer. After that no network is needed, and the sound never leaves the phone.
+It listens to the videos and to the audio layers. When those are only music, turn **Listen to audio layers too** off, or mute that layer.
 
 Voice-over needs the microphone, which the exported app may ask for. Inside NativeForge it only works when NativeForge itself
 has that permission.

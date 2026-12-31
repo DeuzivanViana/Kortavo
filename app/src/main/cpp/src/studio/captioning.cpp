@@ -55,11 +55,11 @@ std::shared_ptr<const captions::TranscriptionWatch> transcribe(Session& session,
     auto found = std::make_shared<std::vector<captions::Transcript>>();
     auto watch = std::make_shared<captions::TranscriptionWatch>();
     media::MediaLibrary& library = session.tools().library;
-    const bool writesText = transcriber->writesText();
+    const bool writesText = transcriber->writesText(), audioLayersToo = session.tools().preferences.get().captionAudioLayers;
     worker.run(
         transcriber->name(),
-        [found, watch, transcriber, request, &library, project = session.project()](Progress& progress) {
-            return engine::transcribe(project, false, *transcriber, request, library, progress, *watch, *found);
+        [found, watch, transcriber, request, audioLayersToo, &library, project = session.project()](Progress& progress) {
+            return engine::transcribe(project, audioLayersToo, *transcriber, request, library, progress, *watch, *found);
         },
         [&session, found, writesText](const Status& status) {
             if (!status.ok()) {

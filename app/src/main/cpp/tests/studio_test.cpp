@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -70,6 +71,20 @@ public:
         if (request.alsoEnglish) found.push_back({"en", {{kSecond, 2 * kSecond, "hello", {}}}});
         return Status::success();
     }
+};
+
+class Listener final : public captions::Transcriber {
+public:
+    std::vector<float> heard;
+    std::string id() const override { return "listener"; }
+    std::string name() const override { return "Listener"; }
+    std::string description() const override { return ""; }
+    bool writesText() const override { return true; }
+    Status transcribe(const captions::Speech& speech, const captions::Request&, Progress&, captions::TranscriptionWatch&, std::vector<captions::Transcript>&) override {
+        heard = speech.samples;
+        return Status::success();
+    }
+    bool heardAnything() const { return std::any_of(heard.begin(), heard.end(), [](float sample) { return sample != 0; }); }
 };
 
 }  // namespace
@@ -215,6 +230,32 @@ TEST(any_recognizer_makes_captions) {
     CHECK_EQ(std::string("hello"), cues.front().text);
     studio::exportSubtitles(*desk.session, ".srt", "en");
     CHECK_EQ(std::string("1\n00:00:01,000 --> 00:00:02,000\nhello\n\n"), desk.device.phone.saved);
+}
+
+TEST(captions_are_written_from_a_voice_on_an_audio_layer) {
+    Desk desk;
+    desk.import({kMusic}, ImportAs::Sound);
+    CHECK_EQ(size_t{1}, desk.project().assets.size());
+    const auto hears = [&desk] {
+        const auto listener = std::make_shared<Listener>();
+        studio::transcribe(*desk.session, desk.worker, listener, {});
+        fakes::finish(desk.worker);
+        return listener->heardAnything();
+    };
+    CHECK(hears());
+    // One that is muted is not listened to.
+    const auto mute = [&desk](bool muted) {
+        desk.session->change([muted](timeline::Project& project) {
+            for (timeline::Track& track : project.tracks) track.muted = muted && track.kind == timeline::TrackKind::Audio;
+        });
+    };
+    mute(true);
+    CHECK(!hears());
+    mute(false);
+    CHECK(hears());
+    // Songs can be left out.
+    desk.tools.preferences.change([](storage::Preferences& to) { to.captionAudioLayers = false; });
+    CHECK(!hears());
 }
 
 TEST(a_model_is_checked_before_it_is_kept) {

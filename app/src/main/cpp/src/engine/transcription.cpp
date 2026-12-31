@@ -46,9 +46,9 @@ std::vector<float> levelsOf(const std::vector<float>& samples) {
 
 }  // namespace
 
-Status listen(const timeline::Project& project, bool musicToo, media::MediaLibrary& library, Progress& progress, captions::Speech& speech) {
+Status listen(const timeline::Project& project, bool audioTracksToo, media::MediaLibrary& library, Progress& progress, captions::Speech& speech) {
     timeline::Project heard = project;
-    if (!musicToo) std::erase_if(heard.tracks, [](const timeline::Track& track) { return track.kind == timeline::TrackKind::Audio; });
+    if (!audioTracksToo) std::erase_if(heard.tracks, [](const timeline::Track& track) { return track.kind == timeline::TrackKind::Audio; });
     const std::array<float, kTaps> taps = lowPass();
     const int64_t total = media::timeToSamples(heard.duration());
     audio::Mixer mixer(library);
@@ -70,11 +70,11 @@ Status listen(const timeline::Project& project, bool musicToo, media::MediaLibra
     return Status::success();
 }
 
-Status transcribe(const timeline::Project& project, bool musicToo, captions::Transcriber& transcriber, const captions::Request& request, media::MediaLibrary& library,
+Status transcribe(const timeline::Project& project, bool audioTracksToo, captions::Transcriber& transcriber, const captions::Request& request, media::MediaLibrary& library,
                   Progress& progress, captions::TranscriptionWatch& watch, std::vector<captions::Transcript>& found) {
     captions::Speech speech;
     progress.beginPart(0, kListening, "Mixing the sound");
-    if (Status status = listen(project, musicToo, library, progress, speech); !status.ok()) return status;
+    if (Status status = listen(project, audioTracksToo, library, progress, speech); !status.ok()) return status;
     watch.hasSound(speech.duration(), levelsOf(speech.samples));
     watch.enter(captions::TranscriptionWatch::Stage::Model);
     progress.beginPart(kListening, 1);

@@ -180,6 +180,11 @@ public:
 private:
     storage::PreferencesFile& preferences() const { return session().tools().preferences; }
 
+    bool hasAudioLayers() const {
+        const std::vector<timeline::Track>& tracks = session().project().tracks;
+        return std::any_of(tracks.begin(), tracks.end(), [](const timeline::Track& track) { return track.kind == TrackKind::Audio && !track.clips.empty(); });
+    }
+
     void drawWishes(Painter& p, Rect rect) {
         const storage::Preferences& now = preferences().get();
         p.button(rect.cutBottom(p.u(size::button)), "Write them", [this] { write(); }, ButtonStyle::Accent, Icon::Caption);
@@ -200,6 +205,9 @@ private:
         });
         if (current < 2) p.label(rows.row(24), "The language is found out by listening, also when it changes", Font::Small, color::faint);
         drawWordChoice(p, rows.row(40).inset(0, p.u(3)), now.captionWords, words_, [this](int words) { preferences().change([words](storage::Preferences& to) { to.captionWords = words; }); });
+        if (hasAudioLayers()) {
+            p.toggle(rows.row(48), "Listen to audio layers too", now.captionAudioLayers, [this] { preferences().change([](storage::Preferences& to) { to.captionAudioLayers = !to.captionAudioLayers; }); });
+        }
         p.toggle(rows.row(48), "English translation too", now.speechToEnglish, [this] { preferences().change([](storage::Preferences& to) { to.speechToEnglish = !to.speechToEnglish; }); });
         const Rect about = rows.row(52);
         p.paragraph(about, "Other languages: + Language in the captions. All is done on this phone. A long movie takes a while.", Font::Small, color::muted);
