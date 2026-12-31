@@ -216,9 +216,10 @@ struct Device {
     storage::ProjectStore store{folder.path()};
     FakePhone phone;
     storage::PreferencesFile preferences{files::join(folder.path(), "preferences.json")};
+    storage::BackdropStyles backdropStyles{files::join(folder.path(), "backgrounds.json")};
 
     studio::Tools tools(captions::Transcribers transcribers = {}) {
-        return {library, writers, graphics, output, recorder, store, phone, preferences, std::move(transcribers), [] {}};
+        return {library, writers, graphics, output, recorder, store, phone, preferences, backdropStyles, std::move(transcribers), [] {}};
     }
 };
 

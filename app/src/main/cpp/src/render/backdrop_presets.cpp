@@ -54,7 +54,7 @@ constexpr BackdropPreset kPresets[] = {
     {.id = "honeycomb", .label = "Honeycomb", .pattern = "hexagons", .palette = "ember", .warp = "flow", .bend = 0.2f, .dials = {9, 0.6f, 0.06f}, .line = 0.0025f, .glow = 0.45f},
     {.id = "crystal", .label = "Crystal", .pattern = "triangles", .palette = "ice", .warp = "lens", .bend = 0.6f, .dials = {9, 0.6f, 0.7f}, .line = 0.0018f, .glow = 0.2f},
     {.id = "spider", .label = "Spider", .pattern = "web", .palette = "copper", .warp = "cloth", .bend = 0.35f, .line = 0.0018f, .glow = 0.2f},
-    {.id = "circuits", .label = "Circuits", .pattern = "paths", .palette = "matrix", .warp = "", .dials = {8, 3, 0.55f}, .line = 0.003f, .glow = 0.4f},
+    {.id = "circuits", .label = "Circuits", .pattern = "paths", .palette = "matrix", .warp = "", .dials = {8, 3, 0.9f}, .line = 0.003f, .glow = 0.4f},
     {.id = "living-dots", .label = "Dots", .pattern = "dots", .palette = "signal", .warp = "flow", .bend = 0.3f, .dials = {22, 0.7f, 0.9f}},
     {.id = "stained-glass", .label = "Glass", .pattern = "cells", .palette = "sunset", .warp = "", .dials = {5, 0.9f, 1}, .line = 0.005f, .glow = 0.2f},
     {.id = "city-lights", .label = "City lights", .pattern = "mosaic", .palette = "gold", .warp = "", .dials = {16, 0.3f, 0.25f}, .glow = 0.4f},

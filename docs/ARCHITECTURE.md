@@ -159,6 +159,8 @@ asked for, and the pattern measures its lines on the canvas afterwards, so they 
 however large the movie is. Any pattern therefore goes with any warp. `start` counts in the time of the movement, which is why both
 halves of a cut backdrop go on where the other ends. The panel of a backdrop plays its clip over and over (`Panel::update`).
 
+Backgrounds the user saves are kept by `storage::BackdropStyles` for all projects, in `backgrounds.json` beside the preferences.
+
 ## Points
 
 `studio::toPath` turns a shape or a text into a `timeline::Path`. A shape gives its corners; letters are painted large, and

@@ -29,6 +29,19 @@ possibilidades artísticas, a partir de uma escolha entre importar e criar ao ad
 - As linhas são medidas na tela depois da distorção, então têm a mesma espessura em todo lugar, na prévia e no vídeo exportado.
 - Quase todo número aceita keyframes. A velocidade não: mudá-la no meio faria o movimento saltar.
 
+## Correções de 2026-12-31
+
+- Topography tinha uma linha em cada cinco mais forte (como nos mapas), mas só uma ou duas cabiam na tela e pareciam erro; e a altura
+  vinha de um acaso com cantos planos, que fazia linhas correrem retas e virarem de repente. Agora todas são iguais, cada uma tem a
+  cor da sua altura, e o acaso (`swell`, `soft`, `folds`) tem inclinações nos cantos em vez de alturas. Vale para todos os que o usam.
+- Células: a borda era medida só até o segundo centro mais próximo. Woven e Paths: faixas largas se juntavam no meio.
+  Dots, Mosaic e Plexus: o brilho era cortado na borda da célula. Zigzag: fio da cor errada na borda. Bokeh: luzes grandes surgiam de repente.
+
+## Fundos guardados
+
+`storage::BackdropStyles` guarda os fundos editados em `backgrounds.json`, ao lado das preferências, para todos os projetos. Cada um tem um
+número que nunca volta: mudar o fundo guardado dá um número novo, e a miniatura antiga nunca é mostrada por engano.
+
 ## Fora por enquanto
 
 Fundo que reage à música, laço perfeito (fim igual ao começo) e cores livres além das 20 do app.

@@ -108,9 +108,10 @@ struct Tile {
 int momentAt(double seconds, size_t number, bool isLoop, bool backwards);
 // The same of a backdrop, which goes there and back.
 int swingAt(double seconds);
-// Entries of a catalog as pictures in a grid, "None" first when `none`.
+// Entries of a catalog as pictures in a grid, "None" first when `none`. With `more`, each has a button for what else can
+// be done with it.
 void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Tile>& tiles, std::string_view current, bool none, Scroll& scroll,
-               const std::function<void(const std::string&)>& pick, bool backwards = false);
+               const std::function<void(const std::string&)>& pick, bool backwards = false, const std::function<void(const std::string&)>& more = {});
 template <typename Entries>
 std::vector<Tile> tilesOf(const Entries& entries) {
     std::vector<Tile> tiles;
