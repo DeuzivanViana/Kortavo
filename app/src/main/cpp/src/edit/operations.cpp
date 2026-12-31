@@ -515,8 +515,14 @@ Micros longestTransition(const Project& project, ClipId id) {
 }
 
 void fitTransitions(Project& project) {
-    for (Clip& clip : project.main().clips) clip.transitionTime = std::min(clip.transitionTime, std::max(longestTransition(project, clip.id), kShortestClip));
+    for (Clip& clip : project.main().clips) {
+        // What goes over into nothing now may do so again: its length stays for then.
+        const Micros longest = longestTransition(project, clip.id);
+        if (longest > 0) clip.transitionTime = std::min(clip.transitionTime, std::max(longest, kShortestClip));
+    }
 }
+
+Micros transitionTimeOf(const Clip& clip) { return clip.transition.id.empty() ? timeline::kUsualTransition : clip.transitionTime; }
 
 void setTransition(Project& project, ClipId id, const std::string& transition, Micros duration) {
     const Micros longest = longestTransition(project, id);

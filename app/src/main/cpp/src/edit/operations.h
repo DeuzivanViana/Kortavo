@@ -66,6 +66,8 @@ Micros longestTransition(const Project& project, ClipId id);
 // After main clips changed their length or their neighbours. Off the main track the drawing takes care of it: clips come and
 // go there.
 void fitTransitions(Project& project);
+// What another transition after this clip should last: as long as the one it has, or the usual.
+Micros transitionTimeOf(const Clip& clip);
 void setTransition(Project& project, ClipId id, const std::string& transition, Micros duration);
 // At every cut of the track this clip is on.
 void setAllTransitions(Project& project, ClipId like, const std::string& transition, Micros duration);

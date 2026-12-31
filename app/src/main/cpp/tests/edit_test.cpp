@@ -217,6 +217,23 @@ TEST(a_transition_is_never_longer_than_its_clips) {
     CHECK_EQ(kSecond / 2, s.project.clip(s.a)->transitionTime);
 }
 
+TEST(a_new_transition_lasts_a_second_also_after_what_was_the_last_clip) {
+    samples::ThreeClips s;
+    remove(s.project, s.b);  // each change of the main track fits the transitions; c is the last clip in all of them
+    const ClipId d = insertIntoMain(s.project, s.project.clip(s.c)->as<timeline::MediaContent>()->asset, 100 * kSecond);
+    setTransition(s.project, s.c, "dissolve", transitionTimeOf(*s.project.clip(s.c)));
+    CHECK_EQ(kSecond, s.project.clip(s.c)->transitionTime);
+
+    // Projects from before have cuts without a transition that were left with next to nothing.
+    s.project.clip(s.a)->transitionTime = timeline::kShortestClip;
+    CHECK_EQ(kSecond, transitionTimeOf(*s.project.clip(s.a)));
+
+    // One that has nothing to go over into for a while keeps its length, and so does one that was chosen.
+    setTransition(s.project, s.c, "dissolve", 2 * kSecond);
+    remove(s.project, d);
+    CHECK_EQ(2 * kSecond, transitionTimeOf(*s.project.clip(s.c)));
+}
+
 TEST(undo_goes_back_and_redo_forward) {
     samples::ThreeClips s;
     Editor editor(s.project);

@@ -214,6 +214,8 @@ struct Sound {
 // Whether a clip that lies over a main clip moves with it: as the whole project does, or as the user said for this one.
 enum class Follow { AsProject, Always, Never };
 
+constexpr Micros kUsualTransition = kSecond;
+
 struct Clip {
     ClipId id = ClipId::None;
     Micros start = 0, duration = 0;
@@ -222,7 +224,7 @@ struct Clip {
     Sound sound;
     // Into the clip that follows, on the main track. Lies around the cut, half on each side.
     Styled transition;
-    Micros transitionTime = kSecond / 2;
+    Micros transitionTime = kUsualTransition;
     bool locked = false;  // no finger moves, cuts short or deletes it
     Follow follow = Follow::AsProject;
     Pin pin;  // to something that moves in a video

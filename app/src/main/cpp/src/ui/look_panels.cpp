@@ -173,7 +173,7 @@ public:
     std::function<void()> forAll() override {
         return [this] {
             const std::string id = clip().transition.id;
-            const Micros time = clip().transitionTime;
+            const Micros time = edit::transitionTimeOf(clip());
             session().change([&](timeline::Project& project) { edit::setAllTransitions(project, clip().id, id, time); });
             session().say(session().project().trackOf(clip().id)->kind == timeline::TrackKind::Main ? "Every cut has it now" : "Every cut of this layer has it now");
         };
@@ -194,7 +194,7 @@ private:
     }
 
     void pick(const std::string& id) {
-        session().change([&](timeline::Project& project) { edit::setTransition(project, clip().id, id, clip().transitionTime); });
+        session().change([&](timeline::Project& project) { edit::setTransition(project, clip().id, id, edit::transitionTimeOf(clip())); });
         if (id.empty()) return;
         session().seek(clip().end() - clip().transitionTime / 2 - kSecond / 3);
         session().play();

@@ -197,7 +197,7 @@ Status makeGroup(Project& project, const std::vector<ClipId>& clips, const std::
     const bool keepsMain = onMain && mainFrom == from;
     group.tracks.push_back({.id = project.newId<timeline::TrackId>(), .kind = TrackKind::Main});
     timeline::Styled after;
-    Micros afterTime = kSecond / 2;
+    Micros afterTime = timeline::kUsualTransition;
     for (const Track& track : project.tracks) {
         Track inside{.id = project.newId<timeline::TrackId>(), .kind = track.kind, .clips = {}, .hidden = track.hidden, .muted = track.muted, .language = track.language};
         for (const Clip& clip : track.clips) {
