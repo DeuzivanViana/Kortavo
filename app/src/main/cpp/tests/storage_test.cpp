@@ -97,6 +97,8 @@ timeline::Project fullProject() {
     const auto target = edit::addTarget(project, project.assets.front().id, 0.25f, 0.5f, path);
     project.clip(s.b)->pin = {target, s.a, {0.5f, 0.25f, 2, 45}, false, true, true, true, 0.5f};
     project.clip(s.b)->locked = true;
+    project.clip(s.c)->as<timeline::MediaContent>()->curve = {{kSecond, 0.5}, {2 * kSecond, 3}};
+    project.clip(s.c)->as<timeline::MediaContent>()->smooth = true;
     project.tracks.back().locked = true;
     project.tracks.back().clips.front().follow = timeline::Follow::Always;
     captions::addToProject(project, {{0, kSecond, "olá mundo", {{"olá", 0, 500'000}, {"mundo", 500'000, kSecond}}}}, true);

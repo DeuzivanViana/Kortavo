@@ -49,6 +49,27 @@ TEST(a_faster_clip_keeps_its_pitch_when_asked_to) {
     }
 }
 
+TEST(sound_follows_a_speed_curve_without_drifting) {
+    timeline::Project project;
+    const auto song = edit::addMedia(project, edit::addAsset(project, samples::music(8 * kSecond)), 0);
+    edit::setSpeedCurve(project, song, {{0, 0.5}, {4 * kSecond, 3}, {8 * kSecond, 0.5}});
+    const Micros length = project.clip(song)->duration;
+    samples::FakeLibrary library;
+    for (const bool keepPitch : {true, false}) {
+        project.clip(song)->as<timeline::MediaContent>()->keepPitch = keepPitch;
+        Mixer mixer(library);
+        std::vector<float> all(static_cast<size_t>(media::timeToSamples(length + kSecond)) * 2);
+        for (size_t at = 0; at + 1024 <= all.size() / 2; at += 1024) mixer.mix(project, media::samplesToTime(static_cast<int64_t>(at)), all.data() + at * 2, 1024);
+        const auto sampleAt = [](Micros time) { return static_cast<size_t>(media::timeToSamples(time)) * 2; };
+        CHECK(loudest(all, sampleAt(length - kSecond / 5), sampleAt(length - kSecond / 50)) > 0.4f);
+        CHECK_EQ(0.0f, loudest(all, sampleAt(length + kSecond / 100), all.size()));
+        const auto pitchFrom = [&](Micros from) { return pitchOf({all.begin() + static_cast<std::ptrdiff_t>(sampleAt(from)), all.begin() + static_cast<std::ptrdiff_t>(sampleAt(from + kSecond / 5))}); };
+        const double middle = pitchFrom(length / 2 - kSecond / 10), start = pitchFrom(kSecond / 20);
+        CHECK(std::fabs(middle - (keepPitch ? 440 : 440 * 2.8)) < (keepPitch ? 25 : 90));
+        CHECK(std::fabs(start - (keepPitch ? 440 : 250)) < (keepPitch ? 25 : 30));
+    }
+}
+
 TEST(stretched_sound_stays_as_loud) {
     const std::vector<float> sound = stretched(1.5, true);
     CHECK(loudest(sound, 0, sound.size()) < 0.52f);

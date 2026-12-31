@@ -33,7 +33,7 @@ float gainAt(const Clip& clip, Micros local, Micros shortestIn, Micros shortestO
 // `next` plays on in the file where `clip` ends.
 bool goesOn(const timeline::Project& project, const Clip& clip, const Clip& next) {
     const auto *from = clip.as<timeline::MediaContent>(), *to = next.as<timeline::MediaContent>();
-    if (from == nullptr || to == nullptr || from->asset != to->asset || from->speed != to->speed || from->keepPitch != to->keepPitch) return false;
+    if (from == nullptr || to == nullptr || from->asset != to->asset || from->speed != to->speed || from->curve != to->curve || from->keepPitch != to->keepPitch) return false;
     if (clip.sound.care != next.sound.care || clip.sound.duck != next.sound.duck) return false;
     if (clip.end() != next.start || clip.sound.fadeOut > 0 || next.sound.fadeIn > 0) return false;
     return timeline::makesSound(project, clip) && timeline::makesSound(project, next) && std::llabs(timeline::sourceTimeAt(*from, clip.duration) - to->sourceStart) <= kNoSeek;
@@ -55,6 +55,15 @@ void goTo(media::AudioReader& reader, VoiceCleaner& cleaner, Micros time) {
     }
     reader.seek(time - before);
     cleaner.read([&reader](float* out, size_t wanted) { return reader.read(out, wanted); }, samples.data(), static_cast<size_t>(media::timeToSamples(before)));
+}
+
+// Follows the speeds of a clip from `local` on.
+TimeStretcher stretcherFor(const timeline::MediaContent& media, Micros local) {
+    if (media.curve.empty()) return {media.speed, media.keepPitch};
+    constexpr double kEach = static_cast<double>(kSecond) / media::kSampleRate;
+    const auto from = static_cast<double>(local);
+    const double place = timeline::sourcePlaceAt(media, from);
+    return {[media, from, place](double frames) { return (timeline::sourcePlaceAt(media, from + frames * kEach) - place) / kEach; }, media.keepPitch};
 }
 
 }  // namespace
@@ -185,7 +194,7 @@ Mixer::Voice& Mixer::voiceFor(const timeline::Project& project, const Clip& clip
         return voices_.insert(std::move(taken)).position->second;
     }
     if (!reader) reader = library_.openAudio(project.asset(media.asset)->path);
-    Voice voice{std::move(reader), TimeStretcher(media.speed, media.keepPitch), care.isOn() ? std::make_unique<VoiceCleaner>(care) : nullptr, media, clip.start, time, true, renewed};
+    Voice voice{std::move(reader), stretcherFor(media, time - clip.start), care.isOn() ? std::make_unique<VoiceCleaner>(care) : nullptr, media, clip.start, time, true, renewed};
     if (voice.reader) {
         const Micros at = timeline::sourceTimeAt(media, time - clip.start);
         if (voice.cleaner) goTo(*voice.reader, *voice.cleaner, at);

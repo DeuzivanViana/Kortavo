@@ -8,6 +8,7 @@
 
 #include "timeline/look.h"
 #include "timeline/path.h"
+#include "timeline/speed_curve.h"
 #include "timeline/target.h"
 
 namespace kortavo::timeline {
@@ -32,6 +33,8 @@ struct MediaContent {
     bool keepPitch = true;
     bool frozen = false;  // shows the picture at sourceStart all the time
     float steady = 0;     // how much of the trembling is taken out, to 1; needs the motion of the asset
+    SpeedCurve curve{};      // when it has points, they count and not `speed`
+    bool smooth = false;     // where a video is slowed down, pictures are made up between those it has
 
     bool operator==(const MediaContent&) const = default;
 };
@@ -272,7 +275,12 @@ void forEachClip(Tracks& tracks, const Visit& visit) {
 
 // The time in the file for a time from the start of the clip, which may lie outside of it in a transition.
 Micros sourceTimeAt(const MediaContent& media, Micros local);
+// The same without rounding, for who adds up many small steps.
+double sourcePlaceAt(const MediaContent& media, double local);
 // How long `duration` of the clip is in the file.
 Micros sourceLength(const MediaContent& media, Micros duration);
+// The time from the start of the clip at which it is at this place in the file. Not for one that is frozen.
+double localTimeOf(const MediaContent& media, double source);
+double speedAt(const MediaContent& media, Micros local);
 
 }  // namespace kortavo::timeline

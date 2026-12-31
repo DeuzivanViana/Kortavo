@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 #include "edit/groups.h"
 #include "timeline/properties.h"
@@ -18,7 +19,6 @@ using timeline::TextContent;
 using timeline::TimedWord;
 
 constexpr Micros kPictureTime = 3 * kSecond, kLongestPicture = 3600 * kSecond;
-constexpr double kSlowest = 0.1, kFastest = 10;
 
 bool isMain(const Project& project, ClipId id) { return project.trackOf(id)->kind == TrackKind::Main; }
 
@@ -85,7 +85,7 @@ Micros earliestStart(const Project& project, const Clip& clip) {
     if (!timeline::longestFor(project, clip)) return clip.duration - kLongestPicture;  // no file, hardly a limit
     if (const auto* group = clip.as<timeline::GroupContent>()) return -group->start;
     const auto* media = clip.as<MediaContent>();
-    return -static_cast<Micros>(static_cast<double>(media->sourceStart) / media->speed);
+    return static_cast<Micros>(timeline::localTimeOf(*media, 0));
 }
 
 void fitFades(Clip& clip) {
@@ -383,18 +383,21 @@ int setPictureTimes(Project& project, Micros duration) {
     return count;
 }
 
-void setSpeed(Project& project, ClipId id, double speed) {
-    speed = std::clamp(speed, kSlowest, kFastest);
-    const auto apply = [speed](Clip& clip) {
+namespace {
+
+// Another speed for the same part of the file. All that has a time in the clip stays at its place in the file.
+void retime(Project& project, ClipId id, const std::function<void(MediaContent&)>& change) {
+    const auto apply = [&change](Clip& clip) {
         auto* media = clip.as<MediaContent>();
         if (media == nullptr || media->frozen) return;
-        const double factor = media->speed / speed;
-        media->speed = speed;
-        clip.duration = std::max(kShortestClip, static_cast<Micros>(std::llround(static_cast<double>(clip.duration) * factor)));
-        timeline::forEachAnimated(clip, [factor](timeline::Animated& property) { property.stretch(factor); });
+        const MediaContent before = *media;
+        change(*media);
+        const auto moved = [&before, media](Micros at) { return static_cast<Micros>(std::llround(timeline::localTimeOf(*media, timeline::sourcePlaceAt(before, static_cast<double>(at))))); };
+        clip.duration = std::max(kShortestClip, moved(clip.duration));
+        timeline::forEachAnimated(clip, [&moved](timeline::Animated& property) { property.retime(moved); });
         for (timeline::EffectUse& use : clip.look.effects) {
-            use.from = static_cast<Micros>(static_cast<double>(use.from) * factor);
-            if (use.to != 0) use.to = std::max<Micros>(static_cast<Micros>(static_cast<double>(use.to) * factor), use.from + 1);
+            use.from = moved(use.from);
+            if (use.to != 0) use.to = std::max(moved(use.to), use.from + 1);
         }
         fitFades(clip);
     };
@@ -416,6 +419,24 @@ void setSpeed(Project& project, ClipId id, double speed) {
     removeEmptyTracks(project);
 }
 
+}  // namespace
+
+void setSpeed(Project& project, ClipId id, double speed) {
+    retime(project, id, [speed](MediaContent& media) {
+        media.speed = std::clamp(speed, timeline::kSlowest, timeline::kFastest);
+        media.curve.clear();
+    });
+}
+
+void setSpeedCurve(Project& project, ClipId id, timeline::SpeedCurve curve) {
+    curve = timeline::repaired(std::move(curve));
+    if (curve.empty()) return;
+    retime(project, id, [&curve](MediaContent& media) {
+        media.speed = 1;
+        media.curve = curve;
+    });
+}
+
 Status freezeFrame(Project& project, ClipId id, Micros at, Micros duration, ClipId* still) {
     const Clip* clip = project.clip(id);
     const auto* media = clip == nullptr ? nullptr : clip->as<MediaContent>();
@@ -428,6 +449,7 @@ Status freezeFrame(Project& project, ClipId id, Micros at, Micros duration, Clip
     auto* content = frozen.as<MediaContent>();
     content->sourceStart = timeline::sourceTimeAt(*content, at - frozen.start);
     content->frozen = true;
+    content->curve.clear();
     timeline::forEachAnimated(frozen, [local = at - frozen.start](timeline::Animated& property) { property = property.at(local); });
     std::erase_if(frozen.look.effects, [local = at - frozen.start](const timeline::EffectUse& use) { return !use.covers(local); });
     for (timeline::EffectUse& use : frozen.look.effects) use.from = use.to = 0;
@@ -467,6 +489,7 @@ Status replaceMedia(Project& project, ClipId id, AssetId asset) {
     if (media == nullptr || next == nullptr) return Status::failure("This clip shows no file to replace");
     if ((next->kind == AssetKind::Audio) != (project.trackOf(id)->kind == TrackKind::Audio)) return Status::failure("Sound and pictures cannot replace each other");
     media->asset = asset;
+    for (timeline::SpeedPoint& point : media->curve) point.at -= media->sourceStart;
     media->sourceStart = 0;
     media->frozen = false;
     clip->sound.beats.clear();

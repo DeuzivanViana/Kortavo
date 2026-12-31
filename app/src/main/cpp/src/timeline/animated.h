@@ -44,8 +44,11 @@ public:
     // For cuts: the part from `time` on, and the part before it. The value at the cut stays the same on both sides.
     Animated from(Micros time) const;
     Animated until(Micros time) const;
-    // For speed changes: the keyframes at `factor` times their distance.
-    void stretch(double factor);
+    // For speed changes: each keyframe to where `moved` says, which must keep their order.
+    template <typename Moved>
+    void retime(const Moved& moved) {
+        for (Keyframe& key : keys_) key.at = moved(key.at);
+    }
     // For all of its values at once: the largest there is, and every one times `factor`.
     float highest() const;
     void scale(float factor);

@@ -1,15 +1,34 @@
 #include "timeline/project.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace kortavo::timeline {
 
+double sourcePlaceAt(const MediaContent& media, double local) {
+    const auto start = static_cast<double>(media.sourceStart);
+    if (media.frozen) return start;
+    return media.curve.empty() ? start + local * media.speed : placeAfter(media.curve, start, local);
+}
+
 Micros sourceLength(const MediaContent& media, Micros duration) {
-    return media.frozen ? 0 : static_cast<Micros>(static_cast<double>(duration) * media.speed);
+    if (media.frozen) return 0;
+    if (media.curve.empty()) return static_cast<Micros>(static_cast<double>(duration) * media.speed);
+    return static_cast<Micros>(std::llround(sourcePlaceAt(media, static_cast<double>(duration)))) - media.sourceStart;
 }
 
 Micros sourceTimeAt(const MediaContent& media, Micros local) { return media.sourceStart + sourceLength(media, local); }
+
+double localTimeOf(const MediaContent& media, double source) {
+    const auto start = static_cast<double>(media.sourceStart);
+    return media.curve.empty() ? (source - start) / media.speed : timeBetween(media.curve, start, source);
+}
+
+double speedAt(const MediaContent& media, Micros local) {
+    if (media.frozen) return 0;
+    return media.curve.empty() ? media.speed : speedAt(media.curve, sourcePlaceAt(media, static_cast<double>(local)));
+}
 
 Micros durationOf(const std::vector<Track>& tracks) {
     Micros end = 0;
@@ -122,7 +141,7 @@ std::optional<Micros> longestFor(const Project& project, const Clip& clip) {
     if (media == nullptr || media->frozen) return std::nullopt;
     const Asset* asset = project.asset(media->asset);
     if (asset == nullptr || asset->kind == AssetKind::Image) return std::nullopt;
-    return static_cast<Micros>(static_cast<double>(asset->duration - media->sourceStart) / media->speed);
+    return static_cast<Micros>(localTimeOf(*media, static_cast<double>(asset->duration)));
 }
 
 bool makesSound(const Project& project, const Clip& clip) { return !clip.sound.muted && hasSound(project, clip); }

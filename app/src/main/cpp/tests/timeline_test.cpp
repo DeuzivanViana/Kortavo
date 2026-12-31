@@ -129,3 +129,24 @@ TEST(the_first_picture_is_of_the_media_that_is_there) {
     project.main().clips.clear();
     CHECK(firstPicture(project)->asset->id == boat);
 }
+
+TEST(a_speed_curve_finds_places_and_times) {
+    const SpeedCurve curve{{kSecond, 1}, {3 * kSecond, 4}, {5 * kSecond, 0.5}};
+    CHECK_EQ(1.0, speedAt(curve, 0));
+    CHECK(std::fabs(speedAt(curve, 2e6) - 2.5) < 1e-9);
+    CHECK_EQ(0.5, speedAt(curve, 9e6));
+    CHECK(std::fabs(timeBetween(curve, 0, 1e6) - 1e6) < 1e-3);
+    CHECK(std::fabs(timeBetween(curve, 5e6, 6e6) - 2e6) < 1e-3);
+    // As if it were added up in small steps.
+    double sum = 0;
+    for (double place = 0.5; place < 6e6; place += 100) sum += 100 / speedAt(curve, place + 50);
+    CHECK(std::fabs(timeBetween(curve, 0.5, 6e6 + 0.5) - sum) < 50);
+    for (double from = -1e6; from < 7e6; from += 3e5) {
+        for (double time = -3e6; time < 5e6; time += 7e5) CHECK(std::fabs(timeBetween(curve, from, placeAfter(curve, from, time)) - time) < 0.01);
+    }
+}
+
+TEST(a_speed_curve_from_a_file_is_repaired) {
+    const SpeedCurve curve = repaired({{5, 100}, {0, std::nan("")}, {-kSecond, -2}, {6, 1}, {kSecond, 2}});
+    CHECK(curve == (SpeedCurve{{-kSecond, kSlowest}, {5, kFastest}, {kSecond, 2}}));
+}

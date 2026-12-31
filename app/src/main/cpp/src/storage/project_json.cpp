@@ -120,8 +120,11 @@ void describe(V& v, Is<Look> auto& l) {
 }
 
 template <typename V>
+void describe(V& v, Is<SpeedPoint> auto& p) { v("at", p.at); v("speed", p.speed); }
+
+template <typename V>
 void describe(V& v, Is<MediaContent> auto& m) {
-    v("asset", m.asset); v("sourceStart", m.sourceStart); v("speed", m.speed); v("keepPitch", m.keepPitch); v("frozen", m.frozen); v("steady", m.steady);
+    v("asset", m.asset); v("sourceStart", m.sourceStart); v("speed", m.speed); v("curve", m.curve); v("keepPitch", m.keepPitch); v("frozen", m.frozen); v("steady", m.steady); v("smooth", m.smooth);
 }
 
 template <typename V>
@@ -539,6 +542,11 @@ void repair(ToneCurve& curve) {
     if (curve.size() < 2) curve.clear();
 }
 
+void repair(MediaContent& media) {
+    std::erase_if(media.curve, [](const SpeedPoint& point) { return point.at < -kLongest || point.at > kLongest; });
+    media.curve = repaired(std::move(media.curve));
+}
+
 void repair(const Project& project, Clip& clip, Ids& ids) {
     repair(clip.sound);
     GradingOf<Animated>& grading = clip.look.grading;
@@ -554,6 +562,7 @@ void repair(const Project& project, Clip& clip, Ids& ids) {
         std::erase_if(shape->path, [nodes = size_t{0}](const Contour& contour) mutable { return contour.nodes.size() < 2 || (nodes += contour.nodes.size()) > kMostNodes; });
     }
     if (auto* backdrop = clip.as<BackdropContent>()) repair(*backdrop);
+    if (auto* media = clip.as<MediaContent>()) repair(*media);
     if (auto* group = clip.as<GroupContent>()) {
         group->name = validUtf8(group->name);
         group->start = std::clamp<Micros>(group->start, 0, kLongest);

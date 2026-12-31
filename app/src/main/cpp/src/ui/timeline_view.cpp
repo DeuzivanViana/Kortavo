@@ -82,7 +82,8 @@ std::string_view invitationOf(TrackKind kind) {
 std::string lengthText(const Clip& clip) {
     char text[32];
     const auto* media = clip.as<timeline::MediaContent>();
-    if (media != nullptr && media->speed != 1) std::snprintf(text, sizeof text, "%.1fs  %.2gx", toSeconds(clip.duration), media->speed);
+    if (media != nullptr && !media->curve.empty()) std::snprintf(text, sizeof text, "%.1fs  curve", toSeconds(clip.duration));
+    else if (media != nullptr && media->speed != 1) std::snprintf(text, sizeof text, "%.1fs  %.2gx", toSeconds(clip.duration), media->speed);
     else std::snprintf(text, sizeof text, "%.1fs", toSeconds(clip.duration));
     return text;
 }
@@ -453,7 +454,7 @@ void TimelineView::drawWaveform(Painter& p, const Rect& rect, const Clip& clip, 
         bar(x, std::max(heightOf(loud->level), dot), kSoundColor);
     }
     for (const Micros beat : clip.sound.beats) {
-        const float x = rect.x + static_cast<float>(toSeconds(beat - media.sourceStart) / media.speed) * perSecond_ * unit_;
+        const float x = rect.x + static_cast<float>(timeline::localTimeOf(media, static_cast<double>(beat)) / static_cast<double>(kSecond)) * perSecond_ * unit_;
         if (x >= seen.x && x < seen.right()) p.canvas.fill({x - p.u(2), rect.bottom() - p.u(5), p.u(4), p.u(4)}, color::key, p.u(2));
     }
 }

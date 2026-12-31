@@ -13,6 +13,7 @@
 #include "edit/reversal.h"
 #include "edit/several.h"
 #include "edit/snapping.h"
+#include "edit/speed_ramps.h"
 #include "samples.h"
 
 using namespace kortavo;
@@ -303,6 +304,55 @@ TEST(jumps_go_to_the_edges_of_the_clip_and_then_to_the_next_cuts) {
     CHECK(!nextCut(s.project, ClipId::None, s.project.duration(), 1));
 }
 
+TEST(a_speed_curve_keeps_what_the_clip_shows) {
+    samples::ThreeClips s;
+    trimStart(s.project, s.a, 2 * kSecond);  // 2 s to 10 s of the file
+    s.project.clip(s.a)->look.transform.scale.addKey({4 * kSecond, 2, {}});  // at 6 s of the file
+    for (const SpeedRamp& ramp : speedRamps()) {
+        setSpeedCurve(s.project, s.a, curveOf(ramp, *s.project.clip(s.a)));
+        const Clip& clip = *s.project.clip(s.a);
+        const auto& media = *clip.as<MediaContent>();
+        CHECK_EQ(2 * kSecond, media.sourceStart);
+        CHECK(std::llabs(timeline::sourceTimeAt(media, clip.duration) - 10 * kSecond) < 100);
+        CHECK(std::llabs(timeline::sourceTimeAt(media, clip.look.transform.scale.keys().front().at) - 6 * kSecond) < 100);
+        CHECK_EQ(clip.end(), s.project.clip(s.b)->start);
+        CHECK_EQ(ramp.id, speedRamps()[static_cast<size_t>(rampOf(clip))].id);
+    }
+    setSpeed(s.project, s.a, 1);
+    CHECK(s.project.clip(s.a)->as<MediaContent>()->curve.empty());
+    CHECK(std::llabs(s.project.clip(s.a)->duration - 8 * kSecond) < 100);
+}
+
+TEST(a_cut_leaves_a_speed_curve_as_it_is) {
+    samples::ThreeClips s;
+    setSpeedCurve(s.project, s.a, curveOf(speedRamps()[1], *s.project.clip(s.a)));
+    const Clip whole = *s.project.clip(s.a);
+    const Micros at = whole.duration * 2 / 5;
+    ClipId right = ClipId::None;
+    CHECK(split(s.project, s.a, at, &right).ok());
+    for (Micros time = 0; time < whole.duration; time += kSecond / 7) {
+        const Clip& now = *s.project.clip(time < at ? s.a : right);
+        CHECK(std::llabs(timeline::sourceTimeAt(*now.as<MediaContent>(), time - now.start) - timeline::sourceTimeAt(*whole.as<MediaContent>(), time)) < 20);
+    }
+    trimStart(s.project, right, 0);  // the start can come back as far as the file goes
+    CHECK(s.project.clip(right)->as<MediaContent>()->sourceStart < kSecond / 100);
+}
+
+TEST(points_of_a_speed_curve_are_added_and_moved) {
+    samples::ThreeClips s;
+    setSpeedCurve(s.project, s.a, {{0, 1}, {10 * kSecond, 3}});
+    const Clip clip = *s.project.clip(s.a);
+    CHECK_EQ(-1, speedPointAt(clip, kSecond));
+    const timeline::SpeedCurve more = withSpeedPoint(clip, kSecond);
+    CHECK_EQ(size_t{3}, more.size());
+    setSpeedCurve(s.project, s.a, more);
+    CHECK(std::llabs(clip.duration - s.project.clip(s.a)->duration) < 10);  // one more point changes nothing
+    CHECK_EQ(1, speedPointAt(*s.project.clip(s.a), kSecond));
+    const timeline::SpeedCurve moved = withSpeedPointMoved(more, 1, 20 * kSecond, 100);
+    CHECK(moved[1].at < moved[2].at);
+    CHECK_EQ(timeline::kFastest, moved[1].speed);
+}
+
 TEST(a_reversed_clip_shows_the_same_part_and_comes_back) {
     samples::ThreeClips s;
     trimStart(s.project, s.a, 2 * kSecond);
@@ -351,6 +401,7 @@ TEST(any_mix_of_edits_leaves_a_sound_project) {
             if (what == 7) trimEnd(project, id, at);
             if (what == 8) duplicate(project, id);
             if (what == 9) setSpeed(project, id, 0.25 * (1 + random(12)));
+            if (const Clip* clip = project.clip(id); what == 9 && clip->as<MediaContent>() != nullptr && random(2) == 0) setSpeedCurve(project, id, curveOf(speedRamps()[random(8)], *clip));
             if (what == 10 && main) reorder(project, id, at);
             if (what == 11 && !main) moveTo(project, id, at, static_cast<int>(random(5)) - 2);
             if (what == 12) (void)freezeFrame(project, id, at, kSecond);
@@ -359,7 +410,8 @@ TEST(any_mix_of_edits_leaves_a_sound_project) {
                 for (const ClipId other : ids) {
                     if (other != id && random(3) == 0) some.push_back(other);
                 }
-                if (what == 16) (void)duplicateTogether(project, some);
+                // Each time the movie may get twice as long, which no number holds for ever.
+                if (what == 16 && project.duration() < 3600 * kSecond) (void)duplicateTogether(project, some);
                 else moveTogether(project, some, id, at);
             }
             if (what == 13) (void)(main ? liftToOverlay(project, id) : dropToMain(project, id));

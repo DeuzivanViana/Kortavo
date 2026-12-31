@@ -36,6 +36,8 @@ Status turnAround(timeline::Project& project, timeline::ClipId id, timeline::Ass
     const Micros end = media->sourceStart + timeline::sourceLength(*media, clip->duration);
     media->asset = to->id;
     media->sourceStart = std::max<Micros>(mirrored(reversed, end), 0);
+    for (timeline::SpeedPoint& point : media->curve) point.at = mirrored(reversed, point.at);
+    std::reverse(media->curve.begin(), media->curve.end());
     media->steady = 0;  // it was measured in the other file
     for (Micros& beat : clip->sound.beats) beat = mirrored(reversed, beat);
     std::reverse(clip->sound.beats.begin(), clip->sound.beats.end());

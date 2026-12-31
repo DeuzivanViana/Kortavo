@@ -16,7 +16,7 @@ std::vector<Micros> snapTargets(const Project& project, ClipId moving, Micros pl
             const auto* media = clip.as<timeline::MediaContent>();
             if (media == nullptr) continue;
             for (const Micros beat : clip.sound.beats) {
-                const Micros time = clip.start + static_cast<Micros>(static_cast<double>(beat - media->sourceStart) / media->speed);
+                const Micros time = clip.start + static_cast<Micros>(timeline::localTimeOf(*media, static_cast<double>(beat)));
                 if (clip.covers(time)) targets.push_back(time);
             }
         }

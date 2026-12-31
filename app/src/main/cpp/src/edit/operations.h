@@ -51,6 +51,8 @@ void reform(Project& project, ClipId id, const std::function<void(Clip&)>& chang
 // Every photo of the main track is seen this long. Returns how many there are.
 int setPictureTimes(Project& project, Micros duration);
 void setSpeed(Project& project, ClipId id, double speed);
+// Many speeds in one clip: ramps from one to the next.
+void setSpeedCurve(Project& project, ClipId id, timeline::SpeedCurve curve);
 // Holds the picture at `at` for a while: cuts there and puts a still picture in between.
 Status freezeFrame(Project& project, ClipId id, Micros at, Micros duration, ClipId* still = nullptr);
 // The sound of a video becomes a clip of its own.
