@@ -608,3 +608,18 @@ TEST(kept_colors_come_back) {
     CHECK(PreferencesFile(path).get().colors == std::vector<uint32_t>({1, 2}));
     std::filesystem::remove(path);
 }
+
+TEST(thickness_is_saved_and_strange_values_are_not_believed) {
+    timeline::Project project;
+    const auto id = edit::addClip(project, timeline::TextContent{.text = "a"}, 0, kSecond);
+    const timeline::SolidOf<timeline::Animated> solid{.depth = 0.3f, .taper = -0.5f, .side = timeline::SolidSide::Neon, .back = timeline::SolidBack::Readable, .sideColor = {1, 2, 3}};
+    project.clip(id)->look.solid = solid;
+    timeline::Project again;
+    CHECK(fromJson(toJson(project), again).ok());
+    CHECK(again.clip(id)->look.solid == solid);
+    timeline::Project strange;
+    CHECK(fromJson(R"({"tracks": [{"id": 5, "kind": 3, "clips": [{"id": 7, "start": 0, "duration": 1000000, "look": {"solid": {"side": 99, "back": -3, "depth": 0.1}},
+        "content": {"kind": "text", "text": "a"}}]}]})", strange).ok());
+    const auto& kept = strange.tracks.back().clips.front().look.solid;
+    CHECK(static_cast<int>(kept.side) <= 4 && static_cast<int>(kept.back) >= 0);
+}

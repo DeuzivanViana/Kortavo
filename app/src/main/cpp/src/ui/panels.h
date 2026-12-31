@@ -33,6 +33,7 @@ PanelPtr crop(Desk& desk);
 PanelPtr mask(Desk& desk);
 PanelPtr chromaKey(Desk& desk);  // chroma_panel.cpp
 PanelPtr cutOut(Desk& desk);     // cut_out_panel.cpp
+PanelPtr solid(Desk& desk);      // thickness, sides and back of a flat layer: solid_panel.cpp
 PanelPtr transition(Desk& desk);  // to the clip after it
 
 // ---------------------------------------------------------------- the selected clip, or all chosen ones: together_panels.cpp

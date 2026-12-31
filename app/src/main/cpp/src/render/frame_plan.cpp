@@ -307,6 +307,7 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
     if (look.mask.shape == timeline::MaskShape::Free) layer.maskArea = maskAreaAt(look.mask.path, inside);
     if (look.mask.shape == timeline::MaskShape::Free && layer.maskArea.empty()) layer.mask.shape = timeline::MaskShape::None;
     layer.chroma = at(look.chroma, inside);
+    if (clip.as<timeline::ModelContent>() == nullptr) layer.solid = at(look.solid, inside);
     layer.blend = look.blend;
     layer.seconds = static_cast<float>(toSeconds(inside));
 
@@ -624,7 +625,7 @@ Scene sceneAt(const Project& project, Micros time) {
         const Micros local = time - clip->start;
         const Layer layer = layerOf(project, project.tracks, *clip, local, track.kind == TrackKind::Main);
         const auto* model = std::get_if<ModelSource>(&layer.source);
-        Stand stand{clip->id, placementOf(outside, layer.x, layer.y, clip->look.transform.z.at(local), layer.rotation, layer.tiltX, layer.tiltY, model == nullptr).body, layer.width, layer.height, model == nullptr ? 0 : model->size[2]};
+        Stand stand{clip->id, placementOf(outside, layer.x, layer.y, clip->look.transform.z.at(local), layer.rotation, layer.tiltX, layer.tiltY, model == nullptr).body, layer.width, layer.height, model == nullptr ? layer.solid.depth : model->size[2]};
         if (const auto* text = std::get_if<TextSource>(&layer.source)) measureText(*text, stand.width, stand.height);
         stand.width *= layer.scale * layer.stretchX;
         stand.height *= layer.scale * layer.stretchY;
@@ -717,6 +718,7 @@ FramePlan inspected(FramePlan plan, const Inspection& inspection) {
     found->grading = {};
     found->filter = {};
     found->mask = {};
+    found->solid = {};
     found->effects.clear();
     found->smear.clear();
     found->opacity = found->shown = 1;

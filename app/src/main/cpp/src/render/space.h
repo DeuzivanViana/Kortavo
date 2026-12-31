@@ -7,6 +7,7 @@
 
 #include "base/color.h"
 #include "timeline/clip.h"
+#include "timeline/slant.h"
 
 namespace kortavo::render {
 
@@ -71,6 +72,18 @@ struct Placement {
 };
 // Turned like a layer without depth is: first the tilts, then around the middle.
 Placement placementOf(const View& view, float x, float y, float z, float rotation, float tiltX, float tiltY, bool isFlat);
+
+// What of a layer goes where on the screen of OpenGL, from places x, y and z around its middle: without depth, as
+// kQuadVertex in gl/shaders.cpp does it, and with the rows and columns of a slant.
+Matrix onCanvas(float x, float y, float rotation, float tiltX, float tiltY, float aspect);
+Matrix slanted(const timeline::Slant& slant);
+
+// How a place on the screen is seen back into the layer: from `eye` along ahead + x * across + y * down, x and y from -1 to 1.
+struct Sight {
+    Vector eye, across, down, ahead;
+};
+// `toScreen`: from the layer to the screen, as above or with a camera.
+Sight sightOf(const Matrix& toScreen);
 
 // Whether `a` has to be drawn before `b`, so that `b` lies over it.
 bool liesBehind(const Placement& a, const Placement& b);

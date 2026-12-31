@@ -13,7 +13,8 @@ extern const std::string_view kQuadVertex;    // a rectangle anywhere on the can
 extern const std::string_view kCanvasVertex;  // all of the target
 
 std::string importShader(bool external);  // a frame of a file into a plain texture
-std::string layerShader();                // colors, mask, green screen, opacity
+std::string layerShader();
+std::string solidShader();  // a layer with thickness, from its flat picture                // colors, mask, green screen, opacity
 std::string copyShader();
 std::string matteShader();                // finds what is see-through in the same picture on black and on white
 std::string blurShader();

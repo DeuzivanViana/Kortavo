@@ -121,6 +121,48 @@ Turned turnsOf(const Matrix& body) {
     return {degrees(std::atan2(-at(0, 1), at(1, 1))), degrees(std::asin(sine)), degrees(std::atan2(at(2, 0), at(2, 2)))};
 }
 
+Matrix onCanvas(float x, float y, float rotation, float tiltX, float tiltY, float aspect) {
+    const float sineX = std::sin(radians(tiltX)), cosineX = std::cos(radians(tiltX)), sineY = std::sin(radians(tiltY)), cosineY = std::cos(radians(tiltY));
+    const float sine = std::sin(radians(rotation)), cosine = std::cos(radians(rotation));
+    // How each axis of the layer goes across, down and into the depth.
+    const Vector axes[] = {{cosineY, 0, sineY}, {0, cosineX, sineX}, {-sineY, -sineX, cosineX * cosineY}};
+    Matrix matrix;
+    const auto put = [&](size_t column, float across, float down, float far) {
+        matrix.numbers[column * 4] = 2 * across / aspect;
+        matrix.numbers[column * 4 + 1] = 2 * down;
+        matrix.numbers[column * 4 + 2] = 0;
+        matrix.numbers[column * 4 + 3] = far;
+    };
+    for (size_t i = 0; i < 3; i++) {
+        const float far = axes[i][2] / kEye;
+        put(i, x * far + axes[i][0] * cosine - axes[i][1] * sine, y * far + axes[i][0] * sine + axes[i][1] * cosine, far);
+    }
+    put(3, x, y, 1);
+    return matrix;
+}
+
+Matrix slanted(const timeline::Slant& slant) {
+    Matrix matrix;
+    matrix.numbers[0] = 1 + slant.x * slant.y;
+    matrix.numbers[1] = slant.y;
+    matrix.numbers[4] = slant.x;
+    return matrix;
+}
+
+Sight sightOf(const Matrix& toScreen) {
+    // Of the four rows the third says nothing: it is only for what hides what.
+    const auto row = [&](size_t number) { return Vector{toScreen.numbers[number], toScreen.numbers[4 + number], toScreen.numbers[8 + number]}; };
+    const auto cross = [](const Vector& a, const Vector& b) { return Vector{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; };
+    const Vector across = row(0), down = row(1), far = row(3);
+    Sight sight{{}, cross(down, far), cross(far, across), cross(across, down)};
+    const float volume = dot(across, sight.across), whole = std::fabs(volume) < 1e-9f ? 0 : 1 / volume;
+    for (Vector* way : {&sight.across, &sight.down, &sight.ahead}) {
+        for (float& number : *way) number *= whole;
+    }
+    for (size_t i = 0; i < 3; i++) sight.eye[i] = -(sight.across[i] * toScreen.numbers[12] + sight.down[i] * toScreen.numbers[13] + sight.ahead[i] * toScreen.numbers[15]);
+    return sight;
+}
+
 Turned facing(const View& view) {
     Matrix back;  // from the eye to the scene, without the place
     for (size_t row = 0; row < 3; row++) {

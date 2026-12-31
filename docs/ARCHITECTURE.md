@@ -210,6 +210,13 @@ light of the wall off. `render::inspected` leaves only that clip in a plan, as i
 Every row of colors is `drawColors`, whose wheel opens `ui/color_panel.cpp` over the panel. Its changes go through the same function as
 a tap on a dot, inside `Session::inOneStep`, so a finger that moves is one step to undo.
 
+## Thickness of flat layers
+
+`Look::solid` makes a body out of any flat layer, and says what is seen from behind. `Compositor::drawSolid` first draws the layer as it is from
+in front, with its whole look, on a texture of its own. `solidShader()` then follows the look of each pixel back into the layer
+(`render::sightOf`) and stops where that texture, pulled into the depth, is solid. So masks, keys and cut-outs have sides too, only the pixels that
+do not meet the front take steps, 72 at most, and nothing is drawn twice.
+
 ## Cutting people out
 
 `vision::PersonNet` runs the model of Robust Video Matting, without a library for it: `vision/convolution.cpp` has the only sums that

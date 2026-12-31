@@ -343,6 +343,7 @@ constexpr Tool kClipTools[] = {
     {Icon::Adjust, "Adjust", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::adjust>},
     {Icon::Pin, "Pin to", [](const Selected& s) { return s.isPicture() && s.track != TrackKind::Main; }, openPanel<panels::follow>},
     {Icon::Scene, "3D space", [](const Selected& s) { return s.isPicture() && s.track != TrackKind::Caption; }, openPanel<panels::scene>},
+    {Icon::Solid, "3D volume", [](const Selected& s) { return s.isPicture() && !s.isBody(); }, openPanel<panels::solid>},
     {Icon::Crop, "Crop", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::crop>},
     {Icon::Mask, "Mask", [](const Selected& s) { return s.isPicture() && !s.isText() && !s.isBody(); }, openPanel<panels::mask>},
     {Icon::Person, "Cut out", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::cutOut>},

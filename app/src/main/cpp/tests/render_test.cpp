@@ -9,6 +9,7 @@
 #include "render/scopes.h"
 #include "render/frame_plan.h"
 #include "samples.h"
+#include "timeline/properties.h"
 
 using namespace kortavo;
 using namespace kortavo::render;
@@ -754,4 +755,34 @@ TEST(only_a_smooth_video_that_is_slow_there_gets_pictures_in_between) {
     CHECK(!isBetween(s.project.clip(s.a)->end() - kSecond));
     CHECK(edit::freezeFrame(s.project, s.a, kSecond, kSecond).ok());
     CHECK(!isBetween(kSecond * 3 / 2));
+}
+
+TEST(a_layer_is_seen_back_from_where_it_is_drawn) {
+    const timeline::Slant slant{0.3f, -0.2f};
+    const Matrix toScreen = onCanvas(0.2f, -0.1f, 25, 30, -50, 1.6f) * slanted(slant);
+    const Sight sight = sightOf(toScreen);
+    for (const Vector& place : {Vector{0, 0, 0}, Vector{0.3f, -0.2f, 0.1f}, Vector{-0.4f, 0.25f, -0.2f}}) {
+        const auto on = [&](size_t row) { return toScreen.numbers[row] * place[0] + toScreen.numbers[4 + row] * place[1] + toScreen.numbers[8 + row] * place[2] + toScreen.numbers[12 + row]; };
+        const float far = on(3), across = on(0) / far, down = on(1) / far;
+        for (size_t i = 0; i < 3; i++) CHECK(std::fabs(sight.eye[i] + (sight.ahead[i] + across * sight.across[i] + down * sight.down[i]) * far - place[i]) < 0.001f);
+    }
+    CHECK(sightOf(onCanvas(0, 0, 0, 0, 0, 1)).eye[2] < 0);  // it is seen from in front
+    CHECK(sightOf(onCanvas(0, 0, 0, 0, 180, 1)).eye[2] > 0);
+    const Sight nowhere = sightOf(onCanvas(0, 0, 0, 90, 90, 1));
+    CHECK(std::isfinite(nowhere.eye[0]) && std::isfinite(nowhere.ahead[2]));
+}
+
+TEST(thickness_moves_with_keyframes_and_bodies_have_their_own) {
+    timeline::Project project;
+    const auto id = edit::addClip(project, timeline::TextContent{.text = "Hello"}, 0, 4 * kSecond);
+    CHECK(timeline::isFlat(layerAt(planFrame(project, kSecond), 0).solid));
+    auto& solid = project.clip(id)->look.solid;
+    solid.depth.addKey({0, 0});
+    solid.depth.addKey({2 * kSecond, 0.4f});
+    CHECK(std::fabs(layerAt(planFrame(project, kSecond), 0).solid.depth - 0.2f) < 0.01f);
+    solid = {.back = timeline::SolidBack::Readable};
+    CHECK(!timeline::isFlat(layerAt(planFrame(project, kSecond), 0).solid));
+    timeline::Clip body;
+    body.content = timeline::ModelContent{};
+    CHECK(timeline::property("solid-depth").of(body) == nullptr);
 }

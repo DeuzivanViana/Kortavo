@@ -135,6 +135,140 @@ void main() {
 })"});
 }
 
+std::string solidShader() {
+    return joined({kHeader, kTools, R"(
+uniform sampler2D face;       // the flat layer with its whole look, and nothing around it
+uniform vec2 faceSize;        // in pixels
+uniform vec3 eyeAt, across, down, ahead;  // render::Sight
+uniform vec2 extent;          // half of the size of the face
+uniform float halfDepth, taper, shade;
+uniform int side, back;       // timeline::SolidSide and SolidBack
+uniform vec3 sideColor, backColor;
+uniform vec3 toX, toY;        // how the axes of the layer lie for the eye
+uniform vec3 light;
+uniform float opacity, ground, fog, eye;
+uniform vec3 fogColor;
+
+// Everything is turned around when the back has to be read, or it would not fit its own outline.
+float turned;
+
+float depthOf(float z) { return halfDepth > 0.0 ? clamp((z + halfDepth) / (2.0 * halfDepth), 0.0, 1.0) : 0.0; }
+vec2 placeOf(vec3 p) {
+    vec2 q = p.xy / (extent * max(1.0 + taper * depthOf(p.z), 0.001));
+    return vec2(q.x * turned, q.y) * 0.5 + 0.5;
+}
+// Soft at the edges of the picture, as it is at those within it.
+float within(vec2 q) {
+    vec2 inside = clamp((0.5 - abs(q - 0.5)) * faceSize + 0.5, 0.0, 1.0);
+    return inside.x * inside.y;
+}
+vec4 faceAt(vec2 q) { return texture(face, q) * within(q); }
+float solidAt(vec2 q) { return textureLod(face, q, 0.0).a * within(q); }
+// The color of what is solid here, or a little further `inwards`: at the very edge there is next to none.
+vec3 inkAt(vec2 q, vec2 inwards) {
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 4; i++) sum += textureLod(face, clamp(q + inwards * float(i), 1.0 / faceSize, 1.0 - 1.0 / faceSize), 0.0);
+    return sum.rgb / max(sum.a, 0.01);
+}
+bool isGap(float z) { return side == 3 && fract(depthOf(z) * 7.999) > 0.45; }
+
+vec3 sideAt(vec3 p) {
+    vec2 q = placeOf(p), e = 2.0 / faceSize;
+    float far = depthOf(p.z);
+    // Away from what is solid.
+    vec2 out2 = vec2(solidAt(q - vec2(e.x, 0.0)) - solidAt(q + vec2(e.x, 0.0)), solidAt(q - vec2(0.0, e.y)) - solidAt(q + vec2(0.0, e.y)));
+    vec3 normal = toX * out2.x * turned + toY * out2.y;
+    float lit = dot(normal, normal) > 1e-6 ? 0.5 + 0.5 * dot(normalize(normal), light) : 0.5;
+    vec3 own = inkAt(q, dot(out2, out2) > 1e-6 ? -normalize(out2) / faceSize : vec2(0.0));
+    if (side == 4) {
+        float line = pow(abs(fract(far * 3.0) * 2.0 - 1.0), 6.0);
+        return own * 0.12 + sideColor * (0.18 + line);
+    }
+    vec3 c = side == 1 ? sideColor : side == 2 ? mix(own, sideColor, far) : own;
+    // Of the same color as the front, it would not be told from it.
+    if (side == 0) lit *= 0.85;
+    return c * mix(1.0, 0.08 + 0.92 * lit * lit, shade);
+}
+
+void main() {
+    vec2 at = gl_FragCoord.xy / size * 2.0 - 1.0;
+    vec3 way = ahead + at.x * across + at.y * down;
+    bool isBehind = eyeAt.z > 0.0;
+    turned = isBehind && back != 0 ? -1.0 : 1.0;
+    color = vec4(ground);
+    if (isBehind && back == 3) return;
+
+    // Where the look goes into the box around it, and where it leaves. It has gone as far as the depth for the eye is.
+    float flatWay = abs(way.z) < 1e-6 ? 1e-6 : way.z;
+    vec2 ends = (vec2(-halfDepth, halfDepth) - eyeAt.z) / flatWay;
+    float first = max(min(ends.x, ends.y), 0.02), last = max(ends.x, ends.y);
+    if (halfDepth > 0.0) {
+        vec2 most = extent * max(1.0, 1.0 + taper), safe = vec2(abs(way.x) < 1e-6 ? 1e-6 : way.x, abs(way.y) < 1e-6 ? 1e-6 : way.y);
+        vec2 a = (-most - eyeAt.xy) / safe, b = (most - eyeAt.xy) / safe;
+        first = max(first, max(min(a.x, b.x), min(a.y, b.y)));
+        last = min(last, min(max(a.x, b.x), max(a.y, b.y)));
+    }
+    if (last < first) return;
+
+    vec4 result = vec4(0.0);
+    float gone = first;
+    vec3 enters = eyeAt + way * first;
+    bool onCap = abs(eyeAt.z) > halfDepth && abs(abs(enters.z) - halfDepth) < 1e-4 + halfDepth * 1e-3;
+    if (onCap) {
+        result = faceAt(placeOf(enters));
+        if (isBehind && back == 2) result.rgb = backColor * result.a;
+    }
+    if (halfDepth > 0.0 && result.a < 0.99) {
+        vec3 leaves = eyeAt + way * last;
+        float pixels = length((placeOf(leaves) - placeOf(enters)) * faceSize);
+        int steps = clamp(int(pixels / 1.5) + 1, side == 3 ? 32 : 2, 72);
+        float before = first, most = 0.0, nearest = first, hit = -1.0;
+        for (int i = 0; i <= steps; i++) {
+            // Not on the ends themselves: there it is the front or the back.
+            float now = mix(first, last, (float(i) + 0.02) / (float(steps) + 0.04));
+            vec3 p = eyeAt + way * now;
+            float solid = isGap(p.z) ? 0.0 : solidAt(placeOf(p));
+            if (solid > most) {
+                most = solid;
+                nearest = now;
+            }
+            if (solid > 0.5) {
+                hit = now;
+                break;
+            }
+            before = now;
+        }
+        vec3 paint = vec3(0.0);
+        float covered = 0.0;
+        if (hit > 0.0) {
+            for (int i = 0; i < 6; i++) {
+                float middle = (before + hit) * 0.5;
+                vec3 p = eyeAt + way * middle;
+                if (!isGap(p.z) && solidAt(placeOf(p)) > 0.5) hit = middle;
+                else before = middle;
+            }
+            covered = 1.0;
+        } else if (most > 0.0) {
+            // Past its edge by less than a pixel.
+            covered = most * 2.0;
+            hit = nearest;
+        }
+        if (covered > 0.0) {
+            vec3 p = eyeAt + way * hit;
+            vec2 q = placeOf(p);
+            // The front of a sheet shows the picture, darker the farther it is.
+            paint = side == 3 && solidAt(q) > 0.9 ? mix(inkAt(q, vec2(0.0)), sideColor, 0.25 + 0.5 * depthOf(p.z)) * (1.0 - 0.5 * shade * depthOf(p.z)) : sideAt(p);
+            if (!onCap) gone = hit;
+        }
+        covered = min(covered, 1.0);
+        result += vec4(clamp(paint, 0.0, 1.0), 1.0) * covered * (1.0 - result.a);
+    }
+    if (fog > 0.0) result.rgb = mix(result.rgb, fogColor * result.a, 1.0 - exp(-fog * 2.0 * max(gone - eye, 0.0)));
+    result *= opacity;
+    color = vec4(result.rgb + ground * (1.0 - result.a), result.a);
+})"});
+}
+
 std::string layerShader() {
     return joined({kHeader, kTools, kFog, R"(
 uniform sampler2D picture;

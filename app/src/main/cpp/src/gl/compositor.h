@@ -89,6 +89,9 @@ private:
     // How a picture goes over what is there. AddUp: only added, alpha too, for the mean of many.
     enum class Mix { AsBlend, AddUp };
     void drawPicture(const render::Layer& layer, const Picture& picture, float opacity, Target& target, timeline::Blend blend, Mix mix = Mix::AsBlend);
+    // The same without the place, the turns and the slant: it fills the target and `more` of its size around it.
+    void drawFlat(const render::Layer& layer, const Picture& picture, float opacity, Target& target, timeline::Blend blend, Mix mix, const render::Matrix* place);
+    void drawSolid(const render::Layer& layer, const Picture& picture, float opacity, Target& target, timeline::Blend blend, Mix mix);
     // The mean of all places a layer goes through while the shutter is open.
     TargetPool::Lent drawSmear(const render::Layer& layer, const Picture& picture);
     GLuint maskField(const render::Layer& layer, float shape);
@@ -127,7 +130,7 @@ private:
 
     render::TextPainter& text_;
     GLuint vertices_ = 0;
-    Program layer_, copy_, matte_, blur_, import_, importExternal_, piece_, shape_, mask_, body_, surface_;
+    Program layer_, solid_, copy_, matte_, blur_, import_, importExternal_, piece_, shape_, mask_, body_, surface_;
     struct KeptProgram {
         std::unique_ptr<Program> program;
         uint64_t used = 0;  // the last painting that had it

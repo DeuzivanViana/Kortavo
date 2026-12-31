@@ -8,7 +8,7 @@
 
 namespace kortavo::edit {
 
-enum class LookPart { Text, Filter, Adjust, Effects, Animation, Blend, Place, Crop, Mask, Key };
+enum class LookPart { Text, Filter, Adjust, Effects, Animation, Blend, Place, Crop, Mask, Key, Solid };
 
 struct LookPartEntry {
     LookPart part;

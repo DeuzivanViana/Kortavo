@@ -20,6 +20,7 @@ bool takesText(const Project&, const Clip& clip) { return isText(clip); }
 bool takesColors(const Project& project, const Clip& clip) { return isSeen(project, clip) && !isText(clip); }
 bool takesMask(const Project& project, const Clip& clip) { return isPicture(project, clip) && !isText(clip) && clip.as<timeline::ModelContent>() == nullptr; }
 bool takesKey(const Project& project, const Clip& clip) { return isPicture(project, clip) && (isMedia(project, clip) || clip.as<timeline::GroupContent>() != nullptr); }
+bool takesSolid(const Project& project, const Clip& clip) { return isPicture(project, clip) && clip.as<timeline::ModelContent>() == nullptr; }
 
 void giveText(const Clip& from, Clip& to) {
     const auto* like = from.as<TextContent>();
@@ -56,7 +57,7 @@ void giveBlend(const Clip& from, Clip& to) {
     to.look.transform.opacity = from.look.transform.opacity;
 }
 
-constexpr std::array<LookPartEntry, 10> kParts{{
+constexpr std::array<LookPartEntry, 11> kParts{{
     {LookPart::Text, "Text style", takesText, giveText},
     {LookPart::Filter, "Filter", takesColors, [](const Clip& from, Clip& to) { to.look.filter = from.look.filter; }},
     {LookPart::Adjust, "Adjustments", takesColors, giveColors},
@@ -67,6 +68,7 @@ constexpr std::array<LookPartEntry, 10> kParts{{
     {LookPart::Crop, "Crop", isMedia, [](const Clip& from, Clip& to) { to.look.crop = from.look.crop; }},
     {LookPart::Mask, "Mask", takesMask, [](const Clip& from, Clip& to) { to.look.mask = from.look.mask; }},
     {LookPart::Key, "Green screen", takesKey, [](const Clip& from, Clip& to) { to.look.chroma = from.look.chroma; }},
+    {LookPart::Solid, "3D volume", takesSolid, [](const Clip& from, Clip& to) { to.look.solid = from.look.solid; }},
 }};
 
 }  // namespace

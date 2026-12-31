@@ -17,6 +17,8 @@ using render::Layer;
 using timeline::Blend;
 
 constexpr float kRadians = std::numbers::pi_v<float> / 180;
+constexpr float kFaceStep = 64;     // pixels: the sides of the flat picture of a thick layer are a multiple of it
+constexpr int kMostFaceSteps = 40;
 constexpr float kZoomRoom = 1.5f;    // frames are kept this much larger than the canvas, for zooming in
 constexpr float kBlurReach = 0.08f;  // of the strongest blur, in canvas heights
 constexpr float kKeyEdge = 0.015f;   // how far the edge of a green screen can be moved, in heights of the picture
@@ -61,6 +63,7 @@ Layer asCanvas(const Layer& layer) {
     all.crop = {};
     all.mask = {};
     all.maskArea.clear();
+    all.solid = {};
     all.chroma = {};
     return all;
 }
@@ -139,7 +142,7 @@ int even(float value) { return std::max(2, static_cast<int>(std::lround(value / 
 }  // namespace
 
 Compositor::Compositor(render::TextPainter& text)
-    : text_(text), layer_(kQuadVertex, layerShader()), copy_(kCanvasVertex, copyShader()), matte_(kCanvasVertex, matteShader()), blur_(kCanvasVertex, blurShader()),
+    : text_(text), layer_(kQuadVertex, layerShader()), solid_(kCanvasVertex, solidShader()), copy_(kCanvasVertex, copyShader()), matte_(kCanvasVertex, matteShader()), blur_(kCanvasVertex, blurShader()),
       import_(kCanvasVertex, importShader(false)),
 #ifdef __ANDROID__
       importExternal_(kCanvasVertex, importShader(true)),
@@ -267,7 +270,7 @@ void Compositor::carryOutOver(const render::DrawTransition& step) {
         drawLayer(alone, *target);
     }
     constexpr float kAround = 0.05f, kAroundSmear = 0.2f;  // canvas heights, for glows and shadows, and for what goes far in a moment
-    const float around = !step.from.smear.empty() || !step.to.smear.empty() ? kAroundSmear : reachesOut(step.from) || reachesOut(step.to) ? kAround : 0;
+    const float around = !step.from.smear.empty() || !step.to.smear.empty() || step.from.solid.depth > 0 || step.to.solid.depth > 0 ? kAroundSmear : reachesOut(step.from) || reachesOut(step.to) ? kAround : 0;
     const auto box = boxAround(std::span(outlines_).subspan(known), around, width_, height_);
     if (!box) return;
     TargetPool::Lent grounds[2];
@@ -397,6 +400,85 @@ GLuint Compositor::maskField(const Layer& layer, float shape) {
 }
 
 void Compositor::drawPicture(const Layer& layer, const Picture& picture, float opacity, Target& target, Blend blend, Mix mix) {
+    if (timeline::isFlat(layer.solid)) drawFlat(layer, picture, opacity, target, blend, mix, nullptr);
+    else drawSolid(layer, picture, opacity, target, blend, mix);
+}
+
+void Compositor::drawSolid(const Layer& layer, const Picture& picture, float opacity, Target& target, Blend blend, Mix mix) {
+    const float width = picture.width * std::fabs(layer.scale) * layer.stretchX, height = picture.height * std::fabs(layer.scale) * layer.stretchY;
+    if (width <= 0 || height <= 0 || opacity <= 0) return;
+    // First as it is from in front, with room for a blur that goes over its edges.
+    const float room = std::holds_alternative<render::MediaSource>(layer.source) ? 0 : 2 * layer.blur * kBlurReach;  // as drawFlat() adds
+    const float wide = width + room, high = height + room;
+    const float closeness = layer.placement ? std::clamp(layer.placement->closeness, 0.0f, kZoomRoom) : 1;
+    // In steps, or a layer that grows would need another texture with every frame.
+    const auto side = [&](float length) { return std::clamp(static_cast<int>(std::ceil(length * closeness * static_cast<float>(height_) / kFaceStep)), 1, kMostFaceSteps) * static_cast<int>(kFaceStep); };
+    const auto face = pool_.take(side(wide), side(high));
+    face->clear(0, 0, 0, 0);
+    render::Matrix filling;
+    filling.numbers[0] = 2 / wide;
+    filling.numbers[5] = 2 / high;
+    filling.numbers[10] = 0;
+    drawFlat(layer, picture, 1, *face, Blend::Normal, Mix::AsBlend, &filling);
+
+    const render::Matrix inSpace = layer.placement ? view_.lensMatrix(aspect()) * layer.placement->body : render::onCanvas(layer.x, layer.y, layer.rotation, layer.tiltX, layer.tiltY, aspect());
+    const render::Matrix toScreen = inSpace * render::slanted(layer.slant);
+    const render::Sight sight = render::sightOf(toScreen);
+    const timeline::Solid& solid = layer.solid;
+    const float half = std::max(solid.depth, 0.0f) * std::fabs(layer.scale) / 2, taper = std::clamp(solid.taper, -1.0f, 1.0f);
+    target.bind();
+    setBlend(blend);
+    if (mix == Mix::AddUp) glBlendFunc(GL_ONE, GL_ONE);
+    const Program& p = solid_.use();
+    setTools(p, layer.seconds, target);
+    p.setTexture("face", 0, face->texture()).set("faceSize", static_cast<float>(face->width()), static_cast<float>(face->height()));
+    const auto give = [&p](const char* name, const render::Vector& v) { p.set(name, v[0], v[1], v[2]); };
+    give("eyeAt", sight.eye);
+    give("across", sight.across);
+    give("down", sight.down);
+    give("ahead", sight.ahead);
+    // The rows of the matrix without what the lens and the shape of the canvas do to them.
+    const auto axis = [&](size_t column) {
+        const float* to = toScreen.numbers.data() + column * 4;
+        return render::Vector{to[0] * aspect() / 2, to[1] / 2, to[3] * (layer.placement ? 1 : render::kEye)};
+    };
+    give("toX", axis(0));
+    give("toY", axis(1));
+    // Without a camera light comes from who looks: then the sides would all be as dark.
+    const render::Vector light = view_.light == render::View{}.light ? render::Vector{-0.45f, -0.8f, -0.4f} : view_.light;
+    give("light", light);
+    p.set("extent", wide / 2, high / 2).set("halfDepth", half).set("taper", taper).set("shade", solid.shade);
+    p.setInt("side", static_cast<int>(solid.side)).setInt("back", static_cast<int>(solid.back));
+    p.set("sideColor", unit(solid.sideColor.r), unit(solid.sideColor.g), unit(solid.sideColor.b)).set("backColor", unit(solid.backColor.r), unit(solid.backColor.g), unit(solid.backColor.b));
+    p.set("fog", layer.placement ? view_.fog : 0).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
+    p.set("opacity", opacity).set("ground", groundOf(blend));
+
+    // Only where the box around it is seen, or all of the canvas when some of it is beside the eye.
+    float left = 1, top = 1, right = -1, bottom = -1;
+    for (int corner = 0; corner < 8; corner++) {
+        const float larger = corner & 4 ? 1 + std::max(taper, -1.0f) : 1, x = (corner & 1 ? 1 : -1) * wide / 2 * larger, y = (corner & 2 ? 1 : -1) * high / 2 * larger, z = corner & 4 ? half : -half;
+        const auto on = [&](size_t row) { return toScreen.numbers[row] * x + toScreen.numbers[4 + row] * y + toScreen.numbers[8 + row] * z + toScreen.numbers[12 + row]; };
+        const float far = on(3);
+        if (far < 0.05f) {
+            left = top = -1;
+            right = bottom = 1;
+            break;
+        }
+        left = std::min(left, on(0) / far);
+        right = std::max(right, on(0) / far);
+        top = std::min(top, on(1) / far);
+        bottom = std::max(bottom, on(1) / far);
+    }
+    const auto pixel = [](float place, int all) { return std::clamp(static_cast<int>(std::lround((place + 1) / 2 * static_cast<float>(all))), 0, all); };
+    constexpr float kEdge = 0.01f;
+    const int x = pixel(left - kEdge, target.width()), y = pixel(top - kEdge, target.height());
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x, y, std::max(pixel(right + kEdge, target.width()) - x, 0), std::max(pixel(bottom + kEdge, target.height()) - y, 0));
+    p.draw();
+    glDisable(GL_SCISSOR_TEST);
+}
+
+void Compositor::drawFlat(const Layer& layer, const Picture& picture, float opacity, Target& target, Blend blend, Mix mix, const render::Matrix* place) {
     const float width = picture.width * std::fabs(layer.scale) * layer.stretchX, height = picture.height * std::fabs(layer.scale) * layer.stretchY;
     if (width <= 0 || height <= 0 || opacity <= 0) return;
     const GLuint field = layer.mask.shape == timeline::MaskShape::Free ? maskField(layer, width / height) : 0;
@@ -408,9 +490,10 @@ void Compositor::drawPicture(const Layer& layer, const Picture& picture, float o
     setLook(p, layer.adjust, layer.filter);
     setGrading(p, layer.grading);
     p.setTexture("picture", 0, picture.texture);
-    p.set("center", layer.x, layer.y).set("extent", width / 2, height / 2).set("slant", layer.slant.x, layer.slant.y).set("angle", layer.rotation * kRadians).set("tilt", layer.tiltX * kRadians, layer.tiltY * kRadians).set("shape", width, height);
-    p.set("inSpace", layer.placement ? 1 : 0).set("fog", layer.placement ? view_.fog : 0).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
-    if (layer.placement) p.setMatrix("place", (view_.lensMatrix(aspect()) * layer.placement->body).numbers.data());
+    p.set("center", layer.x, layer.y).set("extent", width / 2, height / 2).set("slant", place ? 0 : layer.slant.x, place ? 0 : layer.slant.y).set("angle", layer.rotation * kRadians).set("tilt", layer.tiltX * kRadians, layer.tiltY * kRadians).set("shape", width, height);
+    p.set("inSpace", place || layer.placement ? 1 : 0).set("fog", !place && layer.placement ? view_.fog : 0).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
+    if (place) p.setMatrix("place", place->numbers.data());
+    else if (layer.placement) p.setMatrix("place", (view_.lensMatrix(aspect()) * layer.placement->body).numbers.data());
     p.set("crop", layer.crop.left, layer.crop.top, 1 - layer.crop.left - layer.crop.right, 1 - layer.crop.top - layer.crop.bottom);
     p.set("hold", layer.hold.x, layer.hold.y, layer.hold.turn, layer.hold.zoom).set("whole", layer.aspect);
     p.set("flip", layer.flipX ? 1 : 0, layer.flipY ? 1 : 0).set("opacity", opacity).set("shown", layer.shown >= 1 ? 2 : layer.shown);

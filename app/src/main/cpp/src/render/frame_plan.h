@@ -128,6 +128,7 @@ struct Layer : Stance {
     std::vector<ShapeSource::AreaPoint> maskArea;  // of a free one
     timeline::ChromaKey chroma;
     std::optional<MatteNow> matte;
+    timeline::Solid solid;    // whether it is thick, and what is seen from behind
     bool showsMatte = false;  // in white what stays, in black what the key takes away
     timeline::Blend blend = timeline::Blend::Normal;
     float seconds = 0;    // since the clip began, for effects that move

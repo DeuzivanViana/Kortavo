@@ -120,9 +120,14 @@ void describe(V& v, Is<EffectUse> auto& e) {
 }
 
 template <typename V>
+void describe(V& v, Is<SolidOf<Animated>> auto& s) {
+    v("depth", s.depth); v("taper", s.taper); v("shade", s.shade); v("side", s.side); v("back", s.back); v("sideColor", s.sideColor); v("backColor", s.backColor);
+}
+
+template <typename V>
 void describe(V& v, Is<Look> auto& l) {
     v("transform", l.transform); v("crop", l.crop); v("adjust", l.adjust); v("grading", l.grading); v("filter", l.filter); v("effects", l.effects);
-    v("mask", l.mask); v("chroma", l.chroma); v("cutOut", l.cutOut); v("blend", l.blend); v("motion", l.motion);
+    v("mask", l.mask); v("chroma", l.chroma); v("cutOut", l.cutOut); v("solid", l.solid); v("blend", l.blend); v("motion", l.motion);
 }
 
 template <typename V>
@@ -243,6 +248,8 @@ constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Free); }
 constexpr int lastOf(KeyMethod) { return static_cast<int>(KeyMethod::Exact); }
 constexpr int lastOf(Rhythm) { return static_cast<int>(Rhythm::Points); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
+constexpr int lastOf(SolidSide) { return static_cast<int>(SolidSide::Neon); }
+constexpr int lastOf(SolidBack) { return static_cast<int>(SolidBack::Empty); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
 constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::Rubber); }
 constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Lut); }

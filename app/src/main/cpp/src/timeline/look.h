@@ -147,6 +147,29 @@ using CutOut = CutOutOf<float>;
 
 inline CutOut at(const CutOutOf<Animated>& c, Micros time) { return {c.on, c.inverted, c.shrink.at(time), c.feather.at(time)}; }
 
+// What lies between the front and the back of a flat layer that was made thick: what its edge shows, one color, from the one
+// to the other, thin sheets one behind the other, or lines that shine.
+enum class SolidSide { Edge, Plain, Fade, Sheets, Neon };
+// What is seen from behind: the picture as through glass, the right way round, one color, or nothing.
+enum class SolidBack { Mirrored, Readable, Plain, Empty };
+
+// Makes a body out of a flat layer: its own outline, pulled into the depth. The back counts without thickness too.
+template <typename Number>
+struct SolidOf {
+    Number depth = 0;    // canvas heights, at scale 1
+    Number taper = 0;    // how much larger the far end is; -1: a point
+    Number shade = 0.6f;  // how much darker the sides get that turn away from the light
+    SolidSide side = SolidSide::Edge;
+    SolidBack back = SolidBack::Mirrored;
+    Color sideColor{255, 196, 52}, backColor{28, 28, 32};
+
+    bool operator==(const SolidOf&) const = default;
+};
+using Solid = SolidOf<float>;
+inline bool isFlat(const Solid& s) { return s.depth <= 0 && s.back == SolidBack::Mirrored; }
+
+inline Solid at(const SolidOf<Animated>& s, Micros time) { return {s.depth.at(time), s.taper.at(time), s.shade.at(time), s.side, s.back, s.sideColor, s.backColor}; }
+
 enum class Blend { Normal, Screen, Multiply, Add, Darken, Lighten };
 
 // How a clip comes, goes, and moves in between.
@@ -169,6 +192,7 @@ struct Look {
     MaskOf<Animated> mask;
     ChromaKeyOf<Animated> chroma;
     CutOutOf<Animated> cutOut;
+    SolidOf<Animated> solid;
     Blend blend = Blend::Normal;
     Motion motion;
 

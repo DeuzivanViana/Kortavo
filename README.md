@@ -77,6 +77,8 @@ More of it, from the computer build:
   exits, for the clip, its words or its letters, and 15 movements that go on, each shown moving before you choose it. *Motion blur* smears them like a camera does, letter by letter too.
 - **Vector shapes**: 19 outlines and your own drawing, with fill, gradient, line, dashes, glow, tilt, a line that draws
   itself, and copies in a row or a circle. All of it moves.
+- **3D volume**: any video, photo, text or shape gets a thickness that follows its outline, its mask or its cut-out. The sides show its edge, a color,
+  a fade, sheets or neon lines, the far end grows or shrinks to a point, and from behind it is mirrored, the right way round, one color or not there at all.
 - **Groups**: put layers together and they move, turn, fade, take effects, masks and keyframes as one. Go into a group to edit its
   layers, with only them or the whole movie on the preview, name it, put groups into groups, and take one apart again.
 - **Lock and link**: *Lock* keeps a clip where it lies, on the timeline and on the picture, until you unlock it; a tap on the sign of the
