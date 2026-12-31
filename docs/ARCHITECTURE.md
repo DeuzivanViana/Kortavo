@@ -126,7 +126,7 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | the screen | events, the interface, painting the preview |
 | one for each video on the screen | decoding for the preview, ahead of time |
 | one that closes | ends decoders nobody needs, which takes a phone a moment |
-| two for thumbnails, one for waveforms | `engine::AssetPreviews`, first rough and then exact; kept in `previews/` of the project |
+| two for thumbnails, one for waveforms | `engine::AssetPreviews`, first rough and then exact, and `engine::Waveforms`, in pieces of 10 s, what is on the screen first; kept in `previews/` of the project |
 | samples | the small pictures of effects and filters |
 | two for the gallery | `studio::GalleryShelf`: the list of what is on the phone, and the small pictures of what is seen; from the first look on |
 | one for light copies | `engine::LightCopies`, one video after the other; it waits while somebody works with the preview |

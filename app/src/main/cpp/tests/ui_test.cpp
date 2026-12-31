@@ -78,6 +78,7 @@ public:
         app.draw(canvas_, now_);
     }
     bool sees(const std::string& text) const { return find(text) != nullptr; }
+    const std::vector<std::pair<Rect, Color>>& fills() const { return canvas_.fills; }
     bool sees(Icon icon) const { return find(icon) != nullptr; }
     void tap(Icon icon) {
         const std::pair<Icon, Point>* found = find(icon);
@@ -1809,4 +1810,27 @@ TEST(nothing_a_finger_does_breaks_a_scene) {
             for (const timeline::Animated* number : edit::poseOf(*read.clip(clip))) CHECK(std::isfinite(number->at(kSecond)) && std::fabs(number->at(kSecond)) <= 360);
         }
     }
+}
+
+TEST(a_sound_on_the_timeline_shows_where_it_is_silent) {
+    User user;
+    timeline::Project project;
+    const auto clip = edit::addMedia(project, edit::addAsset(project, samples::music(8 * kSecond)), 0);
+    project.clip(clip)->sound.volume.addKey({0, 1.0f});
+    project.clip(clip)->sound.volume.addKey({kSecond, 1.0f});
+    project.clip(clip)->sound.volume.addKey({kSecond + 1, 0.0f});
+    std::string id;
+    CHECK(user.device.store.create(project, id).ok());
+    user.app.openProject(id);
+    user.look();
+    const auto bars = [&](bool high) {
+        const auto& fills = user.fills();
+        return std::count_if(fills.begin(), fills.end(), [&](const auto& fill) { return fill.first.w < 2 && fill.second == Color::fromHex(0xB9D6CF).withAlpha(high ? 1.0f : 0.45f); });
+    };
+    for (int i = 0; i < 3000 && bars(true) == 0; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        user.look();
+    }
+    CHECK(bars(true) > 10);   // the first second
+    CHECK(bars(false) > 20);  // and dots for the rest of the screen
 }

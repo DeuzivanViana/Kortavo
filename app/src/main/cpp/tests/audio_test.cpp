@@ -106,12 +106,27 @@ TEST(fades_go_from_silence_to_silence) {
     CHECK_EQ(0.0f, gainAt(clip, 4 * kSecond));
 }
 
-TEST(a_waveform_has_the_peaks) {
-    samples::ToneReader tone(3 * kSecond);
-    const Waveform waveform = waveformOf(tone, Progress());
-    CHECK_EQ(size_t{150}, waveform.peaks.size());
-    CHECK(std::fabs(waveform.peak(kSecond, 2 * kSecond) - 0.5f) < 0.01f);
-    CHECK_EQ(0.0f, waveform.peak(9 * kSecond, 10 * kSecond));
+TEST(a_waveform_knows_what_is_loud_and_what_is_silent) {
+    // 13 s of a tone at half the loudness: a whole piece, and one that ends in silence.
+    samples::ToneReader tone(13 * kSecond);
+    Waveform waveform;
+    CHECK(!waveform.between(0, kSecond));
+    waveform.pieces.resize(3);
+    CHECK(!waveform.between(0, kSecond));
+    for (size_t i = 0; i < 2; i++) waveform.pieces[i] = std::make_shared<const Waveform::Piece>(*waveformPiece(tone, Progress()));
+    const auto loud = waveform.between(9 * kSecond, 12 * kSecond);
+    CHECK(std::fabs(loud->peak - 0.5f) < 0.01f);
+    CHECK(std::fabs(loud->level - 0.5f / std::numbers::sqrt2_v<float>) < 0.01f);
+    CHECK_EQ(0.0f, waveform.between(14 * kSecond, 15 * kSecond)->peak);
+    CHECK(!waveform.between(25 * kSecond, 26 * kSecond));
+    CHECK(waveform.between(5 * kSecond, 5 * kSecond).has_value());  // zoomed in, a bar is shorter than a point
+    CHECK(!waveform.between(90 * kSecond, 91 * kSecond));
+}
+
+TEST(a_piece_of_a_waveform_that_failed_is_no_silence) {
+    std::atomic<int> breaks = 1;
+    samples::ToneReader tone(13 * kSecond, 0, &breaks);
+    CHECK(!waveformPiece(tone, Progress()));
 }
 
 TEST(loudness_leaves_out_the_silence) {

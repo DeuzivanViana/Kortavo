@@ -22,8 +22,9 @@ public:
     std::shared_ptr<const Pixels> picture(const timeline::Asset& asset, Micros time);
     void add(const timeline::Asset& asset, Micros time, const Pixels& pixels);
 
-    std::shared_ptr<const audio::Waveform> waveform(const timeline::Asset& asset) const;
-    void add(const timeline::Asset& asset, const audio::Waveform& waveform) const;
+    // Fills in the pieces that are kept, of those the waveform has a place for.
+    void restore(const timeline::Asset& asset, audio::Waveform& waveform);
+    void add(const timeline::Asset& asset, size_t index, const audio::Waveform::Piece& piece);
 
 private:
     // Where in the file each picture is.

@@ -10,9 +10,9 @@
 #include <thread>
 #include <vector>
 
-#include "audio/analysis.h"
 #include "engine/devices.h"
 #include "engine/preview_cache.h"
+#include "engine/waveforms.h"
 #include "media/media_library.h"
 #include "timeline/project.h"
 
@@ -32,10 +32,11 @@ public:
 
     // Until it is there, the nearest there is, or null. The file must stay as it is while the object lives.
     std::shared_ptr<const Pixels> thumbnail(const timeline::Asset& asset, Micros time);
-    std::shared_ptr<const audio::Waveform> waveform(const timeline::Asset& asset);
+    // How loud a sound is, as far as it is known. What is asked for between the two times comes first.
+    std::shared_ptr<const audio::Waveform> waveform(const timeline::Asset& asset, Micros from, Micros to) { return waveforms_.waveform(asset, from, to); }
 
     // A phone has few decoders, and they share their speed: what is made here would hold up a movie that plays.
-    enum class Work { All, Rough, None };  // Rough: no exact pictures; None: only what is in the folder
+    using Work = PreviewWork;
     void allow(Work work);
     // Lets go of the pictures that were not asked for lately; they come back from the folder.
     void forgetUnseen();
@@ -53,7 +54,6 @@ private:
 
     std::shared_ptr<const Pixels> nearest(const Moment& moment) const;
     void makeThumbnails();
-    void makeWaveforms();
     void forgetOld(size_t most);
     bool hasThumbnailToMake() const;
 
@@ -68,16 +68,14 @@ private:
     std::vector<Wish> thumbnailWishes_, laterWishes_;  // later: the right picture for one that is only near
     std::vector<Wish> heldWishes_;                    // that need a decoder, while none may be used
     Work work_ = Work::All;
-    std::vector<timeline::Asset> waveformWishes_;
     struct Thumbnail {
         std::shared_ptr<const Pixels> pixels;  // null while it is being made, or when it cannot be
         uint64_t lastUse = 0;
     };
     std::map<Moment, Thumbnail> thumbnails_;
-    std::map<timeline::AssetId, std::shared_ptr<const audio::Waveform>> waveforms_;
     uint64_t use_ = 0;
     std::array<std::thread, 2> thumbnailThreads_;
-    std::thread waveformThread_;
+    Waveforms waveforms_;
 };
 
 }  // namespace kortavo::engine

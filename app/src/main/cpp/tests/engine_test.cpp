@@ -1,3 +1,5 @@
+#include <fstream>
+
 #include "captions/speech_finder.h"
 #include "check.h"
 #include "engine/asset_previews.h"
@@ -292,8 +294,6 @@ TEST(thumbnails_come_back_from_the_disk) {
     CHECK(kept->width == 20 && kept->rgba[0] == 255 && kept->rgba[1] == 0);
     // Until it is made, the nearest one stands in for another.
     CHECK(previews.thumbnail(asset, 5 * kSecond) != nullptr);
-    CHECK(waitFor([&] { return previews.waveform(asset); }));
-    CHECK(engine::PreviewCache(folder).waveform(asset) != nullptr);
 }
 
 TEST(nothing_else_uses_a_decoder_while_a_movie_plays) {
@@ -313,14 +313,14 @@ TEST(nothing_else_uses_a_decoder_while_a_movie_plays) {
     engine::AssetPreviews previews(device.library, device.graphics, folder, {});
     previews.allow(Work::None);
     for (int i = 10; i < 20; i++) (void)previews.thumbnail(asset, i * kSecond);
-    (void)previews.waveform(asset);
+    (void)previews.waveform(asset, 0, kSecond);
     CHECK(waitFor([&] { return previews.thumbnail(asset, 3 * kSecond); }));  // that is in the folder
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     CHECK_EQ(0, device.library.videosOpened.load());
     CHECK_EQ(0, device.library.opened.load());
     previews.allow(Work::Rough);
     CHECK(waitFor([&] { return previews.thumbnail(asset, 15 * kSecond); }));
-    CHECK(waitFor([&] { return previews.waveform(asset); }));
+    CHECK(waitFor([&] { return previews.waveform(asset, 0, kSecond)->pieces[0]; }));
     previews.allow(Work::All);
     CHECK(waitFor([&] { return engine::PreviewCache(folder).picture(asset, 15 * kSecond); }));  // the exact ones are kept
 }
@@ -460,4 +460,81 @@ TEST(a_finger_that_goes_back_sees_pictures_all_the_way) {
     CHECK(*std::max_element(off.begin(), off.end()) < 4 * kSecond);
     const auto last = lookAt(frames, project, 13 * kSecond, clip);
     CHECK(last && std::llabs(last->time - 13 * kSecond) <= kSecond / 30);
+}
+
+namespace {
+
+size_t piecesOf(const audio::Waveform& waveform) {
+    return static_cast<size_t>(std::count_if(waveform.pieces.begin(), waveform.pieces.end(), [](const auto& piece) { return piece != nullptr; }));
+}
+
+template <typename Ask>
+bool soon(Ask ask) {
+    for (int i = 0; i < 3000 && !ask(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return ask();
+}
+
+// Ten minutes of sound, and what draws it.
+struct LongSound {
+    fakes::Device device;
+    timeline::Asset asset = samples::music(600 * kSecond);
+    std::string folder = files::join(device.folder.path(), "sounds");
+    engine::PreviewCache cache{folder};
+    std::function<void()> wake;
+
+    LongSound() {
+        asset.id = timeline::AssetId{1};
+        asset.path = files::join(device.folder.path(), "music.mp3");
+        device.library.files["music.mp3"] = asset;
+    }
+};
+
+}  // namespace
+
+TEST(only_the_part_of_a_waveform_that_is_seen_is_made) {
+    LongSound sound;
+    engine::Waveforms waveforms(sound.device.library, sound.cache, sound.wake);
+    waveforms.allow(engine::PreviewWork::Rough);
+    const auto ask = [&] { return waveforms.waveform(sound.asset, 305 * kSecond, 315 * kSecond); };
+    CHECK_EQ(size_t{60}, ask()->pieces.size());
+    CHECK(soon([&] { return ask()->pieces[30] && ask()->pieces[31]; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK_EQ(size_t{2}, piecesOf(*ask()));
+    CHECK_EQ(1, sound.device.library.opened.load());
+    // When nobody touches the screen the rest follows.
+    waveforms.allow(engine::PreviewWork::All);
+    CHECK(soon([&] { return piecesOf(*ask()) == 60; }));
+    CHECK(std::fabs(ask()->between(0, 600 * kSecond)->peak - 0.5f) < 0.01f);
+}
+
+TEST(waveforms_come_back_from_the_disk_even_while_a_movie_plays) {
+    LongSound sound;
+    {
+        engine::Waveforms waveforms(sound.device.library, sound.cache, sound.wake);
+        waveforms.allow(engine::PreviewWork::Rough);
+        CHECK(soon([&] { return waveforms.waveform(sound.asset, 0, 15 * kSecond)->pieces[1] != nullptr; }));
+    }
+    // The program ended while a piece was written.
+    for (const auto& entry : std::filesystem::directory_iterator(sound.folder)) std::ofstream(entry.path(), std::ios::binary | std::ios::app) << "half";
+    const int opened = sound.device.library.opened;
+    {
+        engine::Waveforms waveforms(sound.device.library, sound.cache, sound.wake);
+        waveforms.allow(engine::PreviewWork::None);
+        const auto ask = [&] { return waveforms.waveform(sound.asset, 0, 25 * kSecond); };
+        CHECK(soon([&] { return piecesOf(*ask()) == 2; }));
+        CHECK_EQ(opened, sound.device.library.opened.load());
+        waveforms.allow(engine::PreviewWork::Rough);
+        CHECK(soon([&] { return ask()->pieces[2] != nullptr; }));
+    }
+    audio::Waveform kept{std::vector<std::shared_ptr<const audio::Waveform::Piece>>(60)};
+    engine::PreviewCache(sound.folder).restore(sound.asset, kept);
+    CHECK_EQ(size_t{3}, piecesOf(kept));
+}
+
+TEST(a_waveform_is_tried_again_when_the_decoder_fails) {
+    LongSound sound;
+    sound.device.library.soundBreaks = 1;
+    engine::Waveforms waveforms(sound.device.library, sound.cache, sound.wake);
+    CHECK(soon([&] { return waveforms.waveform(sound.asset, 0, kSecond)->pieces[0] != nullptr; }));
+    CHECK(waveforms.waveform(sound.asset, 0, kSecond)->between(0, kSecond)->peak > 0.4f);
 }

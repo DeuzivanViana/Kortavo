@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "audio/mixer.h"
 #include "edit/markers.h"
 #include "edit/operations.h"
 #include "edit/several.h"
@@ -28,6 +29,10 @@ constexpr float kNearest = 600, kFarthest = 3;     // zoom, units per second
 constexpr float kSnapReach = 8;                    // units
 constexpr float kHandle = 13, kHandleReach = 26;
 constexpr float kEdge = 44, kEdgeSpeed = 260;      // where a carried clip pushes the time, and how fast at most
+constexpr float kAudioName = 15;                   // over the waveform
+constexpr float kBarStep = 3, kBar = 1.9f, kBarFloor = 4;  // of the waveform
+constexpr float kSilence = 0.01f;                  // 40 dB under the loudest there is
+constexpr Color kSoundColor = Color::fromHex(0xB9D6CF);
 constexpr Micros kLastFrame = kSecond / 30;
 constexpr std::array<double, 12> kSteps{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300};
 
@@ -35,7 +40,7 @@ float heightOf(TrackKind kind) {
     switch (kind) {
         case TrackKind::Main: return 54;
         case TrackKind::Overlay: return 38;
-        case TrackKind::Audio: return 34;
+        case TrackKind::Audio: return 42;
         default: return 27;
     }
 }
@@ -334,11 +339,11 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
         const auto* media = clip.as<timeline::MediaContent>();
         const timeline::Asset* asset = media == nullptr ? nullptr : session_.project().asset(media->asset);
         if (asset != nullptr && track.kind != TrackKind::Audio) drawPictures(p, rect, clip, *asset);
-        if (asset != nullptr && track.kind == TrackKind::Audio) drawWaveform(p, rect, clip, *asset, Color::fromHex(0xB9D6CF));
+        if (asset != nullptr && track.kind == TrackKind::Audio) drawWaveform(p, rect, clip, *asset);
         const Rect inner = rect.inset(p.u(7), 0);
         const float seen = std::max(inner.x, area_.x + p.u(kNames + 6));  // the name stays while its clip is on the screen
         const bool pictures = track.kind == TrackKind::Main || track.kind == TrackKind::Overlay;
-        const Rect line{seen, rect.y, inner.right() - seen, pictures ? p.u(17) : track.kind == TrackKind::Audio ? p.u(15) : rect.h};
+        const Rect line{seen, rect.y, inner.right() - seen, pictures ? p.u(17) : track.kind == TrackKind::Audio ? p.u(kAudioName) : rect.h};
         const bool selected = clip.id == session_.selection();
         if (line.w > p.u(14)) {
             const std::string text = asset != nullptr && (pictures || selected) ? lengthText(clip) : nameOf(session_.project(), clip);
@@ -424,18 +429,28 @@ void TimelineView::drawPictures(Painter& p, const Rect& rect, const Clip& clip, 
     }
 }
 
-void TimelineView::drawWaveform(Painter& p, const Rect& rect, const Clip& clip, const timeline::Asset& asset, Color color) {
-    const auto waveform = session_.previews().waveform(asset);
-    if (!waveform) return;
+// Bars that stand on the floor of the clip, under its name: the average in full color, and over it, pale, the loudest
+// moment. Silence is a row of dots, and what is not known yet stays empty.
+void TimelineView::drawWaveform(Painter& p, const Rect& rect, const Clip& clip, const timeline::Asset& asset) {
     const auto& media = *clip.as<timeline::MediaContent>();
-    const float step = p.u(3), middle = rect.y + rect.h * 0.62f;
     const Rect seen = rect.intersected(area_);
+    const auto sourceAt = [&](float x) { return timeline::sourceTimeAt(media, std::clamp<Micros>(spanOf(x - rect.x), 0, clip.duration)); };
+    // With what comes into view next, so that it is there by then.
+    const auto waveform = session_.previews().waveform(asset, sourceAt(seen.x - area_.w), sourceAt(seen.right() + area_.w));
+    const float step = p.u(kBarStep), floor = rect.bottom() - p.u(kBarFloor), room = floor - rect.y - p.u(kAudioName), dot = p.u(1.5f);
+    const auto bar = [&](float x, float height, Color color) { p.canvas.fill({x, floor - height, p.u(kBar), height}, color, p.u(kBar / 2)); };
     for (float x = rect.x + std::floor((seen.x - rect.x) / step) * step; x < seen.right(); x += step) {
-        const Micros local = spanOf(x - rect.x);
-        const Micros from = timeline::sourceTimeAt(media, local), to = timeline::sourceTimeAt(media, local + spanOf(step));
-        const float loud = std::sqrt(waveform->peak(from, to)) * std::min(clip.sound.volume.at(local), 1.3f) * (clip.sound.muted ? 0.0f : 1.0f);
-        const float height = std::max(p.u(1.4f), loud * rect.h * 0.62f);
-        p.canvas.fill({x, middle - height / 2, p.u(1.7f), height}, color, p.u(0.8f));
+        const auto loud = waveform->between(sourceAt(x), sourceAt(x + step));
+        if (!loud) continue;
+        const float gain = clip.sound.muted ? 0 : audio::gainAt(clip, spanOf(x + step / 2 - rect.x));
+        // The root lifts what is quiet, which the ear hears better than a straight scale would show.
+        const auto heightOf = [&](float value) { return std::sqrt(std::min(value * gain, 1.0f)) * room; };
+        if (loud->peak * gain < kSilence) {
+            bar(x, dot, kSoundColor.withAlpha(0.45f));
+            continue;
+        }
+        bar(x, std::max(heightOf(loud->peak), dot), kSoundColor.withAlpha(0.4f));
+        bar(x, std::max(heightOf(loud->level), dot), kSoundColor);
     }
     for (const Micros beat : clip.sound.beats) {
         const float x = rect.x + static_cast<float>(toSeconds(beat - media.sourceStart) / media.speed) * perSecond_ * unit_;

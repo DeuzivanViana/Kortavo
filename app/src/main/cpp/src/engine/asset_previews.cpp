@@ -31,7 +31,7 @@ timeline::Project projectOf(const timeline::Asset& asset) {
 }  // namespace
 
 AssetPreviews::AssetPreviews(media::MediaLibrary& library, Graphics& graphics, std::string folder, std::function<void()> wake)
-    : library_(library), graphics_(graphics), wake_(std::move(wake)), cache_(std::move(folder)), waveformThread_([this] { makeWaveforms(); }) {
+    : library_(library), graphics_(graphics), wake_(std::move(wake)), cache_(std::move(folder)), waveforms_(library, cache_, wake_) {
     for (std::thread& thread : thumbnailThreads_) thread = std::thread([this] { makeThumbnails(); });
 }
 
@@ -42,7 +42,6 @@ AssetPreviews::~AssetPreviews() {
     }
     wished_.notify_all();
     for (std::thread& thread : thumbnailThreads_) thread.join();
-    waveformThread_.join();
 }
 
 std::shared_ptr<const Pixels> AssetPreviews::thumbnail(const timeline::Asset& asset, Micros time) {
@@ -64,6 +63,7 @@ std::shared_ptr<const Pixels> AssetPreviews::thumbnail(const timeline::Asset& as
 }
 
 void AssetPreviews::allow(Work work) {
+    waveforms_.allow(work);
     {
         const std::lock_guard lock(mutex_);
         if (work == work_) return;
@@ -89,17 +89,6 @@ std::shared_ptr<const Pixels> AssetPreviews::nearest(const Moment& moment) const
             ++after;
         }
     }
-    return nullptr;
-}
-
-std::shared_ptr<const audio::Waveform> AssetPreviews::waveform(const timeline::Asset& asset) {
-    {
-        const std::lock_guard lock(mutex_);
-        const auto [waveform, isNew] = waveforms_.try_emplace(asset.id);
-        if (!isNew) return waveform->second;
-        waveformWishes_.push_back(asset);
-    }
-    wished_.notify_all();
     return nullptr;
 }
 
@@ -192,30 +181,6 @@ void AssetPreviews::forgetOld(size_t most) {
         const auto oldest = std::min_element(thumbnails_.begin(), thumbnails_.end(), [](const auto& a, const auto& b) { return a.second.lastUse < b.second.lastUse; });
         for (std::vector<Wish>* wishes : {&thumbnailWishes_, &laterWishes_, &heldWishes_}) std::erase_if(*wishes, [&](const Wish& wish) { return wish.moment == oldest->first; });
         thumbnails_.erase(oldest);
-    }
-}
-
-void AssetPreviews::makeWaveforms() {
-    stepBack();
-    std::unique_lock lock(mutex_);
-    for (;;) {
-        wished_.wait(lock, [this] { return ending_.cancelled() || (work_ != Work::None && !waveformWishes_.empty()); });
-        if (ending_.cancelled()) return;
-        const timeline::Asset asset = std::move(waveformWishes_.back());
-        waveformWishes_.pop_back();
-        lock.unlock();
-        std::shared_ptr<const audio::Waveform> waveform = cache_.waveform(asset);
-        if (!waveform) {
-            if (const std::unique_ptr<media::AudioReader> reader = library_.openAudio(asset.path)) {
-                waveform = std::make_shared<const audio::Waveform>(audio::waveformOf(*reader, ending_));
-                if (!ending_.cancelled()) cache_.add(asset, *waveform);
-            }
-        }
-        lock.lock();
-        waveforms_[asset.id] = std::move(waveform);
-        lock.unlock();
-        if (wake_) wake_();
-        lock.lock();
     }
 }
 

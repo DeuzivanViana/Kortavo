@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <initializer_list>
 #include <vector>
 
 #include "base/files.h"
@@ -25,6 +26,30 @@ File open(const std::string& path, const char* mode) { return {std::fopen(path.c
 
 bool readHead(std::FILE* file, Head& head) {
     return std::fread(&head, sizeof head, 1, file) == 1 && head.width > 0 && head.height > 0 && head.width <= kLargestSide && head.height <= kLargestSide;
+}
+
+// One after the other in a file, in the order they were made.
+struct KeptPiece {
+    uint32_t index;
+    audio::Waveform::Piece piece;
+};
+
+struct Bytes {
+    const void* data;
+    size_t size;
+};
+
+// Where in the file they begin, or -1 when the storage is full: half of them would hide those that come later.
+long append(const std::string& path, std::initializer_list<Bytes> parts) {
+    File file = open(path, "ab");
+    if (!file || std::fseek(file.get(), 0, SEEK_END) != 0) return -1;
+    const long at = std::ftell(file.get());
+    bool isWritten = true;
+    for (const Bytes& part : parts) isWritten = isWritten && std::fwrite(part.data, 1, part.size, file.get()) == part.size;
+    if (std::fclose(file.release()) == 0 && isWritten) return at;
+    std::error_code error;
+    std::filesystem::resize_file(path, static_cast<uintmax_t>(at), error);
+    return -1;
 }
 
 size_t countOf(const Head& head) { return static_cast<size_t>(head.width) * static_cast<size_t>(head.height); }
@@ -100,33 +125,31 @@ void PreviewCache::add(const timeline::Asset& asset, Micros time, const Pixels& 
     const Head head{time, pixels.width, pixels.height};
     std::vector<uint16_t> values(countOf(head));
     for (size_t i = 0; i < values.size(); i++) values[i] = packed(pixels.rgba.data() + i * 4);
-    const std::string path = pathFor(asset, ".pictures");
-    File file = open(path, "ab");
-    if (!file || std::fseek(file.get(), 0, SEEK_END) != 0) return;
-    const long at = std::ftell(file.get());
-    const bool isWritten = std::fwrite(&head, sizeof head, 1, file.get()) == 1 && std::fwrite(values.data(), 2, values.size(), file.get()) == values.size();
-    if (std::fclose(file.release()) == 0 && isWritten) {
-        index[time] = at;
-        return;
-    }
-    std::error_code error;  // the storage is full: half a picture would hide those that come later
-    std::filesystem::resize_file(path, static_cast<uintmax_t>(at), error);
+    const long at = append(pathFor(asset, ".pictures"), {{&head, sizeof head}, {values.data(), values.size() * sizeof values[0]}});
+    if (at >= 0) index[time] = at;
 }
 
-std::shared_ptr<const audio::Waveform> PreviewCache::waveform(const timeline::Asset& asset) const {
-    if (folder_.empty()) return nullptr;
-    const auto bytes = files::read(pathFor(asset, ".wave"));
-    if (!bytes || bytes->empty()) return nullptr;
-    auto waveform = std::make_shared<audio::Waveform>();
-    for (const char byte : *bytes) waveform->peaks.push_back(static_cast<float>(static_cast<unsigned char>(byte)) / 255);
-    return waveform;
-}
-
-void PreviewCache::add(const timeline::Asset& asset, const audio::Waveform& waveform) const {
+void PreviewCache::restore(const timeline::Asset& asset, audio::Waveform& waveform) {
     if (folder_.empty()) return;
-    std::string bytes;
-    for (const float peak : waveform.peaks) bytes += static_cast<char>(static_cast<unsigned char>(std::min(std::max(peak, 0.0f), 1.0f) * 255 + 0.5f));
-    (void)files::write(pathFor(asset, ".wave"), bytes);
+    const std::lock_guard lock(mutex_);
+    std::error_code error;
+    std::filesystem::remove(pathFor(asset, ".wave"), error);  // what older versions kept
+    const std::string path = pathFor(asset, ".sound");
+    const File file = open(path, "rb");
+    if (!file) return;
+    uintmax_t whole = 0;
+    for (KeptPiece kept; std::fread(&kept, sizeof kept, 1, file.get()) == 1; whole += sizeof kept) {
+        if (kept.index < waveform.pieces.size()) waveform.pieces[kept.index] = std::make_shared<const audio::Waveform::Piece>(kept.piece);
+    }
+    // The program ended while the last one was written: those that come behind it would be read wrong.
+    if (const auto size = std::filesystem::file_size(path, error); !error && size > whole) std::filesystem::resize_file(path, whole, error);
+}
+
+void PreviewCache::add(const timeline::Asset& asset, size_t index, const audio::Waveform::Piece& piece) {
+    if (folder_.empty()) return;
+    const std::lock_guard lock(mutex_);
+    const KeptPiece kept{static_cast<uint32_t>(index), piece};
+    append(pathFor(asset, ".sound"), {{&kept, sizeof kept}});
 }
 
 }  // namespace kortavo::engine

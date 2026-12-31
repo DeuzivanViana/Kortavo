@@ -67,7 +67,7 @@ private:
     void drawChoice(Painter& p, const Rect& rect, const timeline::Clip& clip, bool onMain);
     void noteCarry(Painter& p, const Rect& rect, const timeline::Clip& clip, bool onMain);
     void drawPictures(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset);
-    void drawWaveform(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset, Color color);
+    void drawWaveform(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset);
     void drawKeyframes(Painter& p, const Rect& rect, const timeline::Clip& clip);
     void drawHandles(Painter& p, const Rect& rect, const timeline::Clip& clip);
     void drawCuts(Painter& p, const Rect& lane, const timeline::Track& track);
