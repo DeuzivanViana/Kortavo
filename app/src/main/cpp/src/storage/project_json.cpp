@@ -79,6 +79,7 @@ template <typename V>
 void describe(V& v, Is<Transform> auto& t) {
     v("x", t.x); v("y", t.y); v("scale", t.scale); v("rotation", t.rotation); v("opacity", t.opacity);
     v("tiltX", t.tiltX); v("tiltY", t.tiltY); v("z", t.z); v("onScreen", t.onScreen); v("blur", t.blur); v("flipX", t.flipX); v("flipY", t.flipY);
+    v("stretchX", t.stretchX); v("stretchY", t.stretchY); v("slantX", t.slantX); v("slantY", t.slantY);
 }
 
 template <typename V>

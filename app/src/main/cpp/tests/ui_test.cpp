@@ -668,14 +668,19 @@ TEST(a_clip_is_moved_on_a_pad_and_by_typed_values) {
     user.app.onKey(Key::Back);
     user.look();
     user.tap("Transform");
-    CHECK(user.sees("Opacity"));
-    const Point center = user.placeOf("Center");
-    user.tap(Point{34, center.y});
-    CHECK(user.sees("Move") && user.sees("Tilt") && user.sees("Drag to move"));
-    const Point pad{120, user.placeOf("Drag to move").y - 40};
+    const auto place = [&user] {
+        user.app.onPause();
+        fakes::finish(user.app.background());
+        timeline::Project read;
+        CHECK(user.device.store.load(user.device.store.list().front().id, read).ok());
+        return read.tracks[1].clips[0].look.transform;
+    };
+    CHECK(user.sees("Move") && user.sees("Skew") && user.sees("Swipe to move"));
+    const Point pad{user.placeOf("Swipe to move").x, user.placeOf("Swipe to move").y - 40};
     user.swipe(pad, {pad.x + 60, pad.y});
-    CHECK(user.sees("0%"));  // down it stayed
-    user.tap("0%");
+    CHECK(place().x.base() > 0.05f && place().y.base() == 0);  // down it stayed on the line in the middle
+    const Point down = user.placeOf("Position Y");
+    user.tap(Point{down.x, down.y + 26});
     CHECK(user.sees("Set"));
     user.app.onKey(Key::Backspace);
     user.app.onKey(Key::Backspace);
@@ -683,8 +688,51 @@ TEST(a_clip_is_moved_on_a_pad_and_by_typed_values) {
     user.look();
     user.tap("Set");
     CHECK(user.sees("+25%"));
-    user.tap("Center");
-    CHECK(!user.sees("+25%"));
+    user.tap("Center Y");
+    CHECK(!user.sees("+25%") && place().y.base() == 0 && place().x.base() > 0.05f);
+    user.tap("Reset");
+    CHECK_EQ(0.0f, place().x.base());
+
+    // Only along one axis.
+    user.tap("Free");
+    CHECK(user.sees("Only X"));
+    user.swipe(pad, {pad.x + 60, pad.y + 60});
+    CHECK(place().x.base() > 0.05f && place().y.base() == 0);
+    const float quick = place().x.base();
+    user.tap("Reset");
+    user.tap("Fine");
+    user.tap("Snap");
+    user.swipe(pad, {pad.x + 60, pad.y + 60});
+    CHECK(std::fabs(place().x.base() - quick / 5) < 0.01f);
+    user.tap("Fine");
+
+    user.tap("Scale");
+    const Point size = user.placeOf("Swipe up or right to enlarge");
+    user.swipe({size.x - 40, size.y - 40}, {size.x + 15, size.y - 40});
+    CHECK(place().scale.base() > 1.3f && place().stretchX.base() == 1);
+    user.tap("Linked");
+    user.swipe({size.x - 40, size.y - 40}, {size.x + 15, size.y - 40});
+    CHECK(place().stretchX.base() > 1.3f && place().stretchY.base() == 1);
+    user.tap("Fill");
+    CHECK_EQ(0.0f, place().x.base());
+
+    user.tap("Rotate");
+    user.tap("+90°");
+    CHECK_EQ(90.0f, place().rotation.base());
+    // Over the value itself.
+    const Point value = user.placeOf("90°");
+    user.swipe(value, {value.x + 40, value.y});
+    CHECK(std::fabs(place().rotation.base() - 110) < 1);
+
+    user.tap("Skew");
+    const Point skew = user.placeOf("Swipe to skew");
+    user.swipe({skew.x - 40, skew.y - 40}, {skew.x, skew.y - 40});
+    CHECK(place().slantX.base() > 15 && place().slantY.base() == 0);
+
+    user.tap("Look");
+    CHECK(user.sees("Opacity"));
+    user.tap("Reset everything");
+    CHECK(place() == timeline::Transform{});
 }
 
 TEST(typed_values_are_understood) {
@@ -692,7 +740,10 @@ TEST(typed_values_are_understood) {
     const PropertyView across(timeline::property("x"), clip), turn(timeline::property("rotation"), clip), scale(timeline::property("scale"), clip);
     CHECK_EQ(0.35f, *across.parsed("35"));
     CHECK_EQ(-0.125f, *across.parsed("-12,5%"));
-    CHECK_EQ(1.0f, *across.parsed("900"));
+    CHECK_EQ(2.0f, *across.parsed("900"));
+    CHECK_EQ(std::string("+12.5%"), across.exact(0.125f));
+    CHECK_EQ(std::string("-7%"), across.exact(-0.07f));
+    CHECK_EQ(std::string("22.5°"), turn.exact(22.5f));
     CHECK_EQ(45.0f, *turn.parsed("45°"));
     CHECK_EQ(1.5f, *scale.parsed("150"));
     CHECK(!across.parsed("a lot") && !across.parsed("nan") && !across.parsed(""));

@@ -373,8 +373,10 @@ private:
             const auto* drawn = std::get_if<render::DrawLayer>(&step);
             if (drawn == nullptr || drawn->layer.clip != clip().id) continue;
             const render::Layer& layer = drawn->layer;
-            const float angle = layer.rotation * std::numbers::pi_v<float> / 180, size = layer.scale * movie.h, x = layer.flipX ? -size : size, y = layer.flipY ? -size : size;
-            view_ = {{movie.center().x + layer.x * movie.h, movie.center().y + layer.y * movie.h}, std::cos(angle) * x, std::sin(angle) * x, -std::sin(angle) * y, std::cos(angle) * y, {half().x, half().y}};
+            const float angle = layer.rotation * std::numbers::pi_v<float> / 180, size = layer.scale * movie.h, x = (layer.flipX ? -size : size) * layer.stretchX, y = (layer.flipY ? -size : size) * layer.stretchY;
+            const auto turned = [&](std::pair<float, float> to) { return Point{std::cos(angle) * to.first - std::sin(angle) * to.second, std::sin(angle) * to.first + std::cos(angle) * to.second}; };
+            const Point across = turned(layer.slant.place(x, 0)), down = turned(layer.slant.place(0, y));
+            view_ = {{movie.center().x + layer.x * movie.h, movie.center().y + layer.y * movie.h}, across.x, across.y, down.x, down.y, {half().x, half().y}};
             return true;
         }
         return false;

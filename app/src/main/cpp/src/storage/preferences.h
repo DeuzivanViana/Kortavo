@@ -13,7 +13,7 @@ struct Preferences {
     bool vibration = true, snapping = true;
     bool thirds = false, safeAreas = false, scopes = false, health = false;  // over the preview, never in the movie
     bool sixtyFrames = true;  // the program draws itself no more often; movies have their own number
-    bool transformPad = false;  // moving, sizing and turning by dragging in an area instead of on sliders
+    bool layerSnapping = true;  // a layer that is moved, sized or turned stops at the canvas, at other layers and at straight angles
     bool pointLens = true, pointSnapping = false, pointLock = false;  // while points are edited
 
     // What new projects begin with: the last choice.

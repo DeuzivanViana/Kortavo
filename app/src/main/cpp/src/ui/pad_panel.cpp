@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace kortavo::ui {
 namespace {
@@ -11,8 +12,7 @@ constexpr float kLong = 150;                     // and from the middle to the e
 constexpr float kTiltPerUnit = 0.5f;             // degrees
 constexpr float kStickPlace = 0.012f, kStickTurn = 2.5f, kStickSize = 0.03f;  // canvas heights, degrees, doublings
 constexpr float kRound = 180;
-
-float stuck(float value, float to, float reach) { return std::fabs(value - to) <= reach ? to : value; }
+constexpr float kScrubFactor = 110, kScrubTurn = 0.5f, kScrubPart = 0.005f;  // over a value: units for a doubling, degrees and parts for a unit
 
 void drawDot(Painter& p, Point at) {
     const float side = p.u(14);
@@ -59,7 +59,7 @@ void PadPanel::drawPadLayout(Painter& p, Rect rect, std::span<const PadWay> ways
 void PadPanel::drawValue(Painter& p, Rect rect, const timeline::Property& property) {
     const timeline::Animated& value = *property.of(clip());
     const PropertyView view(property, clip());
-    const std::string shown = view.text(value.at(local()));
+    const std::string shown = view.exact(value.at(local()));
     p.label(rect.cutTop(p.u(18)), view.label, Font::Small, color::muted);
     rect.cutBottom(p.u(4));
     const bool isKey = value.keyAt(local()) != nullptr;
@@ -79,6 +79,36 @@ void PadPanel::drawValue(Painter& p, Rect rect, const timeline::Property& proper
             session.release();
         }));
     });
+    p.onDrag(rect, {.begin = [this, &property](Point) {
+                        session().pause();
+                        held_ = !session().mayMove(clip().id);
+                        start_.x = property.of(clip())->at(local());
+                    },
+                    .move = [this, &property, view, unit = p.u(1)](Point, Point delta) {
+                        if (held_) return;
+                        const float step = property.unit == timeline::Unit::Factor ? 1 / kScrubFactor : property.unit == timeline::Unit::Degrees ? kScrubTurn : kScrubPart;
+                        const float to = view.fromSlider(view.toSlider(start_.x) + delta.x / unit * pace_ * step);
+                        session().tweak(std::string("scrub ") + std::string(property.id), [&](timeline::Clip& changed, Micros time) { setWithin(changed, property.id, time, to); });
+                    },
+                    .end = [this](Point) { session().release(); }}, Axis::Across);
+}
+
+void PadPanel::setWithin(timeline::Clip& clip, std::string_view id, Micros time, float value) {
+    const timeline::Property& property = timeline::property(id);
+    timeline::Animated& number = *property.of(clip);
+    const float now = number.at(time);
+    number.set(time, std::clamp(value, std::min(property.from, now), std::max(property.to, now)));
+}
+
+float PadPanel::stuck(float value, float to, float reach) {
+    if (!sticks_ || std::fabs(value - to) > reach) return value;
+    stuck_++;
+    return to;
+}
+
+void PadPanel::tickWhenStuck() {
+    if (stuck_ > stuckBefore_) session().tools().tick();
+    stuckBefore_ = std::exchange(stuck_, 0);
 }
 
 void PadPanel::drawPad(Painter& p, const Rect& rect, const PadWay& way) {
@@ -87,6 +117,7 @@ void PadPanel::drawPad(Painter& p, const Rect& rect, const PadWay& way) {
     const Point middle = rect.center();
     const float side = std::min(rect.w, rect.h);
     switch (way.kind) {
+        case PadWay::Kind::Slant:
         case PadWay::Kind::Move: drawPlace(p, rect, {valueOf(way.ids[0]), valueOf(way.ids[1])}, way.edge); break;
         case PadWay::Kind::Tilt: drawPlace(p, rect, {valueOf(way.ids[0]), -valueOf(way.ids[1])}, way.edge); break;
         case PadWay::Kind::Slide: drawPlace(p, rect, {0, -valueOf(way.ids[0])}, way.edge); break;
@@ -112,6 +143,8 @@ void PadPanel::drawPad(Painter& p, const Rect& rect, const PadWay& way) {
     }
     p.onDrag(rect, {.begin = [this, way](Point at) {
                         session().pause();
+                        held_ = !session().mayMove(clip().id);
+                        stuck_ = stuckBefore_ = 0;
                         last_ = at;
                         start_ = {valueOf(way.ids[0]), way.ids[1].empty() ? 0 : valueOf(way.ids[1])};
                         turned_ = 0;
@@ -121,6 +154,8 @@ void PadPanel::drawPad(Painter& p, const Rect& rect, const PadWay& way) {
 }
 
 void PadPanel::drag(const PadWay& way, Point at, Point delta, Point middle, float unit) {
+    if (held_) return;
+    delta = {delta.x * pace_, delta.y * pace_};
     Point to = start_;
     switch (way.kind) {
         case PadWay::Kind::Move:  // as far as the finger goes
@@ -134,28 +169,24 @@ void PadPanel::drag(const PadWay& way, Point at, Point delta, Point middle, floa
             float step = (std::atan2(at.y - middle.y, at.x - middle.x) - std::atan2(last_.y - middle.y, last_.x - middle.x)) * kRound / std::numbers::pi_v<float>;
             if (step > kRound) step -= 2 * kRound;
             if (step < -kRound) step += 2 * kRound;
-            turned_ += step;
+            turned_ += step * pace_;
             last_ = at;
             const float turned = std::remainder(start_.x + turned_, 2 * kRound);
             to.x = stuck(turned, std::round(turned / 45) * 45, kStickTurn);
             break;
         }
+        case PadWay::Kind::Slant:  // as if the finger held the lower right corner
+            to = {stuck(start_.x + delta.x / unit * kTiltPerUnit, 0, kStickTurn), stuck(start_.y + delta.y / unit * kTiltPerUnit, 0, kStickTurn)};
+            break;
         case PadWay::Kind::Slide: to.x = stuck(start_.x - delta.y / (kLong * unit) * way.edge, 0, kStickPlace); break;
         case PadWay::Kind::Tilt:
             to = {stuck(start_.x + delta.x / unit * kTiltPerUnit, 0, kStickTurn), stuck(start_.y - delta.y / unit * kTiltPerUnit, 0, kStickTurn)};
             break;
     }
+    tickWhenStuck();
     session().tweak(std::string("pad ") + std::string(way.label), [&](timeline::Clip& changed, Micros time) {
-        const auto set = [&](std::string_view id, float value) {
-            if (id.empty()) return;
-            const timeline::Property& property = timeline::property(id);
-            timeline::Animated& number = *property.of(changed);
-            // In a scene things may already stand further away than the pad goes.
-            const float now = number.at(time);
-            number.set(time, std::clamp(value, std::min(property.from, now), std::max(property.to, now)));
-        };
-        set(way.ids[0], to.x);
-        set(way.ids[1], to.y);
+        setWithin(changed, way.ids[0], time, to.x);
+        if (!way.ids[1].empty()) setWithin(changed, way.ids[1], time, to.y);
     });
 }
 
