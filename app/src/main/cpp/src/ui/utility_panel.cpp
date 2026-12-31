@@ -5,7 +5,6 @@
 #include "studio/rhythm.h"
 #include "studio/cover.h"
 #include "studio/portable.h"
-#include "studio/silence.h"
 #include "ui/panels.h"
 #include "ui/template_dialogs.h"
 
@@ -136,7 +135,7 @@ bool isOn(Desk& desk) {
 constexpr Utility kUtilities[] = {
     {Icon::Ratio, "Format", [](Desk& desk) { desk.open(canvas(desk)); }},
     {Icon::Settings, "Settings", [](Desk& desk) { desk.showSettings(); }},
-    {Icon::Split, "Cut silences", [](Desk& desk) { studio::cutSilences(desk.session(), desk.host().worker()); }},
+    {Icon::Split, "Cut silences", [](Desk& desk) { desk.open(silences(desk)); }},
     {Icon::Snapshot, "Picture", savePicture},
     {Icon::Volume, "Mute videos", muteVideos, areVideosMuted, Icon::Mute, "Videos muted"},
     {Icon::Picture, "Photo times", evenPictures},

@@ -113,7 +113,7 @@ More of it, from the computer build:
 - **From the gallery**: choose videos and photos there, *Share*, *Kortavo*, and a new project begins with them.
 - **Export** up to 4K at 60 frames a second, in H.264 or H.265, to the gallery. It goes on while you use another app; a notification shows how far it is and says when it is done. While it works, its frames appear
   square by square, with the frame, the speed, the bit rate and more beside it.
-- **Utilities**: cut the silences out, save a picture, step frame by frame, scopes for light and colors, guides for thirds and
+- **Utilities**: cut the silences out, from the long ones down to pauses of a tenth of a second, save a picture, step frame by frame, scopes for light and colors, guides for thirds and
   for what the apps cover, and more.
 - 54 themes in six families, most of them from [Core Theme](https://github.com/DeuzivanViana/core-theme), or dark and light as the phone. The app itself can be limited to 60 frames a second, to spare the battery. The timeline shows a section for each kind of track; a tap on its name hides or
   silences it. The preview uses small copies of large videos and adapts to the speed of the phone; the export

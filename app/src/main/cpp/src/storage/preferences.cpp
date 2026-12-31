@@ -19,7 +19,7 @@ void describe(P& p, Visit visit) {
     visit("formatOfFirst", p.formatOfFirst); visit("shortSide", p.shortSide); visit("framesPerSecond", p.framesPerSecond); visit("codec", p.codec); visit("quality", p.quality);
     visit("frameLimit", p.sixtyFrames); visit("layerSnapping", p.layerSnapping); visit("pointLens", p.pointLens); visit("pointSnapping", p.pointSnapping); visit("pointLock", p.pointLock); visit("colors", p.colors);
     visit("speechModel", p.speechModel); visit("speechLanguage", p.speechLanguage); visit("speechToEnglish", p.speechToEnglish); visit("captionWords", p.captionWords);
-    visit("captionAudioLayers", p.captionAudioLayers);
+    visit("captionAudioLayers", p.captionAudioLayers); visit("silenceShortest", p.silenceShortest); visit("silenceAir", p.silenceAir);
 }
 
 template <typename T>
@@ -55,6 +55,8 @@ PreferencesFile::PreferencesFile(std::string path) : path_(std::move(path)) {
     now_.framesPerSecond = std::clamp(now_.framesPerSecond, 24, 60);
     now_.codec = std::clamp(now_.codec, 0, 1);
     now_.quality = std::clamp(now_.quality, 0.0f, 1.0f);
+    now_.silenceShortest = std::clamp(now_.silenceShortest, 0.1f, 2.0f);
+    now_.silenceAir = std::clamp(now_.silenceAir, 0.0f, 0.3f);
 }
 
 std::string PreferencesFile::beside(const std::string& name) const {

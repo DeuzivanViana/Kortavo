@@ -8,9 +8,6 @@ namespace {
 
 constexpr size_t kWindow = Speech::kRate / 50;  // 20 ms
 constexpr Micros kWindowTime = kSecond / 50;
-constexpr int kHangover = 18;       // windows a pause may last inside a phrase
-constexpr int kShortest = 10;       // windows below which it was a click
-constexpr int kLongestPhrase = 200;
 constexpr float kOverNoise = 3.2f;  // times the background's loudness
 constexpr float kFaintest = 0.006f;
 
@@ -31,8 +28,8 @@ std::vector<float> loudness(const std::vector<float>& samples) {
     return windows;
 }
 
-float backgroundOf(std::vector<float> windows) {
-    const auto quiet = windows.begin() + static_cast<std::ptrdiff_t>(windows.size() / 5);
+float backgroundOf(std::vector<float> windows, float share) {
+    const auto quiet = windows.begin() + static_cast<std::ptrdiff_t>(static_cast<float>(windows.size() - 1) * share);
     std::nth_element(windows.begin(), quiet, windows.end());
     return *quiet;
 }
@@ -43,11 +40,12 @@ Status SpeechFinder::transcribe(const Speech& speech, const Request&, Progress& 
     std::vector<Cue>& cues = found.emplace_back().cues;
     const std::vector<float> windows = loudness(speech.samples);
     if (windows.empty()) return Status::success();
-    const float threshold = std::max(kFaintest, backgroundOf(windows) * kOverNoise);
+    const float threshold = std::max(kFaintest, backgroundOf(windows, hearing_.quietShare) * kOverNoise);
 
+    const Micros pause = std::max(hearing_.pause, kWindowTime);
     int start = -1, last = -1;  // of the phrase that goes on
     const auto close = [&] {
-        if (start >= 0 && last - start + 1 >= kShortest) {
+        if (start >= 0 && (last - start + 1) * kWindowTime >= hearing_.shortest) {
             cues.push_back({start * kWindowTime, (last + 1) * kWindowTime, kToBeWritten, {}});
             watch.hasPhrase({start * kWindowTime, preciseClockText(cues.back().end - cues.back().start) + " of speech"}, 0, 0);
         }
@@ -60,7 +58,7 @@ Status SpeechFinder::transcribe(const Speech& speech, const Request&, Progress& 
             if (start < 0) start = i;
             last = i;
         }
-        if (start >= 0 && (i - last > kHangover || i - start >= kLongestPhrase)) close();
+        if (start >= 0 && ((i - last) * kWindowTime >= pause || (i - start) * kWindowTime >= hearing_.longest)) close();
         progress.count(i * kWindowTime, count * kWindowTime, Progress::Unit::Micros);
         watch.hasHeard(i * kWindowTime);
     }

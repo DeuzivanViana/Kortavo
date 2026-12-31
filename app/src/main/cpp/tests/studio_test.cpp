@@ -350,7 +350,7 @@ TEST(a_clip_is_stabilized_after_one_look_at_its_file) {
 TEST(silences_are_cut_out_in_one_step) {
     Desk desk;
     desk.import({kVideo}, ImportAs::Main);
-    studio::cutSilences(*desk.session, desk.worker);  // a tone that never stops
+    studio::cutSilences(*desk.session, desk.worker, {});  // a tone that never stops
     fakes::finish(desk.worker);
     CHECK_EQ(10 * kSecond, desk.project().duration());
 }
@@ -368,7 +368,7 @@ TEST(silences_are_cut_out_of_an_audio_layer) {
         clip.duration = length;
         for (const auto& [at, loud] : {std::pair{3 * kSecond, 1.0f}, {3 * kSecond + kSecond / 10, 0.0f}, {6 * kSecond, 0.0f}, {6 * kSecond + kSecond / 10, 1.0f}}) clip.sound.volume.addKey({at, loud});
     });
-    studio::cutSilences(*desk.session, desk.worker, id);
+    studio::cutSilences(*desk.session, desk.worker, {}, id);
     fakes::finish(desk.worker);
     CHECK_EQ(size_t{2}, voice().clips.size());
     CHECK(voice().clips[0].start == 2 * kSecond && voice().clips[0].end() == voice().clips[1].start);
@@ -377,6 +377,38 @@ TEST(silences_are_cut_out_of_an_audio_layer) {
     CHECK_EQ(size_t{1}, desk.project().main().clips.size());
     desk.session->undo();
     CHECK_EQ(size_t{1}, voice().clips.size());
+}
+
+TEST(shorter_silences_are_cut_when_asked) {
+    Desk desk;
+    desk.import({kVideo}, ImportAs::Main);
+    desk.import({kMusic}, ImportAs::Sound);
+    const auto voice = [&desk]() -> const timeline::Track& { return desk.project().tracks.back(); };
+    const timeline::ClipId id = voice().clips.front().id;
+    constexpr Micros length = 6 * kSecond, tick = kSecond / 100, ramp = kSecond / 10;
+    // Silent for 0.3 s at 2 s and for 0.6 s at 4 s: a small part of the whole.
+    desk.session->change([id](timeline::Project& project) {
+        timeline::Clip& clip = *project.clip(id);
+        clip.start = 0;
+        clip.duration = length;
+        for (const auto& [from, to] : {std::pair{2 * kSecond, 2 * kSecond + 30 * tick}, {4 * kSecond, 4 * kSecond + 60 * tick}}) {
+            for (const auto& [at, loud] : {std::pair{from - ramp, 1.0f}, {from, 0.0f}, {to, 0.0f}, {to + ramp, 1.0f}}) clip.sound.volume.addKey({at, loud});
+        }
+    });
+    const auto piecesWith = [&](const studio::SilenceRule& rule) {
+        studio::cutSilences(*desk.session, desk.worker, rule, id);
+        fakes::finish(desk.worker);
+        const size_t pieces = voice().clips.size();
+        const Micros gone = length - voice().clips.back().end();
+        if (pieces > 1) desk.session->undo();
+        return std::pair{pieces, gone};
+    };
+    CHECK_EQ(size_t{1}, piecesWith({}).first);
+    CHECK_EQ(size_t{2}, piecesWith({0.4f, 0.1f}).first);
+    const auto [pieces, gone] = piecesWith({0.2f, 0.05f});
+    CHECK_EQ(size_t{3}, pieces);
+    CHECK(gone > 60 * tick && gone < 90 * tick);  // 0.9 s and a little of the ramps, without 0.05 s around each
+    CHECK(piecesWith({0.2f, 0}).second > gone);
 }
 
 TEST(captions_of_one_layer_leave_the_others) {

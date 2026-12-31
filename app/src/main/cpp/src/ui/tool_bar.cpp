@@ -9,7 +9,6 @@
 #include "studio/importer.h"
 #include "studio/leveling.h"
 #include "studio/reversal.h"
-#include "studio/silence.h"
 #include "ui/panels.h"
 #include "ui/tools.h"
 
@@ -325,7 +324,7 @@ constexpr Tool kClipTools[] = {
     {Icon::CleanVoice, "Clean voice", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, openPanel<panels::cleanVoice>, Section::Sound},
     {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio || s.isMedia() || s.isGroup(); }, openPanel<panels::rhythm>, Section::Sound},
     {Icon::Caption, "Captions", [](const Selected& s) { return s.isHeard(); }, openPanel<panels::captions>, Section::Sound},
-    {Icon::Split, "Cut silences", [](const Selected& s) { return s.isHeard(); }, [](Desk& desk) { studio::cutSilences(desk.session(), desk.host().worker(), desk.session().selection()); }},
+    {Icon::Split, "Cut silences", [](const Selected& s) { return s.isHeard(); }, openPanel<panels::clipSilences>, Section::Sound},
     {Icon::Sticker, "Shape", [](const Selected& s) { return s.clip.as<timeline::ShapeContent>() != nullptr; }, openPanel<panels::shape>, Section::Basic},
     {Icon::Background, "Background", [](const Selected& s) { return s.clip.as<timeline::BackdropContent>() != nullptr; }, openPanel<panels::backdrop>, Section::Basic},
     {Icon::Body, "Body", [](const Selected& s) { return s.isBody(); }, openPanel<panels::body>, Section::Basic},

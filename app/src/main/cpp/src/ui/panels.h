@@ -97,6 +97,9 @@ PanelPtr swapMedia(Desk& desk);
 PanelPtr canvas(Desk& desk);
 PanelPtr voice(Desk& desk);
 PanelPtr rhythm(Desk& desk);  // rhythm_panel.cpp
+// Of the main track, or of the selected clip alone: silence_panel.cpp
+PanelPtr silences(Desk& desk);
+PanelPtr clipSilences(Desk& desk);
 // The pages of ui/library.h that are nowhere else: library_panels.cpp
 PanelPtr sounds(Desk& desk);
 PanelPtr texts(Desk& desk);

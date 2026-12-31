@@ -217,9 +217,10 @@ TEST(preferences_stay_and_damaged_ones_do_not_matter) {
     CHECK_EQ(std::string("pt"), read.speechLanguage);
     CHECK(files::write(path, "{\"look\": 77").ok());
     CHECK(PreferencesFile(path).get() == Preferences{});
-    CHECK(files::write(path, R"({"look": 77, "ratioWidth": -4, "framesPerSecond": 0})").ok());
+    CHECK(files::write(path, R"({"look": 77, "ratioWidth": -4, "framesPerSecond": 0, "silenceShortest": -3, "silenceAir": 9})").ok());
     const Preferences repaired = PreferencesFile(path).get();
     CHECK(repaired.ratioWidth > 0 && repaired.framesPerSecond > 0);
+    CHECK(repaired.silenceShortest > 0 && repaired.silenceAir < 1);
     CHECK(repaired.theme.empty());
     // Everybody begins anew with the careful ones, also who had saved the others before.
     CHECK(files::write(path, R"({"preview": 0, "sixtyFrames": false, "thirds": true})").ok());

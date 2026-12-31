@@ -2444,3 +2444,33 @@ TEST(a_shortcut_means_one_thing) {
     CHECK(!shortcutOf('\0', false, false));
     CHECK(!repeats(Key::Split));
 }
+
+TEST(how_short_a_silence_is_cut_is_chosen_and_remembered) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    const auto kept = [&user]() -> const storage::Preferences& { return user.device.preferences.get(); };
+    user.tap("Utilities");
+    user.tap("Cut silences");
+    CHECK(user.sees("Shortest") && user.sees("0.80 s"));
+    user.tap("Short");
+    CHECK(user.sees("0.40 s") && user.sees("0.10 s"));
+    CHECK_EQ(0.4f, kept().silenceShortest);
+    user.tap("0.10 s");
+    for (int i = 0; i < 6; i++) user.app.onKey(Key::Backspace);
+    user.app.onText("0.25");
+    user.app.onKey(Key::Enter);
+    user.look();
+    CHECK(user.sees("0.25 s"));
+    CHECK_EQ(0.25f, kept().silenceAir);
+    user.tap("Cut them out");
+    CHECK(!user.sees("Shortest"));
+    CHECK(user.waitsFor("Nobody seems to speak here"));  // a tone that never stops
+    user.tap("Edit");
+    user.tap("Cut sil…");
+    CHECK(user.sees("0.40 s") && user.sees("0.25 s"));
+    user.tap("Cut them out");
+    CHECK(!user.sees("Shortest"));
+}
