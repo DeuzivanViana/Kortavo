@@ -5,6 +5,26 @@ effects, shapes you form point by point, and captions the phone writes itself. N
 
 It is developed and built with [NativeForge](https://github.com/DeuzivanViana/NativeForge), a C and C++ IDE that compiles on the phone.
 
+On a phone:
+
+<p align="center">
+  <img src="docs/screenshots/phone/text.jpg" width="32%" alt="Text: ready styles to choose from, over a video of a sunset at the sea">
+  <img src="docs/screenshots/phone/camera.jpg" width="32%" alt="The camera of the scene: flying, lifting and looking around a video and a text in 3D">
+  <img src="docs/screenshots/phone/animation.jpg" width="32%" alt="Movements for a text to come in, go out or keep">
+</p>
+<p align="center">
+  <img src="docs/screenshots/phone/transitions-fade.jpg" width="32%" alt="Transitions: the ones that fade">
+  <img src="docs/screenshots/phone/points.jpg" width="32%" alt="Bending a shape by its points, with a magnifier and snapping">
+  <img src="docs/screenshots/phone/transitions-move.jpg" width="32%" alt="Transitions: the ones that push and whip">
+</p>
+<p align="center">
+  <img src="docs/screenshots/phone/backgrounds-grids.jpg" width="32%" alt="Moving backgrounds: grids and cloths">
+  <img src="docs/screenshots/phone/captions.jpg" width="32%" alt="Captions being written on the phone, with the progress and the words so far">
+  <img src="docs/screenshots/phone/backgrounds-lines.jpg" width="32%" alt="Moving backgrounds: lines, waves and maps">
+</p>
+
+More of it, from the computer build:
+
 <p align="center">
   <img src="docs/screenshots/home.jpg" width="24%" alt="Home: the last project large, the others below, and a round button in the middle for a new one">
   <img src="docs/screenshots/editor.jpg" width="24%" alt="Editor: preview and a timeline with a section each for video, overlays, text, captions and music">
@@ -181,5 +201,5 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) and
 [android-bridge](https://github.com/DeuzivanViana/NativeForge/tree/main/packages/android-bridge) (zlib).
 
-The screenshots come from the computer build at the size of a phone. The pictures in them are free of copyright: the rocket by SpaceX
+The first nine screenshots come from a phone, some with previews blacked out. The others come from the computer build at the size of a phone, and the pictures in those are free of copyright: the rocket by SpaceX
 (public domain), the coffee by Rachel Michetti and the cat by Stefan van der Walt (both CC0).
