@@ -122,6 +122,7 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | one that closes | ends decoders nobody needs, which takes a phone a moment |
 | two for thumbnails, one for waveforms | `engine::AssetPreviews`, first rough and then exact; kept in `previews/` of the project |
 | samples | the small pictures of effects and filters |
+| two for the gallery | `studio::GalleryShelf`: the list of what is on the phone, and the small pictures of what is seen; from the first look on |
 | one for light copies | `engine::LightCopies`, one video after the other; it waits while somebody works with the preview |
 | the sound's | `audio::Mixer` fills the buffer of `engine::Player`, which opens and closes the loudspeaker |
 | the loudspeaker's | takes from that buffer, and fades where there is nothing more, so that no gap clicks |
@@ -199,7 +200,7 @@ a finger, which starts from the same project every time. The last two are one st
 | a language to choose | an entry | `captions/languages.cpp` |
 | a speech recognizer | a `captions::Transcriber` | `transcribers()` in `main.cpp`; see [CAPTIONS.md](CAPTIONS.md) |
 | a subtitle format | a reader and a writer | `captions/subtitle_file.cpp` |
-| something to ask the phone | a method in `studio/phone.h` | both phones in `platform/`; what only Java can do goes into NativeForge's android-bridge first |
+| something to ask the phone | a method in `studio/phone.h` | both phones in `platform/`; what only Java can do goes into NativeForge's android-bridge first, or into a class beside `PhoneGallery.kt`, which `platform/own_class.h` finds |
 | a color, a corner radius | | `ui/theme.h` |
 | another theme | an entry in the file of its family; a family is a line in `kThemeFamilies` | `ui/*_themes.h`, `ui/theme.h` |
 

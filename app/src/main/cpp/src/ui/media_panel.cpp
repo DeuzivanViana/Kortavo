@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <utility>
 
 #include "studio/importer.h"
@@ -73,11 +74,11 @@ private:
 
     void drawPhone(Painter& p, Rect rect) {
         studio::GalleryShelf& gallery = host().gallery();
-        if (!gallery.exists()) return drawNote(p, rect, "Videos and photos", "Choose them in the window of the phone.", {});
+        if (!gallery.exists()) return drawNote(p, rect, "Videos and photos", {"Choose them in the window of the phone"}, {});
         const GalleryAccess access = gallery.access();
         if (access == GalleryAccess::None) {
             chosen_.clear();
-            return drawNote(p, rect, "Your videos and photos, right here", "Kortavo needs your permission to show them. They stay on this phone.", [&gallery] { gallery.ask(); });
+            return drawNote(p, rect, "Your videos and photos, right here", {"Kortavo needs your permission to show them.", "They stay on this phone."}, [&gallery] { gallery.ask(); });
         }
         follow(gallery.items());
         drawFilters(p, rect.cutTop(p.u(34)));
@@ -100,12 +101,12 @@ private:
     }
 
     // Instead of the pictures. With `allow` the first button asks for the permission.
-    void drawNote(Painter& p, Rect rect, std::string_view title, std::string_view text, Painter::Action allow) {
+    void drawNote(Painter& p, Rect rect, std::string_view title, std::initializer_list<std::string_view> about, Painter::Action allow) {
         rect.cutTop(p.u(28));
         p.icon(rect.cutTop(p.u(44)), Icon::Picture, color::muted, 36);
         p.label(rect.cutTop(p.u(28)), title, Font::Body, color::text, Side::Center);
-        Rect lines = rect.cutTop(p.u(44)).inset(p.u(24), 0);
-        p.paragraph(lines, text, Font::Small, color::muted);
+        for (const std::string_view line : about) p.label(rect.cutTop(p.u(18)), line, Font::Small, color::muted, Side::Center);
+        rect.cutTop(p.u(16));
         Rect buttons = rect.cutTop(p.u(size::button)).inset(p.u(24), 0);
         if (allow) {
             p.button(buttons.cutLeft((buttons.w - p.u(8)) / 2), "Allow", std::move(allow), ButtonStyle::Accent);
