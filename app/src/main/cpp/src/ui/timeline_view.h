@@ -91,6 +91,7 @@ private:
     void noteMouse(Painter& p, const Rect& rect);
     void choose(const Rect& band);
     void followPlayhead();
+    bool isOnPage(Micros time) const;
     void scrollTo(Micros time);
     void toggleSeen(timeline::TrackId track);
     float laneHeight(timeline::TrackKind kind) const;
@@ -130,6 +131,7 @@ private:
     bool isFixed_ = false;  // the time, on a computer
     Micros shown_ = 0;      // there: the time at the left
     Micros seen_ = 0;       // the playhead of the last frame
+    bool played_ = false;   // in the last frame
     bool scrubs_ = false;
     float stackTop_ = 0;    // where the first track begins below the ruler
     std::optional<std::pair<Point, Point>> band_;  // that is pulled over clips to choose them

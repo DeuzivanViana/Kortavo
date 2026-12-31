@@ -50,7 +50,7 @@ While a text is typed, letters are only letters, and Delete never reaches the cl
 
 | | |
 | --- | --- |
-| Wheel | Through the timeline, or through a list |
+| Wheel | Through the timeline, or through a list. While the movie plays, the timeline stays where you scrolled it |
 | Shift wheel | Through the tracks |
 | Ctrl wheel | More or less time over the timeline; the selected layer larger or smaller over the movie |
 | Drag a clip | Moves it at once, without holding it first |

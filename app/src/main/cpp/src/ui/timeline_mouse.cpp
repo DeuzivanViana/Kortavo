@@ -45,12 +45,22 @@ void TimelineView::scrollTo(Micros time) {
     shown_ = std::clamp<Micros>(time, 0, std::max<Micros>(session_.project().duration() - seen / 3, 0));
 }
 
-// To where it went, page by page, unless the hand of the user is what moves.
+// To where it went, page by page, unless the hand of the user is what moves. While the movie plays the page only turns when the
+// playhead runs out of it: who scrolled away from the playhead looks at something else.
 void TimelineView::followPlayhead() {
-    const Micros now = session_.playhead();
-    if (std::exchange(seen_, now) == now || trimmed_ || carried_ || scrubs_) return;
-    const float x = xOf(now);
-    if (x < fixedX() - 1 || x > area_.right() - 16 * unit_) scrollTo(now - spanOf((area_.right() - fixedX()) * 0.1f));
+    const Micros now = session_.playhead(), before = std::exchange(seen_, now);
+    const bool plays = session_.playing(), played = std::exchange(played_, plays);
+    const bool starts = plays && !played;
+    if ((now == before && !starts) || trimmed_ || carried_ || scrubs_) return;
+    // A pause still moves it by the last bit that was heard; a seek, which pauses too, goes further or back.
+    const bool ranThere = played && (plays || (now >= before && now - before < kSecond / 2));
+    if (ranThere && !isOnPage(before)) return;
+    if (!isOnPage(now)) scrollTo(now - spanOf((area_.right() - fixedX()) * 0.1f));
+}
+
+bool TimelineView::isOnPage(Micros time) const {
+    const float x = xOf(time);
+    return x >= fixedX() - 1 && x <= area_.right() - 16 * unit_;
 }
 
 void TimelineView::seekTo(Point at) {

@@ -2343,6 +2343,74 @@ TEST(the_wheel_moves_what_is_under_the_pointer) {
     CHECK_EQ(before, user.placeOf("0:05").x);
 }
 
+// The clock goes on in between, as it does while a movie plays.
+void letPlay(User& user, int frames = 25) {
+    for (int i = 0; i < frames; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        user.look();
+    }
+}
+
+TEST(a_timeline_that_is_scrolled_away_stays_there_while_it_plays) {
+    User user;
+    beginAtDesk(user);
+    user.press(Key::Mark);  // seen only while the start of the movie is
+    for (int i = 0; i < 8; i++) user.press(Key::ZoomIn);
+    for (int i = 0; i < 6; i++) user.press(Key::FarRight);
+    CHECK(user.marks().empty());
+    user.press(Key::Space);
+    letPlay(user);
+    CHECK(user.sees(Icon::Pause));
+    CHECK(user.marks().empty());
+
+    user.wheel({0, -200, false}, {600, 560});
+    CHECK_EQ(size_t{1}, user.marks().size());
+    letPlay(user);
+    CHECK(user.sees(Icon::Pause));
+    CHECK_EQ(size_t{1}, user.marks().size());
+    user.press(Key::Space);
+    CHECK(user.sees(Icon::Play));
+    CHECK_EQ(size_t{1}, user.marks().size());
+
+    // To play again is to look at the playhead again.
+    user.press(Key::Space);
+    letPlay(user);
+    CHECK(user.marks().empty());
+}
+
+TEST(a_timeline_turns_the_page_when_the_playhead_leaves_it) {
+    User user;
+    beginAtDesk(user);
+    user.press(Key::Mark);
+    for (int i = 0; i < 8; i++) user.press(Key::ZoomIn);
+    user.press(Key::FarRight);
+    CHECK_EQ(size_t{1}, user.marks().size());
+    user.press(Key::Space);
+    for (int i = 0; i < 500 && !user.marks().empty(); i++) letPlay(user, 1);
+    CHECK(user.marks().empty());
+    CHECK(user.sees(Icon::Pause));
+}
+
+TEST(a_finger_takes_the_time_from_a_movie_that_plays) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.press(Key::Mark);
+    for (int i = 0; i < 3; i++) user.press(Key::FarRight);
+    user.press(Key::Space);
+    letPlay(user);
+    CHECK(user.sees(Icon::Pause));
+    const float y = user.placeOf("Add sound").y;
+    user.swipe({150, y}, {390, y});
+    CHECK(user.sees(Icon::Play));
+    const std::vector<float> marks = user.marks();
+    CHECK_EQ(size_t{1}, marks.size());
+    letPlay(user);
+    CHECK(marks == user.marks());
+}
+
 TEST(a_mouse_moves_a_clip_without_waiting) {
     User user;
     beginAtDesk(user);
