@@ -22,6 +22,7 @@ constexpr float kMostMark = 3;  // times what a way to show the word being said 
 constexpr Micros kLongest = 24 * 3600 * kSecond;
 constexpr Micros kFarthest = 1000 * kLongest;  // any time in a file: with more, sums of times would overflow
 constexpr int kLargestSide = 1 << 16;          // of a video or a picture, in pixels
+constexpr float kLeastSpotSize = 0.001f;
 constexpr int kMostStyles = 1 << 30;            // ever kept, by their numbers
 constexpr uint32_t kLargestId = 1u << 31;      // so that there are always new ones
 
@@ -170,15 +171,26 @@ template <typename V>
 void describe(V& v, Is<Sound> auto& s) { v("volume", s.volume); v("fadeIn", s.fadeIn); v("fadeOut", s.fadeOut); v("muted", s.muted); v("beats", s.beats); }
 
 template <typename V>
+void describe(V& v, Is<Spot> auto& s) { v("x", s.x); v("y", s.y); v("size", s.size); v("turn", s.turn); }
+
+template <typename V>
+void describe(V& v, Is<Pin> auto& p) {
+    v("target", p.target); v("clip", p.clip); v("from", p.from); v("place", p.place); v("size", p.size); v("turn", p.turn); v("hides", p.hides); v("calm", p.calm);
+}
+
+template <typename V>
+void describe(V& v, Is<Target> auto& t) { v("id", t.id); v("name", t.name); v("width", t.width); v("height", t.height); v("path", t.path); }
+
+template <typename V>
 void describe(V& v, Is<Clip> auto& c) {
     v("id", c.id); v("start", c.start); v("duration", c.duration); v("content", c.content); v("look", c.look); v("sound", c.sound);
-    v("transition", c.transition); v("transitionTime", c.transitionTime); v("locked", c.locked); v("follow", c.follow);
+    v("transition", c.transition); v("transitionTime", c.transitionTime); v("locked", c.locked); v("follow", c.follow); v("pin", c.pin);
 }
 
 template <typename V>
 void describe(V& v, Is<Asset> auto& a) {
     v("id", a.id); v("kind", a.kind); v("path", a.path); v("name", a.name); v("duration", a.duration); v("width", a.width);
-    v("height", a.height); v("hasAudio", a.hasAudio); v("reversedOf", a.reversedOf); v("reversedStart", a.reversedStart); v("motion", a.motion);
+    v("height", a.height); v("hasAudio", a.hasAudio); v("reversedOf", a.reversedOf); v("reversedStart", a.reversedStart); v("motion", a.motion); v("targets", a.targets);
 }
 
 template <typename V>
@@ -214,10 +226,11 @@ constexpr int lastOf(Follow) { return static_cast<int>(Follow::Never); }
 constexpr int lastOf(TrackKind) { return static_cast<int>(TrackKind::Audio); }
 
 template <typename T>
-constexpr bool kIsId = std::is_same_v<T, ClipId> || std::is_same_v<T, AssetId> || std::is_same_v<T, TrackId>;
+constexpr bool kIsId = std::is_same_v<T, ClipId> || std::is_same_v<T, AssetId> || std::is_same_v<T, TrackId> || std::is_same_v<T, TargetId>;
 
 // Thousands of numbers, so they are written short: three whole ones for each point.
 constexpr float kPathScale = 100'000;
+constexpr float kMostSpot = 100, kMostSpotTurn = 20'000;  // in heights, and degrees: a file may say anything
 
 Json writePath(const SharedPath& motion) {
     if (!motion) return nullptr;
@@ -241,6 +254,30 @@ void readPath(const Json& json, SharedPath& motion) {
     if (!path.points.empty()) motion.path = std::make_shared<const MotionPath>(std::move(path));
 }
 
+// The same with five for each spot, the last one 1 when it is seen.
+Json writeTargetPath(const Shared<TargetPath>& path) {
+    if (!path) return nullptr;
+    Json spots = Json::array();
+    for (const Spot& spot : path->spots) {
+        for (const float value : {spot.x, spot.y, spot.size, spot.turn}) spots.push_back(std::lround(value * kPathScale));
+        spots.push_back(spot.seen ? 1 : 0);
+    }
+    return {{"from", path->from}, {"step", path->step}, {"spots", std::move(spots)}};
+}
+
+void readTargetPath(const Json& json, Shared<TargetPath>& result) {
+    if (!json.is_object() || !json.contains("spots") || !json["spots"].is_array()) return;
+    TargetPath path;
+    Reader reader(json);
+    reader("from", path.from);
+    reader("step", path.step);
+    const Json& spots = json["spots"];
+    if (path.step < kShortestStep || !std::all_of(spots.begin(), spots.end(), [](const Json& number) { return number.is_number(); })) return;
+    const auto at = [&](size_t i, float most) { return std::clamp(spots[i].get<float>() / kPathScale, -most, most); };
+    for (size_t i = 0; i + 4 < spots.size(); i += 5) path.spots.push_back({at(i, kMostSpot), at(i + 1, kMostSpot), std::max(at(i + 2, kMostSpot), 0.0f), at(i + 3, kMostSpotTurn), spots[i + 4] != 0});
+    if (!path.spots.empty()) result.path = std::make_shared<const TargetPath>(std::move(path));
+}
+
 // Hundreds of these too: a list, in the order of forEachNumber(), with 1 at the end when it is smooth.
 Json writeNode(const Node& node) {
     Json list = Json::array();
@@ -257,6 +294,8 @@ Json Writer::write(const T& value) {
         return static_cast<std::underlying_type_t<T>>(value);
     } else if constexpr (std::is_same_v<T, SharedPath>) {
         return writePath(value);
+    } else if constexpr (std::is_same_v<T, Shared<TargetPath>>) {
+        return writeTargetPath(value);
     } else if constexpr (std::is_same_v<T, Node>) {
         return writeNode(value);
     } else if constexpr (std::is_same_v<T, Color>) {
@@ -387,6 +426,8 @@ void Reader::read(const Json& json, T& value) {
         for (const Json& item : json) read(item, value.emplace_back());
     } else if constexpr (std::is_same_v<T, SharedPath>) {
         readPath(json, value);
+    } else if constexpr (std::is_same_v<T, Shared<TargetPath>>) {
+        readTargetPath(json, value);
     } else if constexpr (std::is_same_v<T, Node>) {
         size_t i = 0;
         timeline::forEachNumber(value, [&](Animated& number) {
@@ -438,7 +479,10 @@ class Ids {
 public:
     explicit Ids(Project& project) : project_(project) {
         uint32_t most = std::min(project.nextId, kLargestId);
-        for (const Asset& asset : project.assets) most = std::max(most, static_cast<uint32_t>(asset.id) + 1);
+        for (const Asset& asset : project.assets) {
+            most = std::max(most, static_cast<uint32_t>(asset.id) + 1);
+            for (const Target& target : asset.targets) most = std::max(most, static_cast<uint32_t>(target.id) + 1);
+        }
         look(project.tracks, most);
         project.nextId = most;
     }
@@ -471,6 +515,11 @@ void repair(BackdropContent& backdrop) {
 }
 
 void repair(const Project& project, Clip& clip, Ids& ids) {
+    if (project.target(clip.pin.target) == nullptr) clip.pin = {};
+    clip.pin.calm = std::clamp(clip.pin.calm, 0.0f, 1.0f);
+    for (float* place : {&clip.pin.from.x, &clip.pin.from.y}) *place = std::clamp(*place, -kMostSpot, kMostSpot);
+    clip.pin.from.size = std::clamp(clip.pin.from.size, kLeastSpotSize, kMostSpot);
+    clip.pin.from.turn = std::clamp(clip.pin.from.turn, -kMostSpotTurn, kMostSpotTurn);
     if (auto* shape = clip.as<ShapeContent>()) {
         if (shape->drawn.size() > kMostDrawn) shape->drawn.resize(kMostDrawn);
         std::erase_if(shape->path, [nodes = size_t{0}](const Contour& contour) mutable { return contour.nodes.size() < 2 || (nodes += contour.nodes.size()) > kMostNodes; });
@@ -524,6 +573,12 @@ void repair(Project& project) {
         asset.width = std::clamp(asset.width, 0, kLargestSide);
         asset.height = std::clamp(asset.height, 0, kLargestSide);
         asset.duration = std::clamp<Micros>(asset.duration, 0, kLongest);
+        std::erase_if(asset.targets, [](const Target& target) { return target.id == TargetId::None || !target.path; });
+        for (Target& target : asset.targets) {
+            target.name = validUtf8(target.name);
+            target.width = std::clamp(target.width, kLeastSpotSize, kMostSpot);
+            target.height = std::clamp(target.height, kLeastSpotSize, kMostSpot);
+        }
     }
     Ids ids(project);
     repair(project, project.tracks, ids);

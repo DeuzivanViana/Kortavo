@@ -144,6 +144,12 @@ void passOn(const Transform& group, Micros at, Clip& clip) {
         }
     }
     changeOne(own.opacity, [&](float from) { return from * opacity; });
+    if (clip.pin) {
+        // What it is pinned to goes the same way.
+        timeline::Spot& from = clip.pin.from;
+        const auto [toX, toY] = whole.place(from.x * scale * mirrorX, from.y * scale * mirrorY);
+        from = {x + toX, y + toY, from.size * scale, from.turn * mirrorX * mirrorY + turn, from.seen};
+    }
     own.flipX ^= group.flipX;
     own.flipY ^= group.flipY;
 }

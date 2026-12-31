@@ -19,6 +19,11 @@ PanelPtr blend(Desk& desk);
 // ---------------------------------------------------------------- its place, size and turn: transform_panel.cpp
 PanelPtr transform(Desk& desk);
 
+// ---------------------------------------------------------------- what moves in a video: follow_panels.cpp
+PanelPtr follow(Desk& desk);  // the selected layer goes along with it
+// To find it in this video. A layer, if any, is pinned to it then.
+PanelPtr target(Desk& desk, timeline::ClipId video, timeline::ClipId layer = timeline::ClipId::None);
+
 // ---------------------------------------------------------------- its picture: look_panels.cpp
 PanelPtr filter(Desk& desk);
 PanelPtr adjust(Desk& desk);

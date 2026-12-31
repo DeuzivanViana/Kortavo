@@ -29,6 +29,8 @@ public:
     virtual void onCovered() {}
     // True when one looks closely at the clip on the preview: fingers enlarge the picture there, not the clip.
     virtual bool looksClosely() const { return false; }
+    // True when it is not about the layers on the preview, which are then only seen there.
+    virtual bool leavesLayers() const { return false; }
     // What the preview shows of one clip alone while it is open.
     virtual render::Inspection inspection() const { return {}; }
     // Draws over the preview, whose movie is at `movie`, and takes its touches.

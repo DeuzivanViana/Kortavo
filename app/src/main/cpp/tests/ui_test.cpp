@@ -10,6 +10,7 @@
 #include "check.h"
 #include "edit/groups.h"
 #include "edit/operations.h"
+#include "edit/pins.h"
 #include "edit/together.h"
 #include "fakes.h"
 #include "storage/project_json.h"
@@ -1165,6 +1166,41 @@ TEST(a_shape_is_made_point_by_point) {
     CHECK(user.sees("Edit points"));
 }
 
+TEST(a_text_is_pinned_to_what_moves_in_a_video) {
+    User user;
+    timeline::Project project;
+    const auto video = edit::addAsset(project, samples::video());
+    edit::insertIntoMain(project, video, 0);
+    const auto text = edit::addClip(project, timeline::TextContent{.text = "Hello"}, 0, 5 * kSecond);
+    timeline::TargetPath path;
+    for (int i = 0; i < 300; i++) path.spots.push_back({static_cast<float>(i) / 1000, 0});
+    edit::addTarget(project, video, 0.2f, 0.2f, path);
+    std::string id;
+    CHECK(user.device.store.create(project, id).ok());
+    user.app.openProject(id);
+    user.look();
+    user.tap("Hello");
+    user.tap("Pin to");
+    CHECK(!user.sees("Position"));
+    user.tap("Target 1");
+    for (const char* choice : {"Position", "Size", "Rotation", "Hide while it is out of sight"}) CHECK(user.sees(choice));
+    user.tap("Size");
+    user.tap("Track something new");
+    CHECK(user.sees("Track it"));
+    user.swipe({196, 200}, {230, 220});  // the box, not the text
+    user.tap("Track it");  // a video of one color
+    CHECK(user.waitsFor("There is too little to see in the box"));
+    user.tap("Target 1");
+    CHECK(user.sees("Correct from here"));
+    user.app.onPause();
+    fakes::finish(user.app.background());
+    timeline::Project read;
+    CHECK(user.device.store.load(id, read).ok());
+    const timeline::Clip& pinned = *read.clip(text);
+    CHECK(pinned.pin && pinned.pin.place && pinned.pin.size && !pinned.pin.turn);
+    CHECK_EQ(0.0f, pinned.look.transform.x.base());
+}
+
 TEST(layers_are_put_into_a_group_and_edited_inside) {
     User user;
     user.beginProject();
@@ -1200,6 +1236,13 @@ void checkSound(const std::vector<timeline::Track>& tracks) {
 }
 
 // Something of every kind.
+// Goes to the right and grows.
+timeline::TargetPath somePath() {
+    timeline::TargetPath path;
+    for (int i = 0; i < 300; i++) path.spots.push_back({static_cast<float>(i) / 1000, 0, 1 + static_cast<float>(i) / 300, static_cast<float>(i) / 10, i % 100 < 90});
+    return path;
+}
+
 timeline::Project fullProject() {
     timeline::Project project;
     const auto video = edit::addAsset(project, samples::video()), music = edit::addAsset(project, samples::music());
@@ -1213,6 +1256,11 @@ timeline::Project fullProject() {
     edit::addClip(project, timeline::ModelContent{}, 0, 3 * kSecond);
     edit::addClip(project, timeline::CameraContent{}, 0, 3 * kSecond);
     (void)edit::makeGroup(project, {over, text}, "Group 1", nullptr);
+    const auto pinned = edit::addClip(project, timeline::TextContent{.text = "Pinned"}, 5 * kSecond, 3 * kSecond);
+    const auto target = edit::addTarget(project, video, 0.2f, 0.3f, somePath());
+    timeline::Pin& pin = project.clip(pinned)->pin;
+    pin.target = target;
+    pin.size = pin.turn = true;
     return project;
 }
 

@@ -128,7 +128,7 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | the loudspeaker's | takes from that buffer, and fades where there is nothing more, so that no gap clicks |
 | one that saves | `studio::Saver` writes the project |
 | one for each 3D file | `engine::ModelShelf` reads it once |
-| workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer |
+| workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer, the follower |
 
 Those that are not urgent step back (`base/threads.h`), so that the finger and the sound come first.
 
@@ -143,6 +143,20 @@ Both look at a file once and keep what they found, so the preview stays quick.
   copies of several sizes, with doubt about what moves in front) and adds the movements up to a `timeline::MotionPath`.
   `render::steadyAt` smooths it at the moment that is drawn and says how to move, turn and enlarge the picture so that it follows the
   smooth path and no edge gets into sight. One uniform of the layer shader does the rest.
+
+## Pins
+
+A layer can go along with something that moves in a video. The parts know little of each other, so each can be used alone:
+
+* **Target.** `engine::TargetFollower` follows what is in a box from picture to picture: spots inside of it by Lucas and Kanade's
+  method, there and back, and what most of them agree on. Pictures of how it looked say when that went wrong, and where it is again.
+  `engine::followTarget` does it for a file, on from the chosen moment and back from it. The `timeline::Target` belongs to the
+  `Asset`: all clips of the file have it, and any number of layers can use it. `edit::correctTarget` replaces the way from a moment on.
+* **Pin.** `Clip::pin` says which target, and what the layer takes from it: place, size, rotation, whether it hides. The layer keeps
+  its own numbers, which say where it is while the target is at `Pin::from`; so keyframes and fingers work as always.
+* **Carry.** `render::carryAt` works out what a pin does at one moment, through all that is done to the video (`render::Ground`: crop,
+  stabilizer, mirror, place). Nothing is written into the project, so a layer stays with its target when the video is moved, cut or
+  slowed down. Clips are looked for on the same tracks: a pin does not reach out of a group.
 
 ## Effects
 

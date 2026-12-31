@@ -84,6 +84,14 @@ private:
         return nullptr;
     }
 
+    // To a place on the canvas, also when it is pinned to something.
+    timeline::Carry carry() const { return render::carryAt(session().project(), clip(), session().playhead()); }
+    static void putAt(Transform& t, Micros at, const timeline::Carry& carry, float x, float y) {
+        const auto [ownX, ownY] = carry.own(x, y);
+        t.x.set(at, ownX);
+        t.y.set(at, ownY);
+    }
+
     // ---------------------------------------------------------------- around the pad
 
     void drawTabs(Painter& p, Rect rect) {
@@ -254,10 +262,9 @@ private:
         if (halfWidth <= 0 || halfHeight <= 0) return;
         const float across = session().project().canvas.aspect() / 2 / halfWidth, down = 0.5f / halfHeight;
         const float times = covers ? std::max(across, down) : std::min(across, down);
-        apply([times, at = local()](Clip& c) {
+        apply([times, at = local(), carry = carry()](Clip& c) {
             Transform& t = c.look.transform;
-            t.x.set(at, 0);
-            t.y.set(at, 0);
+            putAt(t, at, carry, 0, 0);
             setWithin(c, "scale", at, t.scale.at(at) * times);
         });
     }
@@ -275,8 +282,8 @@ private:
         };
         switch (tab_) {
             case Tab::Move:
-                change("Center X", [](Transform& t, Micros at) { t.x.set(at, 0); });
-                change("Center Y", [](Transform& t, Micros at) { t.y.set(at, 0); });
+                change("Center X", [carry = carry()](Transform& t, Micros at) { putAt(t, at, carry, 0, carry.carried(t.x.at(at), t.y.at(at)).y); });
+                change("Center Y", [carry = carry()](Transform& t, Micros at) { putAt(t, at, carry, carry.carried(t.x.at(at), t.y.at(at)).x, 0); });
                 break;
             case Tab::Scale:
                 all.push_back({"Fit", [this] { fit(false); }});

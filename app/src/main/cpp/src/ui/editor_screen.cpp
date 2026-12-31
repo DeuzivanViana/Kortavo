@@ -252,7 +252,7 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     Rect work = landscape ? rest.cutRight(rest.w * 0.5f) : rest.cutBottom(std::min(below, rest.h * 0.62f));
     drawTransport(p, rest.cutBottom(p.u(kTransport)));
     session_.stage().inspect(panel_ && !session_.showsWhole() ? panel_->inspection() : render::Inspection{});
-    preview_.draw(p, rest, session_.showsWhole() ? PreviewView::Use::Watch : panel_ && panel_->looksClosely() ? PreviewView::Use::CloseUp : PreviewView::Use::Arrange);
+    preview_.draw(p, rest, session_.showsWhole() || (panel_ && panel_->leavesLayers()) ? PreviewView::Use::Watch : panel_ && panel_->looksClosely() ? PreviewView::Use::CloseUp : PreviewView::Use::Arrange);
     if (panel_ && !session_.playing() && !session_.showsWhole()) {
         const Painter::Clipped clipped = p.clip(rest);
         panel_->drawOver(p, preview_.movie());
