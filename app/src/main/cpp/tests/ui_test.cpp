@@ -111,6 +111,11 @@ public:
         app.onPointer(PointerAction::Up, at, now_);
         look();
     }
+    // A row of tabs that has more than fit: by a finger on one of them.
+    void moveTabs(const std::string& tab, float by) {
+        const Point from = placeOf(tab);
+        swipe(from, {from.x + by, from.y});
+    }
     void importMedia() {
         tap("Add media");
         tap("Import");
@@ -199,13 +204,51 @@ TEST(a_background_is_made_without_any_file) {
     CHECK(!user.sees("Its size"));
     user.tap("Colors");
     user.tap("Sunset");
+    user.moveTabs("Colors", -200);
     user.tap("Pattern");
     user.tap("Rings");
+    user.moveTabs("Pattern", 300);
     user.tap("Settings");
     CHECK(user.sees("Arms") && !user.sees("Cells"));
     user.app.onKey(Key::Back);
     user.look();
     CHECK(!user.sees("Distortion"));
+}
+
+TEST(a_background_that_was_edited_is_kept_for_all_projects) {
+    User user;
+    user.beginProject();
+    user.tap("Add media");
+    user.tap("Create");
+    user.tap("Saved");
+    CHECK(!user.sees("Save this one"));
+    user.tap("Ready");
+    user.tap("Waving grid");
+    user.moveTabs("Distortion", -200);
+    user.tap("Pattern");
+    user.tap("Rings");
+    user.moveTabs("Pattern", -300);
+    user.tap("Saved");
+    user.tap("Save this one");
+    CHECK(user.sees("Save this background"));
+    user.tap("Save");
+    const auto& kept = user.device.backdropStyles.all();
+    CHECK_EQ(size_t{1}, kept.size());
+    CHECK_EQ(std::string("Rings"), kept.front().name);
+    CHECK_EQ(std::string("rings"), kept.front().content.pattern);
+
+    // Another one from it, in the gallery.
+    for (int i = 0; i < 2; i++) {  // out of the panel, then of the clip
+        user.app.onKey(Key::Back);
+        user.look();
+    }
+    user.tap("Media");
+    user.tap("Create");
+    user.tap("Saved");
+    user.tap("Rings");
+    CHECK(user.sees("Settings"));
+    user.tap("Settings");
+    CHECK(user.sees("Arms"));
 }
 
 TEST(a_panel_opened_from_another_leads_back_to_it) {

@@ -22,6 +22,7 @@ constexpr float kMostMark = 3;  // times what a way to show the word being said 
 constexpr Micros kLongest = 24 * 3600 * kSecond;
 constexpr Micros kFarthest = 1000 * kLongest;  // any time in a file: with more, sums of times would overflow
 constexpr int kLargestSide = 1 << 16;          // of a video or a picture, in pixels
+constexpr int kMostStyles = 1 << 30;            // ever kept, by their numbers
 constexpr uint32_t kLargestId = 1u << 31;      // so that there are always new ones
 
 // Every struct has one list of its fields, `describe`, that is used in both directions: Writer and Reader take the same
@@ -143,6 +144,9 @@ void describe(V& v, Is<BackdropContent> auto& b) {
     v("pattern", b.pattern); v("first", b.first); v("second", b.second); v("third", b.third); v("dials", b.dials); v("zoom", b.zoom); v("turn", b.turn);
     v("line", b.line); v("glow", b.glow); v("warp", b.warp); v("bend", b.bend); v("bendSize", b.bendSize); v("speed", b.speed); v("start", b.start);
 }
+
+template <typename V> void describe(V& v, Is<BackdropStyle> auto& s) { v("id", s.id); v("name", s.name); v("content", s.content); }
+template <typename V> void describe(V& v, Is<BackdropShelf> auto& s) { v("lastId", s.lastId); v("styles", s.styles); }
 
 template <typename V>
 void describe(V& v, Is<ModelContent> auto& m) {
@@ -449,15 +453,17 @@ private:
 
 void repair(const Project& project, std::vector<Track>& tracks, Ids& ids);
 
+void repair(BackdropContent& backdrop) {
+    backdrop.speed = std::clamp(backdrop.speed, 0.0f, kFastestBackdrop);
+    backdrop.start = std::clamp<Micros>(backdrop.start, -kLongest, kLongest);
+}
+
 void repair(const Project& project, Clip& clip, Ids& ids) {
     if (auto* shape = clip.as<ShapeContent>()) {
         if (shape->drawn.size() > kMostDrawn) shape->drawn.resize(kMostDrawn);
         std::erase_if(shape->path, [nodes = size_t{0}](const Contour& contour) mutable { return contour.nodes.size() < 2 || (nodes += contour.nodes.size()) > kMostNodes; });
     }
-    if (auto* backdrop = clip.as<BackdropContent>()) {
-        backdrop->speed = std::clamp(backdrop->speed, 0.0f, kFastestBackdrop);
-        backdrop->start = std::clamp<Micros>(backdrop->start, -kLongest, kLongest);
-    }
+    if (auto* backdrop = clip.as<BackdropContent>()) repair(*backdrop);
     if (auto* group = clip.as<GroupContent>()) {
         group->name = validUtf8(group->name);
         group->start = std::clamp<Micros>(group->start, 0, kLongest);
@@ -528,6 +534,31 @@ Status fromJson(std::string_view text, Project& project) {
     describe(reader, read);
     repair(read);
     project = std::move(read);
+    return Status::success();
+}
+
+std::string toJson(const BackdropShelf& shelf) {
+    Json json;
+    Writer writer(json);
+    describe(writer, shelf);
+    return json.dump(1, ' ', false, Json::error_handler_t::replace);
+}
+
+Status fromJson(std::string_view text, BackdropShelf& shelf) {
+    const Json json = Json::parse(text, nullptr, false);
+    if (!json.is_object()) return Status::failure("These are no backgrounds, or the file is damaged");
+    BackdropShelf read;
+    Reader reader(json);
+    describe(reader, read);
+    // Each needs a number of its own.
+    std::set<int> known;
+    std::erase_if(read.styles, [&known](const BackdropStyle& style) { return style.id <= 0 || style.id > kMostStyles || !known.insert(style.id).second; });
+    read.lastId = std::clamp(read.lastId, known.empty() ? 0 : *known.rbegin(), kMostStyles);
+    for (BackdropStyle& style : read.styles) {
+        style.name = validUtf8(style.name);
+        repair(style.content);
+    }
+    shelf = std::move(read);
     return Status::success();
 }
 

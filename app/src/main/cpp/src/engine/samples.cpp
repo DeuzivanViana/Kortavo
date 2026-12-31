@@ -56,12 +56,14 @@ render::Layer patternLayer(std::string_view pattern) {
 }
 
 // As it is when it is chosen, but with lines that are seen in a small picture. What bends is shown on a grid.
-timeline::BackdropContent sampleOf(SampleKind kind, const std::string& id) {
+timeline::BackdropContent sampleOf(SampleKind kind, const std::string& id, const Samples::Backdrops& own) {
     timeline::BackdropContent backdrop;
     if (kind == SampleKind::Backdrop) {
         const auto presets = render::backdropPresets();
         const auto preset = std::find_if(presets.begin(), presets.end(), [&](const auto& entry) { return entry.id == id; });
         if (preset != presets.end()) backdrop = render::makeBackdrop(*preset);
+    } else if (kind == SampleKind::OwnBackdrop) {
+        if (const auto found = own.find(id); found != own.end()) backdrop = found->second;
     } else {
         backdrop = render::makeBackdrop(kind == SampleKind::Pattern ? id : kGrid);
         if (kind == SampleKind::Warp) {
@@ -134,7 +136,7 @@ render::FramePlan planOfSaying(SampleKind kind, const std::string& id, int momen
     return planOfText(std::move(text), std::move(motion), 3 * kWordTime * moment / (Samples::kMoments - 1));
 }
 
-render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, const OnePicture& picture) {
+render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, const OnePicture& picture, const Samples::Backdrops& own) {
     if (kind == SampleKind::TextPreset || kind == SampleKind::Spoken) return planOfSaying(kind, id, moment);
     if (kind == SampleKind::Entrance || kind == SampleKind::Loop) return planOfMovement(kind, id, moment);
     render::FramePlan plan;
@@ -179,8 +181,9 @@ render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, co
             break;
         }
         case SampleKind::Backdrop:
+        case SampleKind::OwnBackdrop:
         case SampleKind::Pattern:
-        case SampleKind::Warp: plan.steps.push_back(render::DrawLayer{backdropLayer(sampleOf(kind, id), kBackdropFrom + kBackdropStep * moment)}); break;
+        case SampleKind::Warp: plan.steps.push_back(render::DrawLayer{backdropLayer(sampleOf(kind, id, own), kBackdropFrom + kBackdropStep * moment)}); break;
         case SampleKind::Font: {
             render::TextSource text;
             text.text = "Ag";
@@ -220,6 +223,12 @@ void Samples::setBase(std::shared_ptr<const Pixels> base) {
     base_ = std::move(base);
     std::erase_if(done_, [](const auto& entry) { return needsBase(entry.first.kind); });
     std::erase_if(wishes_, [](const Key& key) { return needsBase(key.kind); });
+}
+
+void Samples::setOwnBackdrops(Backdrops backdrops) {
+    auto own = std::make_shared<const Backdrops>(std::move(backdrops));
+    const std::lock_guard lock(mutex_);
+    own_ = std::move(own);
 }
 
 std::shared_ptr<const Pixels> Samples::get(SampleKind kind, std::string_view id) {
@@ -328,6 +337,7 @@ void Samples::work() {
         // Something to look at soon, for every tile, before the first one moves.
         const bool isFirstLook = gentle_ && isFilm(key.kind) && done_[key].film == nullptr;
         base = base_;
+        const std::shared_ptr<const Backdrops> own = own_;
         lock.unlock();
         if (changed) picture = OnePicture(base);
         if (!painter) painter = graphics_.makeOffscreen();
@@ -335,7 +345,7 @@ void Samples::work() {
         const int first = isFirstLook ? kMoments - 1 : 0, end = isFilm(key.kind) ? kMoments : 1;
         for (int moment = first; painter && moment < end; moment++) {
             const Clock::time_point began = Clock::now();
-            film->push_back(std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, moment, picture), picture, kSide, kSide)));
+            film->push_back(std::make_shared<const Pixels>(painter->paint(planFor(key.kind, key.id, moment, picture, *own), picture, kSide, kSide)));
             std::unique_lock again(mutex_);
             rest(again, Clock::now() - began);
             if (ends_ || !done_.contains(key)) break;

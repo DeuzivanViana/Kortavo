@@ -86,7 +86,7 @@ int swingAt(double seconds) {
 }
 
 void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Tile>& tiles, std::string_view current, bool none, Scroll& scroll,
-               const std::function<void(const std::string&)>& pick, bool backwards) {
+               const std::function<void(const std::string&)>& pick, bool backwards, const std::function<void(const std::string&)>& more) {
     const bool isLoop = kind == engine::SampleKind::Loop, moves = engine::isFilm(kind);
     if (moves) p.lookAgainIn(kPictureTime);
     const auto pictureOf = [&](size_t number) { return static_cast<size_t>(engine::isBackdrop(kind) ? swingAt(p.seconds) : momentAt(p.seconds, number, isLoop, backwards)); };
@@ -109,6 +109,11 @@ void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::S
         if (on) p.canvas.outline(box, color::accent, p.u(radius::medium), p.u(2));
         p.label({box.x, box.bottom() + p.u(2), side, p.u(kTileLabel - 2)}, all[i].label, Font::Small, on ? color::text : color::muted, Side::Center);
         p.onTap(whole, [pick, id = std::string(all[i].id)] { pick(id); });
+        if (!more) continue;
+        const float button = p.u(30), disc = p.u(24);
+        const Rect corner{box.right() - button, box.y, button, button};
+        p.canvas.fill({corner.center().x - disc / 2, corner.center().y - disc / 2, disc, disc}, color::background.withAlpha(0.65f), disc / 2);
+        p.iconButton(corner, Icon::More, [more, id = std::string(all[i].id)] { more(id); });
     }
 }
 
