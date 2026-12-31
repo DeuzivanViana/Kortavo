@@ -56,9 +56,9 @@ void dropPointsAfter(Timing& timing, Micros local) {
 }
 
 void repair(Timing& timing) {
-    constexpr Timing kFresh{};
-    timing.rate = finite(timing.rate, kSlowestRate, kFastestRate, kFresh.rate);
-    timing.lasts = finite(timing.lasts, kShortestHit, kLongestHit, kFresh.lasts);
+    const Timing fresh{};
+    timing.rate = finite(timing.rate, kSlowestRate, kFastestRate, fresh.rate);
+    timing.lasts = finite(timing.lasts, kShortestHit, kLongestHit, fresh.lasts);
     timing.shift = finite(timing.shift, -kMostShift, kMostShift, 0);
     timing.every = std::clamp(timing.every, 1, kMostSkipped);
     constexpr Micros kLatest = 1000 * 3600 * kSecond;
