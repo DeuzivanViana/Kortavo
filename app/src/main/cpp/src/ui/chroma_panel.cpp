@@ -87,12 +87,12 @@ private:
     void drawColorsThatGo(Painter& p, Rect rect) {
         const size_t count = edit::keyColorCount(key());
         if (dropper_.isOn()) {
-            p.button(rect.cutLeft(p.u(108)).inset(0, p.u(4)), "Cancel", [this] {
+            p.button(rect.cutLeft(p.u(44)), Icon::Close, "Cancel", [this] {
                 dropper_.stop();
                 place_ = 0;
             });
         } else {
-            p.button(rect.cutLeft(p.u(108)).inset(0, p.u(4)), "Pipette", [this] { takeFromPicture(place_); }, ButtonStyle::Accent, Icon::Pipette);
+            p.button(rect.cutLeft(p.u(44)), Icon::Pipette, "Take a color from the picture", [this] { takeFromPicture(place_); }, ButtonStyle::Accent);
         }
         rect.cutLeft(p.u(8));
         const float dot = p.u(28), step = p.u(37);

@@ -6,6 +6,7 @@
 #include "edit/cuts.h"
 #include "edit/operations.h"
 #include "studio/cover.h"
+#include "ui/density.h"
 #include "ui/panels.h"
 
 namespace kortavo::ui {
@@ -248,7 +249,7 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     const bool landscape = safe.w > safe.h * 1.1f;
     const bool typing = wantsKeyboard();
     if (!typing || safe.h > p.u(420)) drawBar(p, rest.cutTop(p.u(size::bar)));
-    const float below = panel_ ? std::max(p.u(panel_->height()), typing ? 0.0f : p.u(kTimeline + size::toolbar)) : p.u(kTimeline + size::toolbar);
+    const float below = panel_ ? std::max(p.u(panel_->height()) * densityOf(host_.tools().preferences.get().controls).scale, typing ? 0.0f : p.u(kTimeline + size::toolbar)) : p.u(kTimeline + size::toolbar);
     Rect work = landscape ? rest.cutRight(rest.w * 0.5f) : rest.cutBottom(std::min(below, rest.h * 0.62f));
     drawTransport(p, rest.cutBottom(p.u(kTransport)));
     session_.stage().inspect(panel_ && !session_.showsWhole() ? panel_->inspection() : render::Inspection{});
@@ -274,7 +275,7 @@ void EditorScreen::drawGroupBar(Painter& p, Rect rect) {
     };
     p.iconButton(rect.cutLeft(p.u(size::bar)), Icon::Back, leave);
     rect.cutRight(p.u(8));
-    p.button(rect.cutRight(p.u(66)).inset(0, p.u(8)), "Done", leave, ButtonStyle::Accent);
+    p.button(rect.cutRight(p.u(42)).inset(0, p.u(8)), Icon::Check, "Done", leave, ButtonStyle::Accent);
     p.iconButton(rect.cutRight(p.u(42)), session_.showsWhole() ? Icon::Eye : Icon::EyeOff, [this] {
         session_.showWhole(!session_.showsWhole());
         preview_.repaint();
@@ -293,7 +294,7 @@ void EditorScreen::drawBar(Painter& p, Rect rect) {
     if (session_.inGroup()) return drawGroupBar(p, rect);
     p.iconButton(rect.cutLeft(p.u(size::bar)), Icon::Back, [this] { leave(); });
     rect.cutRight(p.u(8));
-    p.button(rect.cutRight(p.u(66)).inset(0, p.u(8)), "Export", [this] {
+    p.button(rect.cutRight(p.u(42)).inset(0, p.u(8)), Icon::Export, "Export", [this] {
         if (session_.project().duration() == 0) {
             session_.say("Add a video or a photo first");
             return;
@@ -302,7 +303,7 @@ void EditorScreen::drawBar(Painter& p, Rect rect) {
         session_.pause();
         export_ = std::make_unique<ExportSheet>(host_, session_, [this] { oldExport_ = std::move(export_); });
     }, ButtonStyle::Accent);
-    p.iconButton(rect.cutRight(p.u(38)), Icon::More, [this] { open(panels::utilities(*this)); });
+    p.iconButton(rect.cutRight(p.u(38)), Icon::Settings, [this] { open(panels::utilities(*this)); });
     const timeline::Canvas& canvas = session_.project().canvas;
     const std::string ratio = std::to_string(canvas.ratioWidth) + ":" + std::to_string(canvas.ratioHeight);
     p.button(rect.cutRight(p.u(56)).inset(0, p.u(8)), ratio, [this] { open(panels::canvas(*this)); }, ButtonStyle::Plain);
@@ -362,12 +363,15 @@ void EditorScreen::jumpButton(Painter& p, const Rect& rect, Icon icon, int direc
 void EditorScreen::drawPanel(Painter& p, Rect rect) {
     p.canvas.fill({rect.x, rect.y, rect.w, p.view.screen.bottom() - rect.y}, color::surface, 0);
     p.onTap(rect, {});
+    const Painter::Dense dense = p.dense(densityOf(host_.tools().preferences.get().controls));
     rect = rect.inset(p.u(size::gutter), 0);
     Rect bar = rect.cutTop(p.u(kPanelBar));
     const Rect done = bar.cutRight(p.u(34));
     p.iconButton(done, Icon::Check, [this] { closePanel(); }, color::accent);
     if (auto forAll = panel_->forAll()) p.button(bar.cutRight(p.u(58)).inset(0, p.u(5)), "To all", std::move(forAll));
-    if (canGoBack()) p.iconButton(bar.cutLeft(p.u(34)).movedBy(-p.u(8), 0), Icon::Back, [this] { goBack(); });
+    auto back = panel_->pageBefore();
+    if (!back && canGoBack()) back = [this] { goBack(); };
+    if (back) p.iconButton(bar.cutLeft(p.u(34)).movedBy(-p.u(8), 0), Icon::Back, std::move(back));
     p.label(bar, panel_->title(), Font::Body, color::text);
     rect.cutBottom(p.u(6));
     panel_->draw(p, rect);

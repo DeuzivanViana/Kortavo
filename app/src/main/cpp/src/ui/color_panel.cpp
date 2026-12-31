@@ -97,10 +97,10 @@ private:
         const bool isKept = std::find(kept.begin(), kept.end(), hexNumber(now_)) != kept.end();
         p.iconButton(rect.cutRight(p.u(36)), isKept ? Icon::Delete : Icon::Add, [this, isKept] { keep(!isKept); });
         rect.cutRight(p.u(4));
-        p.button(rect.cutRight(p.u(104)).inset(0, p.u(3)), dropper_.isOn() ? "Cancel" : "Pipette", [this] {
+        p.button(rect.cutRight(p.u(44)), dropper_.isOn() ? Icon::Close : Icon::Pipette, dropper_.isOn() ? "Cancel" : "Take a color from the picture", [this] {
             if (dropper_.isOn()) dropper_.stop();
             else dropper_.start(session());
-        }, dropper_.isOn() ? ButtonStyle::Plain : ButtonStyle::Accent, Icon::Pipette);
+        }, dropper_.isOn() ? ButtonStyle::Plain : ButtonStyle::Accent);
         rect.cutRight(p.u(8));
         field(p, rect.inset(0, p.u(3)), hexOf(now_), "Color, as #RRGGBB", hexOf(now_), [this](const std::string& text) {
             const std::optional<Color> to = colorFromHex(text);

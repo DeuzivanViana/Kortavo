@@ -109,14 +109,16 @@ std::optional<Micros> longestFor(const Project& project, const Clip& clip) {
     return static_cast<Micros>(static_cast<double>(asset->duration - media->sourceStart) / media->speed);
 }
 
-bool makesSound(const Project& project, const Clip& clip) {
+bool makesSound(const Project& project, const Clip& clip) { return !clip.sound.muted && hasSound(project, clip); }
+
+bool hasSound(const Project& project, const Clip& clip) {
     if (const auto* group = clip.as<GroupContent>()) {
-        return !clip.sound.muted && std::any_of(group->tracks.begin(), group->tracks.end(), [&](const Track& track) {
+        return std::any_of(group->tracks.begin(), group->tracks.end(), [&](const Track& track) {
             return !track.muted && std::any_of(track.clips.begin(), track.clips.end(), [&](const Clip& inside) { return makesSound(project, inside); });
         });
     }
     const auto* media = clip.as<MediaContent>();
-    if (media == nullptr || media->frozen || clip.sound.muted) return false;
+    if (media == nullptr || media->frozen) return false;
     const Asset* asset = project.asset(media->asset);
     return asset != nullptr && asset->hasAudio;
 }

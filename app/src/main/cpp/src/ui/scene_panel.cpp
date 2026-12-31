@@ -36,12 +36,12 @@ public:
         }
         rect.cutBottom(p.u(6));
         Rect buttons = rect.cutBottom(p.u(36));
-        const float width = (buttons.w - 2 * gap) / 3;
-        p.button(buttons.cutLeft(width), "Face camera", [this] { faceCamera(false); });
+        const float small = p.u(44), width = (buttons.w - small - 2 * gap) / 2;
+        p.button(buttons.cutLeft(width), "Face camera", [this] { faceCamera(false); }, ButtonStyle::Plain, Icon::Camera);
         buttons.cutLeft(gap);
-        p.button(buttons.cutLeft(width), "Bring here", [this] { faceCamera(true); });
+        p.button(buttons.cutLeft(width), "Bring here", [this] { faceCamera(true); }, ButtonStyle::Plain, Icon::Enter);
         buttons.cutLeft(gap);
-        p.button(buttons, "Reset", [this] {
+        p.button(buttons, Icon::Reset, "Reset", [this] {
             change([](Clip& c, const edit::Numbers& pose, Micros at) {
                 timeline::Transform& t = c.look.transform;
                 edit::setTogether(pose, edit::Numbers{&t.x, &t.y, &t.z, &t.rotation, &t.tiltX, &t.tiltY}, std::array<float, 6>{}, at);

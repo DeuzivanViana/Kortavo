@@ -37,6 +37,8 @@ public:
     virtual void drawOver(Painter&, const Rect& movie) { (void)movie; }
     // "To all" beside the title; empty: no such button.
     virtual std::function<void()> forAll() { return {}; }
+    // To the page before, in a panel that has several; empty: it shows the first.
+    virtual std::function<void()> pageBefore() { return {}; }
 
     virtual bool wantsKeyboard() const { return false; }
     virtual void onText(std::string_view) {}

@@ -80,7 +80,7 @@ public:
     void draw(Painter& p, Rect rect) override {
         Column rows(p, rect, scroll_, length_);
         for (const std::string_view id : {"exposure", "contrast", "saturation", "temperature", "tint", "highlights", "shadows", "fade", "sharpness", "vignette", "grain"}) animate(p, rows, id);
-        p.button(rows.row(44).inset(0, p.u(3)), "Reset", [this] { apply([](Clip& c) { c.look.adjust = {}; }); });
+        p.button(rows.row(44).inset(0, p.u(3)), "Reset", [this] { apply([](Clip& c) { c.look.adjust = {}; }); }, ButtonStyle::Plain, Icon::Reset);
     }
 
     std::function<void()> forAll() override {

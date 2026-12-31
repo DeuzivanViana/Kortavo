@@ -36,7 +36,7 @@ public:
         p.button(row.cutLeft(half), "Cut at marks", [this] { byMarks(edit::cutAtMarkers, " cuts made", "No mark lies inside of a clip"); }, ButtonStyle::Plain, Icon::Split);
         p.button(row.cutRight(half), "Clips to marks", [this] { byMarks(edit::fitToMarkers, " clips change with the marks", "No clip is long enough to get to a mark"); }, ButtonStyle::Plain, Icon::Film);
         rect.cutTop(p.u(8));
-        p.button(rect.cutTop(p.u(38)), "Clear marks", [this] { studio::clearMarks(session()); });
+        p.button(rect.cutTop(p.u(38)), "Clear marks", [this] { studio::clearMarks(session()); }, ButtonStyle::Plain, Icon::Delete);
     }
 
 private:

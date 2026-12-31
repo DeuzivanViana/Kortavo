@@ -14,7 +14,7 @@ using Json = nlohmann::json;
 // and "frameLimit" were "preview" and "sixtyFrames" before both became careful with the battery.
 template <typename P, typename Visit>
 void describe(P& p, Visit visit) {
-    visit("theme", p.theme); visit("previewSpeed", p.preview); visit("vibration", p.vibration); visit("snapping", p.snapping);
+    visit("theme", p.theme); visit("previewSpeed", p.preview); visit("controls", p.controls); visit("vibration", p.vibration); visit("snapping", p.snapping);
     visit("thirds", p.thirds); visit("safeAreas", p.safeAreas); visit("scopes", p.scopes); visit("health", p.health); visit("ratioWidth", p.ratioWidth); visit("ratioHeight", p.ratioHeight);
     visit("formatOfFirst", p.formatOfFirst); visit("shortSide", p.shortSide); visit("framesPerSecond", p.framesPerSecond); visit("codec", p.codec); visit("quality", p.quality);
     visit("frameLimit", p.sixtyFrames); visit("layerSnapping", p.layerSnapping); visit("pointLens", p.pointLens); visit("pointSnapping", p.pointSnapping); visit("pointLock", p.pointLock); visit("colors", p.colors);

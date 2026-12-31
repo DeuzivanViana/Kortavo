@@ -215,7 +215,7 @@ void SceneMap::drawCamera(Painter& p, const render::Scene& scene) const {
 // ---------------------------------------------------------------- fingers
 
 void SceneMap::noteTouches(Painter& p, std::vector<Handle> handles) {
-    p.onDrag(map_, {.begin = [this, handles = std::move(handles), reach = p.u(kReach)](Point at) {
+    p.onDrag(map_, {.begin = [this, handles = std::move(handles), reach = kReach * p.view.unit](Point at) {
                         session_.pause();
                         held_.reset();
                         start_ = window_.middle;

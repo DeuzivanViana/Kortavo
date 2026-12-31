@@ -12,7 +12,7 @@
 
 namespace kortavo::ui {
 
-enum class Font { Small, Body, Title };
+enum class Font { Small, Body, Title, Dense };  // Dense: Body where parts are smaller
 
 // What the screens draw on, in pixels. platform/ implements it with OpenGL, and the tests write down what is drawn.
 class Canvas {

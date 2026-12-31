@@ -32,6 +32,11 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Contour: return R"(<path d="M9 4H15L20 12L15 20H9L4 12Z"/><circle cx="12" cy="12" r="2.8"/>)";
         case Icon::Select: return R"(<rect stroke-dasharray="3 2.6" x="4" y="4" width="16" height="16" rx="2"/><circle fill="#fff" cx="12" cy="12" r="1.6"/>)";
         case Icon::Next: return R"(<path d="M8.5 6L14.5 12L8.5 18M18 6.5V17.5"/>)";
+        case Icon::Reset: return R"(<path d="M4.8 4.8V9.5H9.5M5.4 9.3A7.6 7.6 0 1 1 4.6 14"/>)";
+        case Icon::FlipDown: return R"(<path d="M3.5 12H20.5M7 9L17 3.5V9ZM7 15L17 20.5V15Z"/>)";
+        case Icon::CenterAcross: return R"(<rect x="5" y="7.5" width="14" height="9" rx="2"/><path d="M12 3V21"/>)";
+        case Icon::CenterDown: return R"(<rect x="7.5" y="5" width="9" height="14" rx="2"/><path d="M3 12H21"/>)";
+        case Icon::Package: return R"(<path d="M12 3.5L19.5 7.5V16.5L12 20.5L4.5 16.5V7.5ZM4.5 7.5L12 11.5L19.5 7.5M12 11.5V20.5"/>)";
         case Icon::Close: return R"(<path d="M6 6L18 18M18 6L6 18"/>)";
         case Icon::Check: return R"(<path stroke-width="2.4" d="M5.5 12.5L10 17L18.5 7.5"/>)";
         case Icon::More: return R"(<g fill="#fff"><circle cx="12" cy="5.5" r="0.9"/><circle cx="12" cy="12" r="0.9"/><circle cx="12" cy="18.5" r="0.9"/></g>)";
@@ -44,7 +49,7 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Export: return R"(<path d="M12 15.5V4M7.5 8.2L12 3.8L16.5 8.2M4.5 14V17.5A2.5 2.5 0 0 0 7 20H17A2.5 2.5 0 0 0 19.5 17.5V14"/>)";
         case Icon::Share: return R"(<circle cx="17.5" cy="5.8" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="18.2" r="2.5"/><path d="M8.2 10.8L15.3 7M8.2 13.2L15.3 17"/>)";
         case Icon::Save: return R"(<path d="M12 4V15M7.5 10.8L12 15.2L16.5 10.8M4.5 14V17.5A2.5 2.5 0 0 0 7 20H17A2.5 2.5 0 0 0 19.5 17.5V14"/>)";
-        case Icon::Settings: return R"(<path d="M4 7H10M15 7H20M4 17H9M14 17H20"/><circle cx="12.5" cy="7" r="2.4"/><circle cx="11.5" cy="17" r="2.4"/>)";
+        case Icon::Settings: return R"(<path d="M10.1 5.8L10.5 3.2L13.5 3.2L13.9 5.8L15.1 6.3L17.1 4.7L19.3 6.9L17.7 8.9L18.2 10.1L20.8 10.5L20.8 13.5L18.2 13.9L17.7 15.1L19.3 17.1L17.1 19.3L15.1 17.7L13.9 18.2L13.5 20.8L10.5 20.8L10.1 18.2L8.9 17.7L6.9 19.3L4.7 17.1L6.3 15.1L5.8 13.9L3.2 13.5L3.2 10.5L5.8 10.1L6.3 8.9L4.7 6.9L6.9 4.7L8.9 6.3Z"/><circle cx="12" cy="12" r="2.7"/>)";
         case Icon::Split: return R"(<path d="M12 3.5V20.5M8.5 6.5H5.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H8.5M15.5 6.5H18.5A1.5 1.5 0 0 1 20 8V16A1.5 1.5 0 0 1 18.5 17.5H15.5"/>)";
         case Icon::Delete: return R"(<path d="M4.5 7H19.5M9 7V5.5A1.5 1.5 0 0 1 10.5 4H13.5A1.5 1.5 0 0 1 15 5.5V7M6.5 7L7.3 18A2.2 2.2 0 0 0 9.5 20H14.5A2.2 2.2 0 0 0 16.7 18L17.5 7M10.2 11V16M13.8 11V16"/>)";
         case Icon::Duplicate: return R"(<rect x="8.5" y="8.5" width="12" height="12" rx="2.8"/><path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6V13A2.5 2.5 0 0 0 6 15.5H8.5"/>)";

@@ -417,7 +417,8 @@ void ToolBar::draw(Painter& p, const Rect& rect) {
         x += place.w;
         if (!p.visible(place)) continue;
         const bool unlinked = tool->icon == Icon::Link && !session.project().linked;
-        drawTool(p, place, unlinked ? Icon::Unlink : tool->icon, tool->label, color::text, [this, tool] { tool->run(desk_); });
+        const bool silent = tool->icon == Icon::Volume && clip != nullptr && clip->sound.muted;
+        drawTool(p, place, unlinked ? Icon::Unlink : silent ? Icon::Mute : tool->icon, tool->label, color::text, [this, tool] { tool->run(desk_); });
     }
 }
 

@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <optional>
+
 #include "edit/operations.h"
 #include "studio/rhythm.h"
 #include "studio/cover.h"
@@ -18,6 +21,10 @@ struct Utility {
     Icon icon;
     std::string_view label;
     void (*run)(Desk&);
+    bool (*isOn)(Desk&) = nullptr;  // for what stays on until it is tapped again
+    // While it is on, where that is not the same.
+    std::optional<Icon> iconOn = std::nullopt;
+    std::string_view labelOn = {};
 };
 
 void savePicture(Desk& desk) {
@@ -50,14 +57,24 @@ void takeAlong(Desk& desk) {
     studio::packProject(host.tools(), host.worker(), session.id(), session.project().name, [&host](const Status& status, const std::string& path) { offerPackage(host, status, path); });
 }
 
+bool anyVideo(const Project& project, bool (*is)(const Project&, const timeline::Clip&)) {
+    const std::vector<timeline::Clip>& clips = project.main().clips;
+    return std::any_of(clips.begin(), clips.end(), [&](const timeline::Clip& clip) { return is(project, clip); });
+}
+
+bool areVideosMuted(Desk& desk) {
+    const Project& project = desk.session().project();
+    return anyVideo(project, timeline::hasSound) && !anyVideo(project, timeline::makesSound);
+}
+
 void muteVideos(Desk& desk) {
     Session& session = desk.session();
-    bool sounds = false;
-    for (const timeline::Clip& clip : session.project().main().clips) sounds |= !clip.sound.muted;
-    session.change([sounds](Project& project) {
-        for (timeline::Clip& clip : project.main().clips) clip.sound.muted = sounds;
+    if (!anyVideo(session.project(), timeline::hasSound)) return session.say("No video in the main track has sound");
+    const bool mute = !areVideosMuted(desk);
+    session.change([mute](Project& project) {
+        for (timeline::Clip& clip : project.main().clips) clip.sound.muted = mute;
     });
-    session.say(sounds ? "The videos are silent now" : "The videos can be heard again");
+    session.say(mute ? "The videos are silent now" : "The videos can be heard again");
 }
 
 template <int direction>
@@ -98,25 +115,30 @@ void toggle(Desk& desk) {
     desk.host().tools().preferences.change([](storage::Preferences& to) { to.*member = !(to.*member); });
 }
 
+template <bool storage::Preferences::* member>
+bool isOn(Desk& desk) {
+    return desk.host().tools().preferences.get().*member;
+}
+
 constexpr Utility kUtilities[] = {
     {Icon::Settings, "Settings", [](Desk& desk) { desk.showSettings(); }},
     {Icon::Split, "Cut silences", [](Desk& desk) { studio::cutSilences(desk.session(), desk.host().worker()); }},
     {Icon::Snapshot, "Picture", savePicture},
-    {Icon::Mute, "Mute videos", muteVideos},
+    {Icon::Volume, "Mute videos", muteVideos, areVideosMuted, Icon::Mute, "Videos muted"},
     {Icon::Picture, "Photo times", evenPictures},
     {Icon::Ratio, "Format", [](Desk& desk) { desk.open(canvas(desk)); }},
-    {Icon::Crop, "Thirds", toggle<&storage::Preferences::thirds>},
-    {Icon::Mask, "Safe areas", toggle<&storage::Preferences::safeAreas>},
-    {Icon::Level, "Scopes", toggle<&storage::Preferences::scopes>},
+    {Icon::Crop, "Thirds", toggle<&storage::Preferences::thirds>, isOn<&storage::Preferences::thirds>},
+    {Icon::Mask, "Safe areas", toggle<&storage::Preferences::safeAreas>, isOn<&storage::Preferences::safeAreas>},
+    {Icon::Level, "Scopes", toggle<&storage::Preferences::scopes>, isOn<&storage::Preferences::scopes>},
     {Icon::Previous, "Frame back", step<-1>},
     {Icon::Next, "Frame on", step<1>},
     {Icon::Beat, "Clear marks", clearMarkers},
     {Icon::Caption, "Captions", [](Desk& desk) { desk.open(captions(desk)); }},
     {Icon::Edit, "Rename", rename},
     {Icon::Duplicate, "Copy", duplicate},
-    {Icon::Export, "Take along", takeAlong},
+    {Icon::Package, "Take along", takeAlong},
     {Icon::Film, "Details", showDetails},
-    {Icon::Speed, "Player stats", toggle<&storage::Preferences::health>},
+    {Icon::Speed, "Player stats", toggle<&storage::Preferences::health>, isOn<&storage::Preferences::health>},
 };
 
 class UtilityPanel final : public Panel {
@@ -131,17 +153,12 @@ public:
         const float gap = p.u(8), width = (rect.w - gap * (kColumns - 1)) / kColumns, height = p.u(58);
         const Painter::Clipped clipped = p.clip(rect);
         p.scroll(rect, scroll_, static_cast<float>((std::size(kUtilities) + kColumns - 1) / kColumns) * (height + gap), Axis::Down);
-        const storage::Preferences& preferences = host().tools().preferences.get();
         for (size_t i = 0; i < std::size(kUtilities); i++) {
             const Utility& utility = kUtilities[i];
             const Rect place{rect.x + static_cast<float>(i % kColumns) * (width + gap), rect.y + static_cast<float>(i / kColumns) * (height + gap) - scroll_.at, width, height};
             if (!p.visible(place)) continue;
-            const bool on = (utility.label == "Thirds" && preferences.thirds) || (utility.label == "Safe areas" && preferences.safeAreas) || (utility.label == "Scopes" && preferences.scopes) || (utility.label == "Player stats" && preferences.health);
-            p.canvas.fill(place, on ? color::accent : color::raised, p.u(radius::medium));
-            Rect inner = place.inset(p.u(3), p.u(6));
-            p.icon(inner.cutTop(p.u(26)), utility.icon, on ? color::onAccent : color::text);
-            p.label(inner, utility.label, Font::Small, on ? color::onAccent : color::muted, Side::Center);
-            p.onTap(place, [this, &utility] { utility.run(desk_); });
+            const bool on = utility.isOn != nullptr && utility.isOn(desk_);
+            p.tile(place, on ? utility.iconOn.value_or(utility.icon) : utility.icon, on && !utility.labelOn.empty() ? utility.labelOn : utility.label, on, [this, &utility] { utility.run(desk_); });
         }
     }
 

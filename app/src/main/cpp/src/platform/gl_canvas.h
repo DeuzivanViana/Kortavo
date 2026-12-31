@@ -78,8 +78,8 @@ private:
     gl::Program program_;
     GLuint buffer_ = 0, layout_ = 0;
     FontBook fonts_;
-    FontBook::Face faces_[3];
-    float heights_[3] = {};
+    FontBook::Face faces_[4];
+    float heights_[4] = {};
     std::vector<Vertex> vertices_;
     std::vector<Part> parts_;
     std::optional<ui::Rect> clip_;

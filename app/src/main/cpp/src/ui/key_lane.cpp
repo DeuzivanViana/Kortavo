@@ -24,7 +24,7 @@ void KeyLane::draw(Painter& p, Rect rect) {
         }, color::text, possible);
     };
 
-    p.button(rect.cutRight(p.u(58)).inset(0, p.u(2)), "Flow", [this, enough = times.size() > 1] {
+    p.button(rect.cutRight(p.u(42)).inset(0, p.u(2)), Icon::Smooth, "Flow: do not stop at each keyframe", [this, enough = times.size() > 1] {
         if (!enough) return session_.say("Set keyframes at two moments first");
         session_.change([this](timeline::Project& project) { edit::flow(edit::poseOf(*project.clip(session_.selection()))); });
         session_.say("The movement no longer stops at each keyframe");

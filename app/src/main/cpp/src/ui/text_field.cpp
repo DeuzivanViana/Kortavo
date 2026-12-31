@@ -17,7 +17,7 @@ std::vector<Line> linesOf(Painter& p, std::string_view text, float width) {
     size_t from = 0;
     while (true) {
         const size_t end = std::min(text.find('\n', from), text.size());
-        size_t fits = from + p.canvas.fitLength(Font::Body, text.substr(from, end - from), width);
+        size_t fits = from + p.canvas.fitLength(p.font(Font::Body), text.substr(from, end - from), width);
         if (fits < end) {
             const size_t space = text.rfind(' ', fits);
             if (space != std::string_view::npos && space > from) fits = space + 1;
@@ -64,7 +64,7 @@ bool TextField::onKey(Key key) {
 void TextField::draw(Painter& p, const Rect& rect, std::string_view hint) {
     p.canvas.fill(rect, color::raised, p.u(radius::medium));
     const Rect inner = rect.inset(p.u(12), p.u(9));
-    const float lineHeight = p.canvas.textHeight(Font::Body) * 1.2f;
+    const float lineHeight = p.canvas.textHeight(p.font(Font::Body)) * 1.2f;
     const std::vector<Line> lines = linesOf(p, text_, inner.w - p.u(4));
 
     size_t caretLine = 0;
@@ -76,12 +76,12 @@ void TextField::draw(Painter& p, const Rect& rect, std::string_view hint) {
         if (text_.empty()) p.label({inner.x, top, inner.w, lineHeight}, hint, Font::Body, color::faint);
         for (size_t i = 0; i < lines.size(); i++) {
             const std::string_view shown = std::string_view(text_).substr(lines[i].from, lines[i].to - lines[i].from);
-            p.canvas.text(Font::Body, shown, {inner.x, top + static_cast<float>(i) * lineHeight}, color::text);
+            p.canvas.text(p.font(Font::Body), shown, {inner.x, top + static_cast<float>(i) * lineHeight}, color::text);
         }
         p.lookAgainIn(0.25f);
         if (std::fmod(p.seconds, 1.0) < 0.55) {
             const Line& line = lines[caretLine];
-            const float x = inner.x + p.canvas.textWidth(Font::Body, std::string_view(text_).substr(line.from, caret_ - line.from));
+            const float x = inner.x + p.canvas.textWidth(p.font(Font::Body), std::string_view(text_).substr(line.from, caret_ - line.from));
             p.canvas.fill({x, top + static_cast<float>(caretLine) * lineHeight, p.u(1.6f), lineHeight}, color::accent, 0);
         }
     }

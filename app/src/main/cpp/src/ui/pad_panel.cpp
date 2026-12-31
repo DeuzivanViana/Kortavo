@@ -84,7 +84,7 @@ void PadPanel::drawValue(Painter& p, Rect rect, const timeline::Property& proper
                         held_ = !session().mayMove(clip().id);
                         start_.x = property.of(clip())->at(local());
                     },
-                    .move = [this, &property, view, unit = p.u(1)](Point, Point delta) {
+                    .move = [this, &property, view, unit = p.view.unit](Point, Point delta) {
                         if (held_) return;
                         const float step = property.unit == timeline::Unit::Factor ? 1 / kScrubFactor : property.unit == timeline::Unit::Degrees ? kScrubTurn : kScrubPart;
                         const float to = view.fromSlider(view.toSlider(start_.x) + delta.x / unit * pace_ * step);
@@ -149,7 +149,7 @@ void PadPanel::drawPad(Painter& p, const Rect& rect, const PadWay& way) {
                         start_ = {valueOf(way.ids[0]), way.ids[1].empty() ? 0 : valueOf(way.ids[1])};
                         turned_ = 0;
                     },
-                    .move = [this, way, middle, unit = p.u(1)](Point at, Point delta) { drag(way, at, delta, middle, unit); },
+                    .move = [this, way, middle, unit = p.view.unit](Point at, Point delta) { drag(way, at, delta, middle, unit); },
                     .end = [this](Point) { session().release(); }});
 }
 

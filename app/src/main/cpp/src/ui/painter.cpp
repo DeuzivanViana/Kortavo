@@ -63,6 +63,7 @@ void Painter::scroll(const Rect& rect, Scroll& scroll, float length, Axis axis) 
 
 void Painter::label(const Rect& rect, std::string_view text, Font font, Color color, Side side) {
     if (rect.w <= 0) return;
+    font = this->font(font);
     std::string shortened;
     float width = canvas.textWidth(font, text);
     if (width > rect.w + 1) {
@@ -75,6 +76,7 @@ void Painter::label(const Rect& rect, std::string_view text, Font font, Color co
 }
 
 float Painter::paragraph(const Rect& rect, std::string_view text, Font font, Color color, bool draw) {
+    font = this->font(font);
     const float lineHeight = canvas.textHeight(font) * 1.15f;
     float y = rect.y;
     while (!text.empty()) {
@@ -100,14 +102,18 @@ void Painter::iconButton(const Rect& rect, Icon what, Action action, Color color
     if (enabled) onTap(rect, std::move(action));
 }
 
+std::pair<Rect, Color> Painter::face(const Rect& rect, ButtonStyle style) {
+    const Rect seen = rect.inset(0, std::max((rect.h - u(size::face)) / 2, 0.0f));
+    canvas.fill(seen, style == ButtonStyle::Accent ? color::accent : color::raised, u(radius::medium));
+    return {seen, style == ButtonStyle::Danger ? color::danger : style == ButtonStyle::Accent ? color::onAccent : color::text};
+}
+
 void Painter::button(const Rect& rect, std::string_view text, Action action, ButtonStyle style, std::optional<Icon> what) {
-    const Color back = style == ButtonStyle::Accent ? color::accent : color::raised;
-    const Color front = style == ButtonStyle::Danger ? color::danger : style == ButtonStyle::Accent ? color::onAccent : color::text;
-    canvas.fill(rect, back, u(radius::medium));
-    Rect inner = rect.inset(u(8), 0);
+    const auto [seen, front] = face(rect, style);
+    Rect inner = seen.inset(u(8), 0);
     if (what) {
-        const float width = std::min(canvas.textWidth(Font::Body, text) + u(size::icon + 8), inner.w);
-        inner = {rect.x + (rect.w - width) / 2, rect.y, width, rect.h};
+        const float width = std::min(canvas.textWidth(font(Font::Body), text) + u(size::icon + 8), inner.w);
+        inner = {seen.x + (seen.w - width) / 2, seen.y, width, seen.h};
         icon(inner.cutLeft(u(size::icon)), *what, front);
         inner.cutLeft(u(8));
     }
@@ -115,9 +121,28 @@ void Painter::button(const Rect& rect, std::string_view text, Action action, But
     onTap(rect, std::move(action));
 }
 
+void Painter::button(const Rect& rect, Icon what, std::string_view name, Action action, ButtonStyle style) {
+    const auto [seen, front] = face(rect, style);
+    icon(seen, what, front);
+    onTap(rect, std::move(action));
+    if (say) onHold(rect, {.begin = [say = say, name = std::string(name)](Point) { say(name); }, .move = {}, .end = {}});
+}
+
+void Painter::tile(const Rect& rect, Icon what, std::string_view name, bool on, Action action) {
+    canvas.fill(rect, on ? color::accent : color::raised, u(radius::medium));
+    const float text = canvas.textHeight(Font::Small), space = (rect.h - u(size::icon) - text) / 3;
+    Rect inner = rect.inset(u(3), 0);
+    inner.cutTop(space);
+    icon(inner.cutTop(u(size::icon)), what, on ? color::onAccent : color::text);
+    inner.cutTop(space);
+    label(inner.cutTop(text), name, Font::Small, on ? color::onAccent : color::muted, Side::Center);
+    onTap(rect, std::move(action));
+}
+
 void Painter::chip(const Rect& rect, std::string_view text, bool on, Action action) {
-    canvas.fill(rect, on ? color::accent : color::raised, rect.h / 2);
-    label(rect, text, Font::Body, on ? color::onAccent : color::text, Side::Center);
+    const Rect seen = rect.inset(0, std::max((rect.h - u(size::chip)) / 2, 0.0f));
+    canvas.fill(seen, on ? color::accent : color::raised, seen.h / 2);
+    label(seen, text, Font::Body, on ? color::onAccent : color::text, Side::Center);
     onTap(rect, std::move(action));
 }
 
@@ -155,19 +180,20 @@ void Painter::slider(const Rect& rect, std::string_view text, float value, const
     const float at = placeOf(value), neutral = placeOf(range.neutral);
     canvas.fill(line, color::line, line.h / 2);
     canvas.fill({std::min(at, neutral), line.y, std::abs(at - neutral), line.h}, color::accent, line.h / 2);
-    const float knob = u(16);
+    const float knob = density_.knob * view.unit;
     canvas.fill({at - knob / 2, rect.center().y - knob / 2, knob, knob}, color::bright, knob / 2);
 
     const auto settle = [range, length](float v) { return std::abs(v - range.neutral) < length * kStick ? range.neutral : std::clamp(v, range.from, range.to); };
-    onTouch({line.x - knob, rect.y, line.w + 2 * knob, rect.h}, [=](Point where) {
+    const float reach = u(16);  // beyond the ends of the line
+    onTouch({line.x - reach, rect.y, line.w + 2 * reach, rect.h}, [=](Point where) {
         change(settle(range.from + (where.x - line.x) / line.w * length));
         done();
     });
-    onDrag({line.x - knob, rect.y, line.w + 2 * knob, rect.h},
+    onDrag({line.x - reach, rect.y, line.w + 2 * reach, rect.h},
            {.begin = {}, .move = [=](Point, Point delta) { change(settle(value + delta.x / line.w * length)); }, .end = [done](Point) { done(); }}, Axis::Across);
     if (!ask) return;
-    const float width = std::min(canvas.textWidth(Font::Body, shown.text), number.w);
-    canvas.fill({number.right() - width, number.center().y + canvas.textHeight(Font::Body) / 2 + u(1), width, u(0.8f)}, color::line, 0);
+    const float width = std::min(canvas.textWidth(font(Font::Body), shown.text), number.w);
+    canvas.fill({number.right() - width, number.center().y + canvas.textHeight(font(Font::Body)) / 2 + u(1), width, u(0.8f)}, color::line, 0);
     onTap({line.right() + u(6), rect.y, rect.right() - line.right() - u(6), rect.h}, [=, ask = ask, title = std::string(text)] {
         ask(title, shown.text, [=](const std::string& typed) {
             const std::optional<float> to = shown.parse(typed);

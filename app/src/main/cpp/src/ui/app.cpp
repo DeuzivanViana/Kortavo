@@ -91,6 +91,7 @@ void App::draw(Canvas& canvas, uint64_t now) {
     const float elapsed = std::min(static_cast<float>(now - std::exchange(lastDraw_, now)) / 1000.0f, 0.05f);
     touch_.beginFrame();
     Painter p(canvas, touch_, view_, static_cast<double>(now) / 1000.0, elapsed);
+    p.say = [this](std::string text) { say(std::move(text)); };
     p.ask = [this](const std::string& title, const std::string& text, std::function<void(const std::string&)> answer) { ask(Dialog::prompt(title, text, "Set", std::move(answer))); };
     theme::now = theme::named(tools_.preferences.get().theme, tools_.phone.prefersDark());
     updateSystemBars();

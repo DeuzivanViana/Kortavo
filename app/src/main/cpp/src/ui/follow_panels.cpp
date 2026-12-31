@@ -267,8 +267,8 @@ public:
         rect.cutBottom(p.u(6));
         const Rect left = buttons.cutLeft((buttons.w - p.u(8)) / 2);
         buttons.cutLeft(p.u(8));
-        p.button(left, "Put on it", [this] { studio::putOnTarget(session(), clip().id); });
-        p.button(buttons, "To keyframes", [this] { studio::turnPinIntoKeys(session(), clip().id); });
+        p.button(left, "Put on it", [this] { studio::putOnTarget(session(), clip().id); }, ButtonStyle::Plain, Icon::Pin);
+        p.button(buttons, "To keyframes", [this] { studio::turnPinIntoKeys(session(), clip().id); }, ButtonStyle::Plain, Icon::Keyframe);
         Column rows(p, rect, scroll_, length_);
         toggle(p, rows.row(), "Position", pin.place, change([](timeline::Pin& to) { to.place = !to.place; }));
         toggle(p, rows.row(), "Size", pin.size, change([](timeline::Pin& to) { to.size = !to.size; }));

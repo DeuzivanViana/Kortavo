@@ -5,6 +5,7 @@
 #include "base/files.h"
 #include "edit/operations.h"
 #include "studio/work_notice.h"
+#include "ui/density.h"
 #include "ui/export_choices.h"
 #include "ui/facts.h"
 
@@ -97,6 +98,7 @@ void ExportSheet::draw(Painter& p, const Rect& safe) {
     const float width = std::min(rest.w, p.u(480));
     rest = Rect{rest.x + (rest.w - width) / 2, rest.y, width, rest.h}.inset(p.u(size::gutter), 0);
     rest.cutBottom(p.u(size::gutter));
+    const Painter::Dense dense = p.dense(densityOf(host_.tools().preferences.get().controls));
     switch (step_) {
         case Step::Settings: drawSettings(p, rest); break;
         case Step::Running: drawRunning(p, rest); break;
@@ -140,7 +142,7 @@ void ExportSheet::drawDone(Painter& p, Rect rest) {
     p.icon(mark, Icon::Check, color::onAccent, 44);
     p.label(rest.cutTop(p.u(30)), files::nameOf(path_), Font::Body, color::text, Side::Center);
     p.label(rest.cutTop(p.u(24)), place_.empty() ? "Not in the gallery yet: save it to a folder" : "Saved in " + place_, Font::Small, color::muted, Side::Center);
-    p.button(rest.cutBottom(p.u(48)), "Back to the editor", close_);
+    p.button(rest.cutBottom(p.u(48)), "Back to the editor", close_, ButtonStyle::Plain, Icon::Back);
     rest.cutBottom(p.u(10));
     Rect row = rest.cutBottom(p.u(48));
     const float half = (row.w - p.u(10)) / 2;

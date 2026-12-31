@@ -46,17 +46,17 @@ public:
         const std::vector<std::string> languages = captions::languagesOf(session().project());
         if (std::find(languages.begin(), languages.end(), language_) == languages.end()) language_ = languages.empty() ? "" : languages.front();
 
-        Rect buttons = rect.cutTop(p.u(38));
+        Rect buttons = rect.cutTop(p.u(50));
         const float gap = p.u(8), width = (buttons.w - 4 * gap) / 5;
-        const auto button = [&](std::string_view label, Painter::Action action, ButtonStyle style = ButtonStyle::Plain) {
-            p.button(buttons.cutLeft(width), label, std::move(action), style);
+        const auto button = [&](Icon icon, std::string_view label, Painter::Action action, bool first = false) {
+            p.tile(buttons.cutLeft(width), icon, label, first, std::move(action));
             buttons.cutLeft(gap);
         };
-        button("Add", [this] { add(); }, ButtonStyle::Accent);
-        button("Style", [this] { restyle([](Desk& desk) { return ui::panels::text(desk, false); }); });
-        button("Motion", [this] { restyle(animation); });
-        button("Import", [this] { import(); });
-        button("Export", [this] { chooseFormat(); });
+        button(Icon::Add, "Add", [this] { add(); }, true);
+        button(Icon::Style, "Style", [this] { restyle([](Desk& desk) { return ui::panels::text(desk, false); }); });
+        button(Icon::Animation, "Motion", [this] { restyle(animation); });
+        button(Icon::Import, "Import", [this] { import(); });
+        button(Icon::Export, "Export", [this] { chooseFormat(); });
         rect.cutTop(p.u(8));
         if (!languages.empty()) {
             drawLanguages(p, rect.cutTop(p.u(34)), languages);

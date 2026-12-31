@@ -133,7 +133,7 @@ private:
         p.canvas.fill({middle.x - side / 2, middle.y - side / 2, side, side}, color::accent, side / 2);
         p.label({rect.x, rect.bottom() - p.u(20), rect.w, p.u(16)}, name, Font::Small, color::muted, Side::Center);
         p.onDrag(rect, {.begin = [this](Point) { begin(); },
-                        .move = [move, unit = p.u(1)](Point, Point delta) { move({delta.x / unit, delta.y / unit}); },
+                        .move = [move, unit = p.view.unit](Point, Point delta) { move({delta.x / unit, delta.y / unit}); },
                         .end = [this](Point) { session().release(); }});
     }
 
@@ -201,7 +201,7 @@ private:
         p.button(rect.cutBottom(p.u(38)), "Stand still", [this] { apply([](Clip& c) {
             const Color fog = c.as<CameraContent>()->fogColor;
             c.content = CameraContent{.fogColor = fog};
-        }); });
+        }); }, ButtonStyle::Plain, Icon::Reset);
         rect.cutBottom(p.u(6));
         Column rows(p, rect, rows_, length_);
         const std::span<const edit::CameraMove> moves = edit::cameraMoves();

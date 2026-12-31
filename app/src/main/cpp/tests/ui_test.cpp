@@ -35,18 +35,19 @@ public:
         Point at;
     };
     std::vector<Text> texts;
+    std::vector<std::pair<Icon, Point>> icons;
     std::vector<Rect> outlines;
     std::vector<std::pair<Rect, Color>> fills;
 
     void fill(const Rect& rect, Color color, float) override { fills.push_back({rect, color}); }
     void outline(const Rect& rect, Color, float, float) override { outlines.push_back(rect); }
     void line(Point, Point, Color, float) override {}
-    void icon(Icon, const Rect&, Color) override {}
+    void icon(Icon icon, const Rect& rect, Color) override { icons.push_back({icon, rect.center()}); }
     void text(Font font, std::string_view text, Point topLeft, Color) override {
         texts.push_back({std::string(text), {topLeft.x + textWidth(font, text) / 2, topLeft.y + textHeight(font) / 2}});
     }
     float textWidth(Font font, std::string_view text) override { return static_cast<float>(text.size()) * textHeight(font) / 2; }
-    float textHeight(Font font) const override { return font == Font::Small ? 11.0f : font == Font::Body ? 14.0f : 18.0f; }
+    float textHeight(Font font) const override { return font == Font::Small ? 11.0f : font == Font::Body ? 14.0f : font == Font::Dense ? 12.0f : 18.0f; }
     size_t fitLength(Font font, std::string_view text, float width) override { return std::min(text.size(), static_cast<size_t>(width / textHeight(font) * 2)); }
     void picture(const std::shared_ptr<const Pixels>&, const Rect&, float) override {}
     void movie(unsigned, const Rect&) override {}
@@ -68,11 +69,18 @@ public:
         now_ += 16;
         app.update(now_);
         canvas_.texts.clear();
+        canvas_.icons.clear();
         canvas_.outlines.clear();
         canvas_.fills.clear();
         app.draw(canvas_, now_);
     }
     bool sees(const std::string& text) const { return find(text) != nullptr; }
+    bool sees(Icon icon) const { return find(icon) != nullptr; }
+    void tap(Icon icon) {
+        const std::pair<Icon, Point>* found = find(icon);
+        if (found == nullptr) check::fail(__FILE__, __LINE__, "an icon is not on the screen");
+        else tap(found->second);
+    }
     // Where the lines of the marks are.
     std::vector<float> marks() const {
         std::vector<float> places;
@@ -114,8 +122,13 @@ public:
         app.onPointer(PointerAction::Up, at, now_);
         look();
     }
-    void hold(const std::string& text) {
-        const Point at = placeOf(text);
+    void hold(const std::string& text) { hold(placeOf(text)); }
+    void hold(Icon icon) {
+        const std::pair<Icon, Point>* found = find(icon);
+        if (found == nullptr) check::fail(__FILE__, __LINE__, "an icon is not on the screen");
+        else hold(Point(found->second));
+    }
+    void hold(Point at) {
         app.onPointer(PointerAction::Down, at, now_);
         for (int i = 0; i < 60; i++) look();
         app.onPointer(PointerAction::Up, at, now_);
@@ -129,6 +142,11 @@ public:
     void importMedia() {
         tap("Add media");
         tap("Choose files");
+    }
+    void addStar() {
+        tap("Shapes");
+        swipe({200, 780}, {200, 700});  // the second row
+        tap("Star");
     }
     void openStarts() { tap(Point{196, 782}); }  // the round button has no words
     void beginProject() {
@@ -159,6 +177,11 @@ private:
         return found == canvas_.texts.rend() ? nullptr : &*found;
     }
 
+    const std::pair<Icon, Point>* find(Icon icon) const {
+        const auto found = std::find_if(canvas_.icons.rbegin(), canvas_.icons.rend(), [&](const auto& drawn) { return drawn.first == icon; });
+        return found == canvas_.icons.rend() ? nullptr : &*found;
+    }
+
     WrittenCanvas canvas_;
     uint64_t now_ = 1000;
 };
@@ -181,7 +204,7 @@ TEST(a_movie_is_made_from_the_first_tap_to_the_file) {
     user.device.phone.choice = {{"content://1", "video.mp4"}};
     user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
-    user.tap("Export");
+    user.tap(Icon::Export);
     CHECK(user.sees("Resolution"));
     user.tap("Export");
     CHECK(user.waitsFor("Your movie is ready"));
@@ -204,7 +227,7 @@ TEST(a_background_is_made_without_any_file) {
     user.tap("Add media");
     CHECK(user.sees("Phone") && user.sees("Choose files"));
     user.tap("Backgrounds");
-    CHECK(user.sees("Backgrounds") && user.sees("Surprise"));
+    CHECK(user.sees("Backgrounds") && user.sees(Icon::Dice));
     user.tap("Waving grid");
     CHECK(user.sees("Background") && user.sees("Distortion") && user.sees("Cells"));
     CHECK(user.waitsFor("0:00.0 / 0:05") || user.sees("Movement"));
@@ -287,8 +310,7 @@ TEST(a_panel_opened_from_another_leads_back_to_it) {
     goBack();  // nothing is selected
 
     // What was chosen from is done with once something is chosen.
-    user.tap("Shapes");
-    user.tap("Star");
+    user.addStar();
     CHECK(user.sees("Copies"));
     goBack();
     CHECK(!user.sees("Copies") && !user.sees("Draw freely"));
@@ -352,7 +374,7 @@ TEST(only_what_is_seen_of_the_gallery_is_brought) {
 TEST(an_empty_project_tells_what_is_missing_in_a_message) {
     User user;
     user.beginProject();
-    user.tap("Export");
+    user.tap(Icon::Export);
     CHECK(user.seesMessage());
 }
 
@@ -422,6 +444,61 @@ TEST(the_room_projects_take_is_shown_and_cleared) {
     user.tap("Clear");
     CHECK(!files::exists(copy));
     CHECK_EQ(size_t{1}, user.device.store.list().size());
+}
+
+TEST(controls_are_small_until_the_user_wants_them_larger) {
+    User user;
+    CHECK(user.device.preferences.get().controls == storage::Preferences::Controls::Compact);
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    const auto rowOfVolume = [&] {
+        user.tap("Edit");
+        user.tap("Volume");
+        const float height = user.placeOf("Fade out").y - user.placeOf("Fade in").y;
+        user.app.onKey(Key::Back);
+        user.look();
+        user.app.onKey(Key::Back);
+        user.look();
+        return height;
+    };
+    const float compact = rowOfVolume();
+    const auto choose = [&](const std::string& name) {
+        user.tap(Icon::Settings);
+        user.tap("Settings");
+        user.tap("Editing");
+        user.tap(name);
+        user.app.onKey(Key::Back);
+        user.look();
+    };
+    choose("Medium");
+    const float medium = rowOfVolume();
+    choose("Large");
+    CHECK(user.device.preferences.get().controls == storage::Preferences::Controls::Large);
+    CHECK_EQ(40.0f, rowOfVolume());
+    CHECK(compact < medium && medium < 40);
+}
+
+TEST(muted_videos_are_seen_on_the_button) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap(Icon::Settings);
+    CHECK(user.sees(Icon::Volume) && !user.sees(Icon::Mute));
+    user.tap("Mute videos");
+    CHECK(user.sees("Videos muted") && user.sees(Icon::Mute));
+    user.tap("Videos muted");
+    CHECK(user.sees("Mute videos") && !user.sees(Icon::Mute));
+}
+
+TEST(the_name_of_a_button_without_words_is_told) {
+    User user;
+    user.beginProject();
+    user.hold(Icon::Export);
+    CHECK(user.sees("Export"));
 }
 
 TEST(the_utilities_are_at_hand_in_the_editor) {
@@ -584,7 +661,7 @@ TEST(shared_files_wait_for_the_export) {
     user.device.phone.onPublish = [&] {
         while (!goesOn) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     };
-    user.tap("Export");
+    user.tap(Icon::Export);
     user.tap("Export");
     CHECK(user.sees("Exporting") && user.device.phone.asked);
     user.device.phone.handed = {{"content://2", "video.mp4"}};
@@ -601,7 +678,7 @@ TEST(shared_files_wait_for_the_export) {
 TEST(an_empty_project_is_not_exported) {
     User user;
     user.beginProject();
-    user.tap("Export");
+    user.tap(Icon::Export);
     CHECK(!user.sees("Resolution"));
     CHECK(user.sees("Add a video or a photo first"));
 }
@@ -659,8 +736,7 @@ TEST(effects_are_stacked_and_points_moved) {
     user.device.phone.choice = {{"content://1", "video.mp4"}};
     user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
-    user.tap("Shapes");
-    user.tap("Star");
+    user.addStar();
     user.app.onKey(Key::Back);
     user.look();
     user.tap("Points");
@@ -702,8 +778,7 @@ TEST(points_are_walked_locked_and_drawn_without_a_magnifier) {
     user.device.phone.choice = {{"content://1", "video.mp4"}};
     user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
-    user.tap("Shapes");
-    user.tap("Star");
+    user.addStar();
     user.app.onKey(Key::Back);
     user.look();
     user.tap("Points");
@@ -730,8 +805,7 @@ TEST(a_clip_is_moved_on_a_pad_and_by_typed_values) {
     user.device.phone.choice = {{"content://1", "video.mp4"}};
     user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
-    user.tap("Shapes");
-    user.tap("Star");
+    user.addStar();
     user.app.onKey(Key::Back);
     user.look();
     user.tap("Transform");
@@ -755,9 +829,9 @@ TEST(a_clip_is_moved_on_a_pad_and_by_typed_values) {
     user.look();
     user.tap("Set");
     CHECK(user.sees("+25%"));
-    user.tap("Center Y");
+    user.tap(Icon::CenterDown);
     CHECK(!user.sees("+25%") && place().y.base() == 0 && place().x.base() > 0.05f);
-    user.tap("Reset");
+    user.tap(Icon::Reset);
     CHECK_EQ(0.0f, place().x.base());
 
     // Only along one axis.
@@ -766,7 +840,7 @@ TEST(a_clip_is_moved_on_a_pad_and_by_typed_values) {
     user.swipe(pad, {pad.x + 60, pad.y + 60});
     CHECK(place().x.base() > 0.05f && place().y.base() == 0);
     const float quick = place().x.base();
-    user.tap("Reset");
+    user.tap(Icon::Reset);
     user.tap("Fine");
     user.tap("Snap");
     user.swipe(pad, {pad.x + 60, pad.y + 60});
@@ -1162,11 +1236,11 @@ TEST(any_color_is_found_in_a_panel_of_its_own) {
     user.tap("RGB");
     CHECK(user.sees("HSV"));
     // The pipette goes with the first way back, the panel with the second.
-    user.tap("Pipette");
-    CHECK(user.sees("Touch a color in the picture") && user.sees("Cancel"));
+    user.tap(Icon::Pipette);
+    CHECK(user.sees("Touch a color in the picture") && user.sees(Icon::Close));
     user.app.onKey(Key::Back);
     user.look();
-    CHECK(user.sees("Pipette"));
+    CHECK(user.sees(Icon::Pipette));
     user.app.onKey(Key::Back);
     user.look();
     CHECK(user.sees("Blurred"));
@@ -1401,8 +1475,7 @@ TEST(a_text_is_pinned_to_what_moves_in_a_video) {
 TEST(layers_are_put_into_a_group_and_edited_inside) {
     User user;
     user.beginProject();
-    user.tap("Shapes");
-    user.tap("Star");
+    user.addStar();
     user.app.onKey(Key::Back);
     user.look();
     user.tap("Select");
@@ -1410,9 +1483,9 @@ TEST(layers_are_put_into_a_group_and_edited_inside) {
     user.tap("Group");
     CHECK(user.sees("Ungroup"));
     user.tap("Open");
-    CHECK(user.sees("Group 1") && user.sees("Done") && !user.sees("Export"));
-    user.tap("Done");
-    CHECK(user.sees("Export") && user.sees("Ungroup"));
+    CHECK(user.sees("Group 1") && user.sees(Icon::Check) && !user.sees(Icon::Export));
+    user.tap(Icon::Check);
+    CHECK(user.sees(Icon::Export) && user.sees("Ungroup"));
     user.tap("Ungroup");
     CHECK(!user.sees("Ungroup"));
 }
@@ -1501,7 +1574,7 @@ void playAbout(unsigned seed, int steps, bool tells) {
         } else if (kind < 90) {
             const int key = upTo(static_cast<int>(std::size(kKeys)));
             if (tells) std::fprintf(stderr, "%u.%d key %d\n", seed, i, key);
-            if (kKeys[key] != Key::Back || !user.sees("Export")) user.app.onKey(kKeys[key]);
+            if (kKeys[key] != Key::Back || !user.sees(Icon::Export)) user.app.onKey(kKeys[key]);
         } else if (kind < 93) {
             user.app.onText(upTo(2) == 0 ? "12.5" : "Ol\u00E1 mundo");
         } else if (kind < 96) {
@@ -1608,7 +1681,7 @@ TEST(nothing_a_finger_does_breaks_a_scene) {
         user.tap(isCamera ? "Camera" : "Rectangle");
         if (isCamera) user.tap(Point{308, 815});
         else user.tap("3D space");
-        CHECK(user.sees("Flow"));
+        CHECK(user.sees(Icon::Smooth));
         for (int i = 0; i < 80; i++) {
             const Point from{within(5, 387), within(60, 825)}, to{within(5, 387), within(60, 825)};
             if (i % 4 == 0) user.tap(Point{from.x, within(450, 825)});

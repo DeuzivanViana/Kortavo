@@ -3,6 +3,7 @@
 #include <array>
 
 #include "base/version.h"
+#include "ui/density.h"
 #include "ui/export_choices.h"
 #include "ui/storage_view.h"
 
@@ -18,6 +19,7 @@ constexpr float kThemeHeight = 104, kEnd = 36;  // the round button of the first
 
 void SettingsView::draw(Painter& p, const Rect& rect) {
     static constexpr std::array<std::string_view, 5> kTabs{"Themes", "Editing", "Export", "This phone", "Storage"};  // as Tab
+    const Painter::Dense dense = p.dense(densityOf(host_.tools().preferences.get().controls));
     Rect rest = rect;
     p.chips(rest.cutTop(p.u(36)), std::span(kTabs).first(storage_ == nullptr ? 4 : 5), static_cast<int>(tab_), tabs_, [this](int i) {
         tab_ = static_cast<Tab>(i);
@@ -84,6 +86,8 @@ void SettingsView::drawEditing(Painter& p, const Rect& rect) {
     storage::PreferencesFile& file = host_.tools().preferences;
     const Preferences& now = file.get();
     Column rows(p, rect, scroll_, length_);
+    static constexpr std::array<std::string_view, 3> kControls{"Compact", "Medium", "Large"};  // as Preferences::Controls
+    choice(p, rows, "Size of sliders and buttons", kControls, static_cast<int>(now.controls), controls_, [](Preferences& to, int i) { to.controls = static_cast<Preferences::Controls>(i); });
     const auto toggle = [&](std::string_view name, bool Preferences::* member) {
         p.toggle(rows.row(44), name, now.*member, [&file, member] { file.change([member](Preferences& to) { to.*member = !(to.*member); }); });
     };

@@ -78,6 +78,7 @@ constexpr float bar = 44;
 constexpr float icon = 20;
 constexpr float gutter = 12;
 constexpr float button = 36;
+constexpr float face = 34, chip = 30;  // what is seen of a button and of a chip is never higher; what is touched may be
 constexpr float toolbar = 54;
 }  // namespace size
 

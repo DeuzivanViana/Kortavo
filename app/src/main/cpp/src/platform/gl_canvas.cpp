@@ -15,7 +15,7 @@ namespace {
 
 constexpr uint64_t kKeepFrames = 240;  // about four seconds
 constexpr uint64_t kTryAgain = 5;  // frames after something could not be made
-constexpr float kSizes[] = {11.5f, 14, 19};  // of ui::Font, in units
+constexpr float kSizes[] = {11.5f, 14, 19, 12.5f};  // of ui::Font, in units
 
 constexpr char kVertex[] = R"(#version 300 es
 layout(location = 0) in vec2 place;

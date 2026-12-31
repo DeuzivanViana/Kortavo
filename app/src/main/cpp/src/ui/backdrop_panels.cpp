@@ -115,7 +115,7 @@ public:
 
     void draw(Painter& p, Rect rect) override {
         Rect bar = rect.cutTop(p.u(34));
-        p.button(bar.cutRight(p.u(108)), "Surprise", [this] { addBackdrop(desk_, anyBackdrop(), where_); }, ButtonStyle::Accent, Icon::Dice);
+        p.button(bar.cutRight(p.u(44)), Icon::Dice, "Surprise me", [this] { addBackdrop(desk_, anyBackdrop(), where_); }, ButtonStyle::Accent);
         bar.cutRight(p.u(8));
         std::vector<std::string_view> names{"Ready", "Saved"};
         for (const std::string_view name : render::patternGroups()) names.push_back(name);

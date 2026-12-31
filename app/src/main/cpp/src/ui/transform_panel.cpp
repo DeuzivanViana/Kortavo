@@ -171,7 +171,7 @@ private:
             }
             case Tab::Scale:
                 drawMap(p, rect, linked_ ? "Swipe up or right to enlarge" : "Across for the width, up for the height");
-                return noteFingers(p, rect, {.begin = [this](Point) { beginSize(); }, .move = [this, unit = p.u(1)](Point, Point delta) { size({delta.x / unit, delta.y / unit}); }, .end = [this](Point) { session().release(); }});
+                return noteFingers(p, rect, {.begin = [this](Point) { beginSize(); }, .move = [this, unit = p.view.unit](Point, Point delta) { size({delta.x / unit, delta.y / unit}); }, .end = [this](Point) { session().release(); }});
             case Tab::Rotate:
                 drawPad(p, rect, kTurn);
                 return name(p, rect.inset(p.u(12), 0), "Go around it", Side::Left);
@@ -275,15 +275,16 @@ private:
         struct Named {
             std::string_view label;
             Painter::Action action;
+            std::optional<Icon> icon = std::nullopt;  // instead of the name
         };
         std::vector<Named> all;
-        const auto change = [&](std::string_view label, std::function<void(Transform&, Micros)> how) {
-            all.push_back({label, [this, how = std::move(how)] { apply([&how, at = local()](Clip& c) { how(c.look.transform, at); }); }});
+        const auto change = [&](std::string_view label, std::function<void(Transform&, Micros)> how, std::optional<Icon> icon = std::nullopt) {
+            all.push_back({label, [this, how = std::move(how)] { apply([&how, at = local()](Clip& c) { how(c.look.transform, at); }); }, icon});
         };
         switch (tab_) {
             case Tab::Move:
-                change("Center X", [carry = carry()](Transform& t, Micros at) { putAt(t, at, carry, 0, carry.carried(t.x.at(at), t.y.at(at)).y); });
-                change("Center Y", [carry = carry()](Transform& t, Micros at) { putAt(t, at, carry, carry.carried(t.x.at(at), t.y.at(at)).x, 0); });
+                change("Center X", [carry = carry()](Transform& t, Micros at) { putAt(t, at, carry, 0, carry.carried(t.x.at(at), t.y.at(at)).y); }, Icon::CenterAcross);
+                change("Center Y", [carry = carry()](Transform& t, Micros at) { putAt(t, at, carry, carry.carried(t.x.at(at), t.y.at(at)).x, 0); }, Icon::CenterDown);
                 break;
             case Tab::Scale:
                 all.push_back({"Fit", [this] { fit(false); }});
@@ -293,8 +294,8 @@ private:
                 const auto quarter = [](float by) { return [by](Transform& t, Micros at) { t.rotation.set(at, std::remainder(t.rotation.at(at) + by, 360.0f)); }; };
                 change("-90°", quarter(-90));
                 change("+90°", quarter(90));
-                change("Mirror", [](Transform& t, Micros) { t.flipX = !t.flipX; });
-                change("Flip", [](Transform& t, Micros) { t.flipY = !t.flipY; });
+                change("Mirror", [](Transform& t, Micros) { t.flipX = !t.flipX; }, Icon::Flip);
+                change("Flip", [](Transform& t, Micros) { t.flipY = !t.flipY; }, Icon::FlipDown);
                 break;
             }
             case Tab::Tilt:
@@ -305,10 +306,12 @@ private:
             apply([ids = idsOf(tab_), at = local()](Clip& c) {
                 for (const std::string_view id : ids) timeline::property(id).of(c)->set(at, timeline::property(id).neutral);
             });
-        }});
+        }, Icon::Reset});
         const float gap = p.u(8), width = (rect.w - gap * static_cast<float>(all.size() - 1)) / static_cast<float>(all.size());
         for (Named& each : all) {
-            p.button(rect.cutLeft(width), each.label, std::move(each.action));
+            const Rect place = rect.cutLeft(width);
+            if (each.icon) p.button(place, *each.icon, each.label, std::move(each.action));
+            else p.button(place, each.label, std::move(each.action));
             rect.cutLeft(gap);
         }
     }

@@ -36,6 +36,14 @@ public:
         };
     }
 
+    std::function<void()> pageBefore() override {
+        if (page_ == Page::Stack) return {};
+        return [this] {
+            stopSearch();
+            page_ = Page::Stack;
+        };
+    }
+
     void draw(Painter& p, Rect rect) override {
         if (page_ == Page::One && open_ >= stack().size()) page_ = Page::Stack;  // undone
         switch (page_) {
@@ -85,14 +93,14 @@ private:
 
     void drawStack(Painter& p, Rect rect) {
         Rect buttons = rect.cutBottom(p.u(40)).inset(0, p.u(2));
-        const float gap = p.u(8), small = p.u(74);
+        const float gap = p.u(8), small = p.u(44);
         const bool copied = !session().copiedEffects().empty();
-        p.button(buttons.cutRight(small), "Paste", [this, copied] {
+        p.button(buttons.cutRight(small), Icon::Paste, "Paste the effects", [this, copied] {
             if (copied) paste();
             else session().say("Copy the effects of a clip first");
         });
         buttons.cutRight(gap);
-        p.button(buttons.cutRight(small), "Copy", [this] {
+        p.button(buttons.cutRight(small), Icon::Duplicate, "Copy the effects", [this] {
             session().copyEffects(stack());
             session().say("Copied. Open the effects of another clip to paste them");
         });
@@ -156,7 +164,6 @@ private:
         const EffectUse& use = stack()[open_];
         const render::EffectEntry* entry = render::findEffect(use.id);
         Rect bar = rect.cutTop(p.u(36));
-        p.iconButton(bar.cutLeft(p.u(30)), Icon::Back, [this] { page_ = Page::Stack; });
         const auto tool = [&](Icon icon, Painter::Action action, Color ink = color::text) { p.iconButton(bar.cutRight(p.u(36)), icon, std::move(action), ink); };
         tool(Icon::Delete, [this] {
             apply([at = open_](Clip& c) { c.look.effects.erase(c.look.effects.begin() + static_cast<std::ptrdiff_t>(at)); });
@@ -167,7 +174,7 @@ private:
             apply([at = open_](Clip& c) { c.look.effects.insert(c.look.effects.begin() + static_cast<std::ptrdiff_t>(at), EffectUse(c.look.effects[at])); });
             show(open_ + 1);
         });
-        tool(Icon::Undo, [this] { reset(); });
+        tool(Icon::Reset, [this] { reset(); });
         tool(use.on ? Icon::Eye : Icon::EyeOff, [this] { apply([at = open_](Clip& c) { c.look.effects[at].on = !c.look.effects[at].on; }); }, use.on ? color::text : color::faint);
         p.label(bar, nameOf(use));
 
@@ -261,7 +268,6 @@ private:
 
     void drawBrowser(Painter& p, Rect rect) {
         Rect bar = rect.cutTop(p.u(34));
-        p.iconButton(bar.cutLeft(p.u(30)), Icon::Back, [this] { page_ = Page::Stack; });
         p.iconButton(bar.cutRight(p.u(34)), searches_ ? Icon::Close : Icon::Search, [this] {
             if (searches_) return stopSearch();
             searches_ = true;

@@ -12,6 +12,8 @@ struct Preferences {
 
     std::string theme;  // an id of ui/theme.h; empty: dark or light, as the phone
     Preview preview = Preview::Smooth;
+    enum class Controls { Compact, Medium, Large };
+    Controls controls = Controls::Compact;  // the size of sliders and buttons in panels and settings
     bool vibration = true, snapping = true;
     bool thirds = false, safeAreas = false, scopes = false, health = false;  // over the preview, never in the movie
     bool sixtyFrames = true;  // the program draws itself no more often; movies have their own number

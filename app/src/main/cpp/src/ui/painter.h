@@ -4,6 +4,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "ui/canvas.h"
 #include "ui/theme.h"
@@ -42,6 +43,13 @@ struct SliderRange {
     float neutral = 0;  // where it sticks a little, and where the filled part begins
 };
 
+// How large parts are, for a place with many of them. density.h knows what the user wants.
+struct Density {
+    float scale = 1;  // of all layout units
+    float knob = 16;  // of a slider, in units of full size
+    Font body = Font::Body;
+};
+
 // Draws the parts all screens are made of and notes in the touch map what they do. Lives for one frame. Rects are in
 // pixels; u() turns layout units into pixels.
 class Painter {
@@ -59,7 +67,26 @@ public:
     // Asks for a line of text over the screen, beginning with one that is there. Empty where nobody can be asked.
     std::function<void(const std::string& title, const std::string& text, std::function<void(const std::string&)> answer)> ask;
 
-    float u(float units) const { return units * view.unit; }
+    // Tells something in a line over the screen. Empty where nobody reads it.
+    std::function<void(std::string)> say;
+
+    float u(float units) const { return units * view.unit * density_.scale; }
+    // The font that takes the place of `wanted` here.
+    Font font(Font wanted) const { return wanted == Font::Body ? density_.body : wanted; }
+
+    // Until the returned object goes, parts are as large as `density` says.
+    class Dense {
+    public:
+        Dense(Painter& painter, const Density& density) : painter_(painter), before_(std::exchange(painter.density_, density)) {}
+        ~Dense() { painter_.density_ = before_; }
+        Dense(const Dense&) = delete;
+        Dense& operator=(const Dense&) = delete;
+
+    private:
+        Painter& painter_;
+        Density before_;
+    };
+    [[nodiscard]] Dense dense(const Density& density) { return Dense(*this, density); }
     // Something is still moving, so another frame must follow at once.
     void keepMoving() { nextFrame_ = 0; }
     // Something will look different after so many seconds, though nobody touches the screen.
@@ -98,9 +125,13 @@ public:
 
     void iconButton(const Rect& rect, Icon icon, Action action, Color color = color::text, bool enabled = true);
     void button(const Rect& rect, std::string_view text, Action action, ButtonStyle style = ButtonStyle::Plain, std::optional<Icon> icon = std::nullopt);
+    // Only the icon, for what one knows without words. A finger held on it is told the name.
+    void button(const Rect& rect, Icon icon, std::string_view name, Action action, ButtonStyle style = ButtonStyle::Plain);
+    // An icon with its name below it.
+    void tile(const Rect& rect, Icon icon, std::string_view name, bool on, Action action);
     // A rounded word that is on or off.
     void chip(const Rect& rect, std::string_view text, bool on, Action action);
-    float chipWidth(std::string_view text) { return canvas.textWidth(Font::Body, text) + u(24); }
+    float chipWidth(std::string_view text) { return canvas.textWidth(font(Font::Body), text) + u(24); }
     // A row of chips that scrolls sideways. `pick` gets the number of one.
     void chips(const Rect& rect, std::span<const std::string_view> labels, int current, Scroll& scroll, const std::function<void(int)>& pick);
     void toggle(const Rect& rect, std::string_view text, bool on, Action action);
@@ -111,6 +142,10 @@ public:
 private:
     Rect touchable(const Rect& rect) const;
 
+    // The part of a button that is seen, and its color.
+    std::pair<Rect, Color> face(const Rect& rect, ButtonStyle style);
+
+    Density density_;
     std::optional<Rect> clip_;
     float nextFrame_ = 1;
 };

@@ -83,6 +83,8 @@ std::set<AssetId> usedAssets(const Project& project);
 // The longest a clip can be from where it begins in its file or its group; nothing for what has no end, such as pictures.
 std::optional<Micros> longestFor(const Project& project, const Clip& clip);
 bool makesSound(const Project& project, const Clip& clip);
+// Whether there is any in it, though it may be muted itself.
+bool hasSound(const Project& project, const Clip& clip);
 
 // A cut shorter than this cannot be touched, and no frame rate shows it.
 constexpr Micros kShortestClip = kSecond / 10;
