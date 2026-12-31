@@ -58,6 +58,22 @@ void AndroidClass::call(const char* function) const { run(function, "()V", nullp
 void AndroidClass::call(const char* function, const std::string& text, int number) const { run(function, "([BI)V", &text, nullptr, number); }
 void AndroidClass::call(const char* function, const std::string& first, const std::string& second) const { run(function, "([B[B)V", &first, &second, 0); }
 
+std::string AndroidClass::text(const char* function, const std::string& about) const {
+    JNIEnv* const env = environment();
+    if (class_ == nullptr || env == nullptr || env->PushLocalFrame(kLocals) != 0) return {};
+    std::string answer;
+    const jmethodID method = env->GetStaticMethodID(class_, function, "([B)[B");
+    if (worked(env) && method != nullptr) {
+        jvalue argument{};
+        argument.l = bytesOf(env, about);
+        const auto bytes = worked(env) ? static_cast<jbyteArray>(env->CallStaticObjectMethodA(class_, method, &argument)) : nullptr;
+        if (worked(env)) answer = textOf(env, bytes);
+    }
+    worked(env);
+    env->PopLocalFrame(nullptr);
+    return answer;
+}
+
 std::vector<std::string> AndroidClass::texts(const char* function) const {
     std::vector<std::string> all;
     JNIEnv* const env = environment();

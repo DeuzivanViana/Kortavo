@@ -87,6 +87,9 @@ float finer(const Layer& layer) {
     return closeness <= 1 ? 1.0f : closeness <= 2 ? 2.0f : 4.0f;
 }
 
+constexpr float kUsualShine = 0.4f;  // a file then shines as it says itself
+constexpr float kSolid = 0.98f;       // what is less see-through than this hides what is behind it
+
 int even(float value) { return std::max(2, static_cast<int>(std::lround(value / 2)) * 2); }
 
 }  // namespace
@@ -99,7 +102,7 @@ Compositor::Compositor(render::TextPainter& text)
 #else
       importExternal_(kCanvasVertex, importShader(false)),
 #endif
-      piece_(kQuadVertex, pieceShader()), shape_(kCanvasVertex, shapeShader()), body_(kBodyVertex, bodyShader()) {
+      piece_(kQuadVertex, pieceShader()), shape_(kCanvasVertex, shapeShader()), body_(kBodyVertex, bodyShader()), surface_(kBodyVertex, surfaceShader()) {
     glGenVertexArrays(1, &vertices_);
 }
 
@@ -586,8 +589,11 @@ TargetPool::Lent Compositor::drawBodies(std::span<const Layer* const> layers) {
     }
     if (!room_) room_ = std::make_unique<Room>(width_, height_);
     room_->begin();
-    body_.use().setMatrix("screen", view_.lensMatrix(aspect()).numbers.data()).set("light", view_.light[0], view_.light[1], view_.light[2]).set("ambience", view_.ambience);
-    body_.set("fog", view_.fog).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
+    for (const Program* program : {&body_, &surface_}) {
+        program->use().setMatrix("screen", view_.lensMatrix(aspect()).numbers.data()).set("light", view_.light[0], view_.light[1], view_.light[2]).set("ambience", view_.ambience);
+        program->set("fog", view_.fog).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
+    }
+    surface_.setMatrix("scene", view_.matrix.numbers.data());
     // What one can see through comes last, and hides nothing.
     for (const bool seeThrough : {false, true}) {
         if (seeThrough) setBlend(Blend::Normal);
@@ -612,7 +618,7 @@ void Compositor::drawBody(const Layer& layer, const render::ModelSource& source,
     if (!kept.body) {
         kept.of = form ? std::shared_ptr<const void>(form) : std::shared_ptr<const void>(file);
         kept.body = std::make_unique<Body>(*mesh);
-        for (size_t i = 0; file && i < file->pictures.size(); i++) kept.pictures.push_back(file->pictures[i] ? Texture(*file->pictures[i]) : Texture());
+        for (size_t i = 0; file && i < file->pictures.size(); i++) kept.pictures.push_back(file->pictures[i] ? Texture(*file->pictures[i], Texture::Alpha::AsIs) : Texture());
         for (const Texture& picture : kept.pictures) picture.repeat();
     }
     GLuint cover = 0;
@@ -622,19 +628,60 @@ void Compositor::drawBody(const Layer& layer, const render::ModelSource& source,
         if (frame && found != kept_.end() && found->second.target) cover = found->second.target->texture();
     }
     const float size = std::max(std::fabs(layer.scale), 0.0001f);
-    body_.use().setMatrix("body", layer.placement->body.numbers.data());
-    // Mirrored it would show its inside; the light does not mind.
-    body_.set("stretch", source.size[0] * size * (layer.flipX ? -1 : 1), source.size[1] * size * (layer.flipY ? -1 : 1), source.size[2] * size);
+    const bool isMirrored = layer.flipX != layer.flipY;
+    for (const Program* program : {&body_, &surface_}) {
+        program->use().setMatrix("body", layer.placement->body.numbers.data());
+        // Mirrored it would show its inside; the light does not mind.
+        program->set("stretch", source.size[0] * size * (layer.flipX ? -1 : 1), source.size[1] * size * (layer.flipY ? -1 : 1), source.size[2] * size);
+    }
+    const Color ink = source.color;
     for (const model::Part& part : mesh->parts) {
-        if ((part.color[3] < 1) != seeThrough) continue;
-        const GLuint own = part.picture >= 0 && static_cast<size_t>(part.picture) < kept.pictures.size() ? kept.pictures[static_cast<size_t>(part.picture)].id() : 0;
-        const GLuint picture = cover != 0 ? cover : own;
-        if (picture != 0) body_.setTexture("picture", 0, picture);
-        const Color ink = source.color;
-        body_.set("hasPicture", picture != 0 ? 1 : 0).set("shine", form ? source.shine : part.shine * source.shine / 0.4f);
-        body_.set("ink", part.color[0] * unit(ink.r), part.color[1] * unit(ink.g), part.color[2] * unit(ink.b), part.color[3]);
+        const bool isSeeThrough = part.isSeeThrough || part.color[3] < 1;
+        // Of hair and leaves most is not see-through at all, and hides what is behind it: that is drawn with the rest.
+        const bool isSolidPart = isSeeThrough && !seeThrough && part.isPhysical && part.color[3] >= kSolid;
+        if (isSeeThrough != seeThrough && !isSolidPart) continue;
+        const Program& program = part.isPhysical ? surface_ : body_;
+        program.use().set("ink", part.color[0] * unit(ink.r), part.color[1] * unit(ink.g), part.color[2] * unit(ink.b), part.color[3]);
+        if (part.isPhysical) {
+            setSurface(part, kept, cover, source.shine);
+            program.set("solid", seeThrough ? 0.0f : 1.0f).set("cutoff", isSolidPart ? kSolid : part.cutoff);
+        } else {
+            if (cover != 0) body_.setTexture("picture", 0, cover);
+            body_.set("hasPicture", cover != 0 ? 1 : 0).set("shine", form ? source.shine : part.shine * source.shine / kUsualShine);
+        }
+        if (part.isTwoSided) glDisable(GL_CULL_FACE);
+        else glEnable(GL_CULL_FACE);
+        glFrontFace(isMirrored ? GL_CCW : GL_CW);  // y goes down here
         kept.body->draw(part);
     }
+    glDisable(GL_CULL_FACE);
+    glFrontFace(GL_CCW);
+}
+
+// What pictures and numbers say about how light meets it. The surface program is the current one.
+void Compositor::setSurface(const model::Part& part, const KeptBody& kept, GLuint cover, float shine) const {
+    using model::Map;
+    struct Slot {
+        Map map;
+        const char *picture, *has;
+    };
+    constexpr Slot kSlots[] = {{Map::Color, "picture", "hasPicture"}, {Map::Normal, "normals", "hasNormals"}, {Map::Roughness, "roughs", "hasRoughs"},
+                               {Map::Metal, "metals", "hasMetals"}, {Map::Occlusion, "shades", "hasShades"}, {Map::Glow, "glows", "hasGlows"}};
+    for (const Slot& slot : kSlots) {
+        const auto place = static_cast<size_t>(part.map(slot.map).picture);  // none is beyond all
+        const GLuint own = place < kept.pictures.size() ? kept.pictures[place].id() : 0;
+        const GLuint picture = slot.map == Map::Color && cover != 0 ? cover : own;
+        surface_.setTexture(slot.picture, static_cast<int>(slot.map), picture).set(slot.has, picture != 0 ? 1.0f : 0.0f);
+    }
+    const auto from = [&](const char* name, Map map) {
+        const int channel = part.map(map).channel;
+        surface_.set(name, channel == 0 ? 1.0f : 0.0f, channel == 1 ? 1.0f : 0.0f, channel == 2 ? 1.0f : 0.0f);
+    };
+    from("roughFrom", Map::Roughness);
+    from("metalFrom", Map::Metal);
+    surface_.set("isCover", cover != 0 ? 1.0f : 0.0f).set("roughness", part.roughness).set("metal", part.metal).set("relief", part.relief).set("occlusion", part.occlusion);
+    surface_.set("glow", part.glow[0], part.glow[1], part.glow[2]).set("unlit", part.isUnlit ? 1.0f : 0.0f).set("polish", shine / kUsualShine);
+    glActiveTexture(GL_TEXTURE0);
 }
 
 // ---------------------------------------------------------------- uniforms

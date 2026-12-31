@@ -64,8 +64,9 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
 - **Texts and captions**: 67 ready looks, each with a movement of its own, 27 fonts, two colors, glow, outline, shadow, box, words that light up as they are said. The mark under the word being said has its own color, corners, size and thickness.
   Captions show as many words at a time as you like, from one to a whole phrase, and can be cut again later. SRT and WebVTT files go in and
   out.
-- **3D scenes**: every clip has a depth, and eight forms or your own GLB, OBJ and STL files stand among them, in a color or with a
-  photo or a video on their faces. A camera with keyframes flies along X, Y and Z or along its own axes, looks
+- **3D scenes**: every clip has a depth, and eight forms or your own GLB, glTF, OBJ and STL files stand among them, in a color or with a
+  photo or a video on their faces. Models keep their textures and materials (PBR: metal, roughness, normals, occlusion, glow
+  and transparency); pick a ZIP, or the model and its textures together. A camera with keyframes flies along X, Y and Z or along its own axes, looks
   around, orbits, zooms, rolls, puts things out of focus, and has fog and a light. A map of the scene from above, from the side and
   from the front shows its way, and there the camera and every clip are moved by hand. Fourteen camera moves are ready to use.
 - **Auto beat**: finds the tempo of the music, marks every beat, bar or strong hit, and cuts or fits your clips to the marks.

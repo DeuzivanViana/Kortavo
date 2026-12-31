@@ -24,6 +24,8 @@ public:
     void call(const char* function, const std::string& first, const std::string& second) const;
     // Of a function that returns an array of byte arrays, or null.
     std::vector<std::string> texts(const char* function) const;
+    // Of a function that takes a text and returns one as a byte array, or null.
+    std::string text(const char* function, const std::string& about) const;
 
 private:
     void run(const char* function, const char* signature, const std::string* first, const std::string* second, int number) const;

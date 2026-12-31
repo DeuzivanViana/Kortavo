@@ -22,6 +22,7 @@ std::string shapeShader();
 std::string pieceShader();
 extern const std::string_view kBodyVertex;    // a body in space
 std::string bodyShader();                  // its color, its picture and the light on it
+std::string surfaceShader();               // the same for materials that say how light meets them (PBR)
 
 // A pattern and what bends it, which are one program: pattern_shader.cpp.
 struct BentPattern {

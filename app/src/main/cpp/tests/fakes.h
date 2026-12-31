@@ -18,6 +18,13 @@
 // A phone without screen, codecs, loudspeaker or microphone, for what is above them.
 namespace fakes {
 
+// Empty, and gone in the end.
+struct TempFolder {
+    std::filesystem::path path = std::filesystem::temp_directory_path() / "kortavo-tests";
+    TempFolder() { std::filesystem::remove_all(path); }
+    ~TempFolder() { std::filesystem::remove_all(path); }
+};
+
 using namespace kortavo;
 
 // A folder that is gone after the test.

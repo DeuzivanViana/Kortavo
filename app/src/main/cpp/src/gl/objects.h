@@ -49,7 +49,9 @@ class Texture {
 public:
     Texture() = default;
     Texture(int width, int height);  // empty, to draw into
-    explicit Texture(const Pixels& pixels);  // smooth when drawn small; colors are multiplied by their alpha
+    // Smooth when drawn small. Colors are multiplied by their alpha, except as they are in a picture of numbers or of a model.
+    enum class Alpha { Multiplied, AsIs };
+    explicit Texture(const Pixels& pixels, Alpha alpha = Alpha::Multiplied);
     // Numbers for texelFetch(), four in each texel, kNumbersWide texels in a row.
     explicit Texture(const std::vector<float>& numbers);
     static constexpr int kNumbersWide = 512;
@@ -100,7 +102,7 @@ public:
     Body(const Body&) = delete;
     Body& operator=(const Body&) = delete;
 
-    // With its places in slot 0, its normals in 1, and where in the picture in 2.
+    // With its places in slot 0, its normals in 1, where in the picture in 2, and its own color in 3.
     void draw(const model::Part& part) const;
 
 private:

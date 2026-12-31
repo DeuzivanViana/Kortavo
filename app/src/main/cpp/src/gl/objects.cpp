@@ -89,8 +89,9 @@ Texture::Texture(int w, int h) : width(w), height(h) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
-Texture::Texture(const Pixels& pixels) : width(pixels.width), height(pixels.height) {
-    std::vector<uint8_t> premultiplied = pixels.rgba;
+Texture::Texture(const Pixels& pixels, Alpha kind) : width(pixels.width), height(pixels.height) {
+    std::vector<uint8_t> premultiplied;
+    if (kind == Alpha::Multiplied) premultiplied = pixels.rgba;
     for (size_t i = 0; i < premultiplied.size(); i += 4) {
         const unsigned alpha = premultiplied[i + 3];
         if (alpha == 255) continue;
@@ -99,7 +100,7 @@ Texture::Texture(const Pixels& pixels) : width(pixels.width), height(pixels.heig
     glGenTextures(1, &id_);
     glBindTexture(GL_TEXTURE_2D, id_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, premultiplied.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, kind == Alpha::Multiplied ? premultiplied.data() : pixels.rgba.data());
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -160,6 +161,8 @@ Body::Body(const model::Mesh& mesh) {
     take(0, 3, offsetof(model::Vertex, place));
     take(1, 3, offsetof(model::Vertex, normal));
     take(2, 2, offsetof(model::Vertex, u));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(model::Vertex), reinterpret_cast<const void*>(offsetof(model::Vertex, tint)));
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }

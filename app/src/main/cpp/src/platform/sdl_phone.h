@@ -33,6 +33,10 @@ public:
     // How many pixels of the window the keyboard covers.
     virtual int keyboardHeight() const { return 0; }
 
+protected:
+    // The name of a chosen file for people.
+    virtual std::string nameOf(const std::string& source) const;
+
 private:
     SDL_Window* window_;
     Mailbox& mailbox_;

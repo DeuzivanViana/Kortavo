@@ -91,6 +91,13 @@ object SharedMedia {
         return files.flatMap { listOf(it.toString().toByteArray(), nameOf(resolver, it).toByteArray()) }.toTypedArray()
     }
 
+    /** Called by the program, which chose [address] itself: what the file is called. Null when nobody knows. */
+    @JvmStatic
+    fun name(address: ByteArray): ByteArray? {
+        val resolver = KortavoApplication.current?.contentResolver ?: return null
+        return nameOf(resolver, Uri.parse(String(address))).toByteArray()
+    }
+
     private fun nameOf(resolver: ContentResolver, file: Uri): String {
         val shown = runCatching {
             resolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }

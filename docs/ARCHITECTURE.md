@@ -13,7 +13,7 @@ timeline  what a project is: tracks, clips, looks, keyframes      -> base
 edit      what can be done to a project; undo; snapping           -> timeline
 captions  cues, languages, subtitle files, how a recognizer plugs in -> edit
 speech    the recognizer: whisper.cpp                             -> captions
-model     bodies as triangles: forms, and GLB, OBJ and STL files  -> base
+model     bodies as triangles: forms, and glTF, OBJ and STL files with their materials  -> base
 media     what is asked of codecs, as interfaces                  -> timeline, model
 audio     mixing, stretching time, loudness and beats             -> media
 render    what is seen at one moment; tables of effects           -> captions, media

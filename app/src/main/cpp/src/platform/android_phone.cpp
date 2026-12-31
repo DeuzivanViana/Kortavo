@@ -104,6 +104,13 @@ public:
         else nf::notify::show(kWorkNotice, title, text);
     }
 
+protected:
+    // The address of a file often has only a number, and a model needs the names of its pictures.
+    std::string nameOf(const std::string& source) const override {
+        const std::string name = source.starts_with("content:") ? validUtf8(shared_.text("name", source)) : "";
+        return name.empty() ? SdlPhone::nameOf(source) : name;
+    }
+
 private:
     const AndroidClass shared_{"SharedMedia"}, notice_{"WorkNotice"};
     std::unique_ptr<AndroidGallery> gallery_ = AndroidGallery::create();

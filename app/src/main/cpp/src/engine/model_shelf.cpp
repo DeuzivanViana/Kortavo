@@ -14,7 +14,8 @@ ModelShelf::Coming& ModelShelf::bring(const std::string& path) {
     const auto [slot, isNew] = models_.try_emplace(path);
     if (isNew) {
         slot->second = std::async(std::launch::async, [&library = library_, wake = wake_, path] {
-            media::ModelPtr model = media::loadModel(library, path);
+            media::ModelPtr model;
+            (void)media::loadModel(library, path, model);
             if (wake) wake();
             return model;
         }).share();

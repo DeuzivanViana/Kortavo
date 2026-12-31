@@ -8,6 +8,7 @@
 #include "check.h"
 #include "edit/pins.h"
 #include "edit/groups.h"
+#include "fakes.h"
 #include "samples.h"
 #include "storage/preferences.h"
 #include "storage/project_json.h"
@@ -96,11 +97,7 @@ timeline::Project fullProject() {
     return project;
 }
 
-struct TempFolder {
-    std::filesystem::path path = std::filesystem::temp_directory_path() / "kortavo-tests";
-    TempFolder() { std::filesystem::remove_all(path); }
-    ~TempFolder() { std::filesystem::remove_all(path); }
-};
+using fakes::TempFolder;
 
 }  // namespace
 

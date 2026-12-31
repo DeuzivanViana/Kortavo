@@ -12,6 +12,7 @@
 #include "studio/captioning.h"
 #include "studio/cover.h"
 #include "studio/importer.h"
+#include "media/model.h"
 #include "studio/outlining.h"
 #include "edit/operations.h"
 #include "render/catalog.h"
@@ -72,6 +73,29 @@ public:
 };
 
 }  // namespace
+
+TEST(a_model_is_imported_with_its_pictures) {
+    Desk desk;
+    const studio::PickedFile model{"mtllib car.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl a\nf 1 2 3\n", "car.obj"}, material{"newmtl a\nmap_Kd car.png\n", "car.mtl"}, picture{"a picture", "car.png"};
+    desk.import({picture, model, material}, ImportAs::Body);
+    CHECK_EQ(size_t{1}, desk.project().assets.size());
+    const timeline::Asset asset = desk.project().assets.at(0);
+    CHECK(asset.kind == timeline::AssetKind::Model && asset.name == "car.obj");
+    CHECK(desk.session->takeMessage().empty());
+    media::ModelPtr read;
+    CHECK(media::loadModel(desk.tools.library, asset.path, read).ok());
+    CHECK(read && read->pictures.size() == 1 && read->pictures[0] && read->missing.empty());
+    // Only that one file stays in the project.
+    CHECK_EQ(1, static_cast<int>(std::distance(std::filesystem::directory_iterator(desk.device.store.mediaFolder(desk.id)), std::filesystem::directory_iterator())));
+
+    // Without its picture it comes too, and says so.
+    desk.import({model, material}, ImportAs::Body);
+    CHECK_EQ(size_t{2}, desk.project().assets.size());
+    CHECK(desk.session->takeMessage().find("car.png") != std::string::npos);
+    // A picture alone is no model.
+    desk.import({picture}, ImportAs::Body);
+    CHECK_EQ(size_t{2}, desk.project().assets.size());
+}
 
 TEST(imported_videos_follow_each_other_and_give_the_shape) {
     Desk desk;

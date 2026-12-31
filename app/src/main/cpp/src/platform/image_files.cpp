@@ -50,7 +50,11 @@ media::FramePtr loadImage(const std::string& path) {
 
 media::FramePtr decodeImage(std::string_view file, int longest) {
     if (!media::fitsInMemory(file)) return nullptr;
-    return frameOf(SurfaceHandle(IMG_Load_IO(SDL_IOFromConstMem(file.data(), file.size()), true)), file, longest);
+    const auto stream = [file] { return SDL_IOFromConstMem(file.data(), file.size()); };
+    SurfaceHandle surface(IMG_Load_IO(stream(), true));
+    // Nothing in a TGA file, which many 3D models use, says that it is one.
+    if (!surface) surface.reset(IMG_LoadTyped_IO(stream(), true, "TGA"));
+    return frameOf(std::move(surface), file, longest);
 }
 
 Status savePng(const Pixels& pixels, const std::string& path) {

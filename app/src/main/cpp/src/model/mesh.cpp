@@ -27,6 +27,8 @@ bool fit(Mesh& mesh) {
     return true;
 }
 
+float shown(double light) { return static_cast<float>(std::pow(std::clamp(light, 0.0, 1.0), 1 / 2.2)); }
+
 void addNormals(Mesh& mesh) {
     for (Vertex& vertex : mesh.vertices) vertex.normal = {};
     for (size_t i = 0; i + 2 < mesh.corners.size(); i += 3) {

@@ -38,16 +38,19 @@ std::string readableName(const std::string& source) {
 
 }  // namespace
 
+std::string SdlPhone::nameOf(const std::string& source) const { return readableName(source); }
+
 void SdlPhone::pick(PickKind kind, bool many, std::function<void(std::vector<PickedFile>)> picked) {
     struct Question {
+        const SdlPhone& phone;
         Mailbox& mailbox;
         std::function<void(std::vector<PickedFile>)> picked;
     };
-    auto* const question = new Question{mailbox_, std::move(picked)};
+    auto* const question = new Question{*this, mailbox_, std::move(picked)};
     const auto answered = [](void* data, const char* const* chosen, int) {
         const std::shared_ptr<Question> asked(static_cast<Question*>(data));
         std::vector<PickedFile> files;
-        for (; chosen != nullptr && *chosen != nullptr; chosen++) files.push_back({*chosen, readableName(*chosen)});
+        for (; chosen != nullptr && *chosen != nullptr; chosen++) files.push_back({*chosen, asked->phone.nameOf(*chosen)});
         if (!files.empty()) asked->mailbox.post([asked, files = std::move(files)] { asked->picked(files); });
     };
     // Phones know no type for .srt or for models, so there everything is offered.

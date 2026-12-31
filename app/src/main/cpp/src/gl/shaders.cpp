@@ -360,27 +360,31 @@ const std::string_view kBodyVertex = R"(#version 300 es
 layout(location = 0) in vec3 at;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec2 part;
+layout(location = 3) in vec4 tint;
 uniform mat4 body, screen;  // to the eye, and from there to the screen
 uniform vec3 stretch;
 out vec3 seen, outward;
 out vec2 uv;
+out vec4 own;
 void main() {
     vec4 place = body * vec4(at * stretch, 1.0);
     seen = place.xyz;
     outward = mat3(body) * (normal / stretch);
     uv = part;
+    own = tint;
     gl_Position = screen * place;
 })";
 
 std::string bodyShader() {
     return joined({kHeader, kFog, R"(
 in vec3 seen, outward;
+in vec4 own;
 uniform sampler2D picture;
 uniform float hasPicture, shine, ambience;
 uniform vec4 ink;
 uniform vec3 light;  // where it comes from
 void main() {
-    vec4 c = ink;
+    vec4 c = ink * own;
     if (hasPicture > 0.5) {
         vec4 p = texture(picture, uv);
         c *= vec4(p.a > 0.0 ? p.rgb / p.a : vec3(0.0), p.a);
@@ -391,6 +395,102 @@ void main() {
     float glint = pow(max(dot(n, normalize(light + back)), 0.0), mix(6.0, 120.0, shine)) * shine * 0.8;
     vec3 rgb = min(c.rgb * lit + glint * (1.0 - ambience), 1.0);
     color = vec4(fogged(rgb) * c.a, c.a);
+})"});
+}
+
+// Numbers of light are added up here, and only at the end turned into what a screen shows. The surroundings, which shiny
+// things need to look like anything, are those of a studio: a floor, a bright ceiling and two lamps.
+std::string surfaceShader() {
+    return joined({kHeader, kFog, R"(
+in vec3 seen, outward;
+in vec4 own;
+uniform sampler2D picture, normals, roughs, metals, shades, glows;
+uniform float hasPicture, isCover, hasNormals, hasRoughs, hasMetals, hasShades, hasGlows;
+uniform vec3 roughFrom, metalFrom;  // which color of the picture has the number
+uniform float roughness, metal, relief, occlusion, cutoff, polish, solid, unlit, ambience;
+uniform vec4 ink;
+uniform vec3 light, glow;
+uniform mat4 scene;  // from there to the eye
+const float kPi = 3.14159265;
+const vec3 kLamp = vec3(-0.477, -0.668, -0.573), kBehind = vec3(0.83, -0.25, 0.5);
+
+vec3 lightOf(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
+// Very bright light gets softly to white, instead of losing its form at once.
+vec3 shownOf(vec3 c) {
+    vec3 over = max(c - 0.8, 0.0);
+    return pow(min(c, 0.8) + 0.2 * (1.0 - exp(-over / 0.2)), vec3(1.0 / 2.2));
+}
+// What comes from the studio in a direction, blurred as a rough surface blurs it.
+vec3 studio(vec3 r, float rough) {
+    float up = -r.y, sharp = mix(90.0, 2.5, sqrt(rough));
+    float room = mix(0.2, 1.0, smoothstep(-0.25 - rough * 0.6, 0.3 + rough * 0.6, up));
+    float lamps = 2.6 * exp(sharp * (dot(r, kLamp) - 1.0)) + 1.6 * exp(sharp * (dot(r, normalize(kBehind)) - 1.0));
+    return vec3(room + lamps * mix(1.0, 0.4, rough));
+}
+// Turned by the bumps of the picture. The screen itself tells which way the picture lies on the surface.
+vec3 bumped(vec3 n) {
+    vec3 bump = texture(normals, uv).xyz * 2.0 - 1.0;
+    vec3 dx = dFdx(seen), dy = dFdy(seen);
+    vec2 ux = dFdx(uv), uy = dFdy(uv);
+    vec3 a = cross(dy, n), b = cross(n, dx);
+    vec3 across = a * ux.x + b * uy.x, down = a * ux.y + b * uy.y;
+    float longest = max(dot(across, across), dot(down, down));
+    if (longest < 1e-20) return n;
+    float scale = sign(dot(dx, a)) * inversesqrt(longest) * relief;
+    return normalize(across * scale * bump.x - down * scale * bump.y + n * max(bump.z, 0.05));
+}
+void main() {
+    vec4 c = ink * own;
+    if (hasPicture > 0.5) {
+        vec4 p = texture(picture, uv);
+        c *= isCover > 0.5 ? vec4(p.a > 0.0 ? p.rgb / p.a : vec3(0.0), p.a) : p;
+    }
+    if (c.a < cutoff) discard;
+    float alpha = solid > 0.5 ? 1.0 : c.a;
+    vec3 base = lightOf(c.rgb);
+    if (unlit > 0.5) {
+        color = vec4(fogged(c.rgb) * alpha, alpha);
+        return;
+    }
+    vec3 back = normalize(-seen), n = normalize(outward), flat_ = cross(dFdx(seen), dFdy(seen));
+    if (dot(flat_, back) < 0.0) flat_ = -flat_;
+    if (dot(n, flat_) < 0.0) n = -n;  // the inside of something open
+    if (hasNormals > 0.5) n = bumped(n);
+
+    float rough = roughness, metallic = metal, shade = 1.0;
+    if (hasRoughs > 0.5) rough *= dot(texture(roughs, uv).rgb, roughFrom);
+    if (hasMetals > 0.5) metallic *= dot(texture(metals, uv).rgb, metalFrom);
+    if (hasShades > 0.5) shade = mix(1.0, texture(shades, uv).r, occlusion);
+    rough = 1.0 - (polish <= 1.0 ? (1.0 - rough) * polish : mix(1.0 - rough, 1.0, min((polish - 1.0) / 1.5, 1.0)));
+    rough = clamp(rough, 0.06, 1.0);
+
+    vec3 matte = base * (1.0 - metallic), mirrored = mix(vec3(0.04), base, metallic);
+    float nv = clamp(dot(n, back), 0.02, 1.0), nl = max(dot(n, light), 0.0);
+
+    // The lamp of the camera (GGX).
+    vec3 half_ = normalize(light + back);
+    float nh = max(dot(n, half_), 0.0), a2 = rough * rough * rough * rough, d = nh * nh * (a2 - 1.0) + 1.0, k = rough * rough * 0.5;
+    float spread = a2 / (kPi * d * d), hidden = 0.25 / ((nv * (1.0 - k) + k) * (nl * (1.0 - k) + k));
+    vec3 edge = mirrored + (1.0 - mirrored) * pow(1.0 - max(dot(half_, back), 0.0), 5.0);
+    float direct = (1.0 - ambience) * nl;
+    vec3 diffuse = matte * direct, glint = edge * min(spread * hidden, 40.0) * direct * 1.6;
+
+    // The studio around, which is as bright as the light that is everywhere.
+    vec3 there = n * mat3(scene), r = reflect(-back, n) * mat3(scene);
+    float bright = ambience * sqrt(ambience), high = -there.y;
+    float around = 0.7 + 0.3 * high + 0.45 * max(dot(there, kLamp), 0.0);
+    vec4 q = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    float bend = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y;
+    vec2 much = vec2(-1.04, 1.04) * bend + q.zw;
+    diffuse += matte * around * bright * shade;
+    // Metal shows nothing but what is around it: it keeps some of that when it is dark.
+    glint += (mirrored * much.x + much.y) * studio(r, rough) * mix(bright, 1.0, 0.25 * metallic * (1.0 - bright)) * shade;
+
+    vec3 shining = glow;
+    if (hasGlows > 0.5) shining *= lightOf(texture(glows, uv).rgb);
+    float covered = solid > 0.5 ? 1.0 : alpha + (1.0 - alpha) * clamp(max(glint.r, max(glint.g, glint.b)), 0.0, 1.0);
+    vec3 all = (diffuse * alpha + glint) / max(covered, 0.001) + shining;
+    color = vec4(fogged(shownOf(all)) * covered, covered);
 })"});
 }
 

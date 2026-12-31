@@ -64,6 +64,7 @@ private:
         bool used = true;
     };
     void drawBody(const render::Layer& layer, const render::ModelSource& source, bool seeThrough);
+    void setSurface(const model::Part& part, const KeptBody& kept, GLuint cover, float shine) const;
 
     void drawLayer(const render::Layer& layer, Target& target);
     void drawBackdrop(const render::Layer& layer, const Picture& picture, Target& target);
@@ -97,7 +98,7 @@ private:
 
     render::TextPainter& text_;
     GLuint vertices_ = 0;
-    Program layer_, copy_, blur_, import_, importExternal_, piece_, shape_, body_;
+    Program layer_, copy_, blur_, import_, importExternal_, piece_, shape_, body_, surface_;
     struct KeptProgram {
         std::unique_ptr<Program> program;
         uint64_t used = 0;  // the last painting that had it

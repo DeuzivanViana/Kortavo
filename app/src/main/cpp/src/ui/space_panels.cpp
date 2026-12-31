@@ -23,7 +23,7 @@ public:
     float height() const override { return 290; }
 
     void draw(Painter& p, Rect rect) override {
-        p.button(rect.cutTop(p.u(38)), "Open a 3D file (GLB, OBJ, STL)", [this] { addBodies(desk_); }, ButtonStyle::Plain, Icon::Import);
+        p.button(rect.cutTop(p.u(38)), "Open a 3D file (GLB, glTF, OBJ, STL, ZIP)", [this] { addBodies(desk_); }, ButtonStyle::Plain, Icon::Import);
         rect.cutTop(p.u(8));
         drawTiles(p, rect, host().samples(), engine::SampleKind::Body, tilesOf(model::forms()), "-", false, scroll_, [this](const std::string& id) {
             timeline::ClipId added = timeline::ClipId::None;
