@@ -296,7 +296,7 @@ float star(vec2 p) {
     vec2 q = length(p) * vec2(cos(a), abs(sin(a)));
     vec2 tip = vec2(0.95, 0.0), dent = 0.42 * vec2(0.809017, 0.587785), edge = dent - tip;
     vec2 d = q - tip;
-    return (d.x * edge.y - d.y * edge.x) / length(edge) * -1.0;
+    return (d.x * edge.y - d.y * edge.x) / length(edge);
 }
 
 float masked() {
