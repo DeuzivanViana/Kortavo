@@ -16,6 +16,7 @@ public:
     void onPointer(PointerAction action, Point at, uint64_t now);
     void onPinch(const Pinch& pinch);
     void onPinchEnd();
+    void onWheel(const Wheel& wheel, Point at);
     // For holding still, which sends no event.
     void update(uint64_t now);
     bool isWaiting() const { return state_ == State::Pressed && hold_.begin; }

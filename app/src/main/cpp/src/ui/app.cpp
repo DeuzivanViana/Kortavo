@@ -8,12 +8,15 @@
 #include "ui/editor_screen.h"
 #include "ui/home_screen.h"
 #include "ui/job_facts.h"
+#include "ui/shortcuts.h"
 
 namespace kortavo::ui {
 namespace {
 
-constexpr uint64_t kMessageMs = 3500, kMemoryEvery = 5000;
+constexpr uint64_t kMessageMs = 3500, kMemoryEvery = 5000, kHintMs = 450;
 constexpr float kProgressEvery = 0.08f;
+
+float hintWidth(Painter& p, const std::string& text) { return p.canvas.textWidth(Font::Small, text) + p.u(16); }
 
 }  // namespace
 
@@ -27,11 +30,17 @@ App::~App() = default;
 // ---------------------------------------------------------------- events
 
 void App::resize(const Viewport& view) {
+    const std::optional<Point> pointer = view_.pointer;
     view_ = view;
+    view_.pointer = view.hasMouse ? pointer : std::nullopt;
     gestures_.setUnit(view.unit);
 }
 
 void App::onKey(Key key) {
+    if (key == Key::Paste) {
+        if (wantsKeyboard()) onText(tools_.phone.clipboard());
+        return;
+    }
     if (worker_.busy()) {
         if (key == Key::Back) worker_.cancel();
         return;
@@ -41,7 +50,25 @@ void App::onKey(Key key) {
         else if (!(dialog_->field && dialog_->field->onKey(key)) && key == Key::Enter) acceptDialog(*dialog_, [this] { closeDialog(); });
         return;
     }
-    if (!screen_->onKey(key) && key == Key::Back) running_ = false;
+    // A computer has other ways to close a window.
+    if (!screen_->onKey(key) && key == Key::Back && !view_.hasMouse) running_ = false;
+}
+
+bool App::onLetter(char letter, bool control, bool shift) {
+    const std::optional<Key> key = shortcutOf(letter, control, shift);
+    if (!key || (!control && wantsKeyboard())) return false;  // it is typed
+    onKey(*key);
+    return true;
+}
+
+void App::onWheel(const Wheel& wheel, Point at) {
+    gestures_.onWheel(wheel, at);
+}
+
+void App::onDrop(std::vector<studio::PickedFile> files) {
+    if (files.empty()) return;
+    if (worker_.busy() || dialog_ || screen_->isAtWork()) return say("Drop the files again when this is done");
+    if (!screen_->takeFiles(files)) std::move(files.begin(), files.end(), std::back_inserter(handedOver_));
 }
 
 void App::onText(std::string_view text) {
@@ -101,6 +128,7 @@ void App::draw(Canvas& canvas, uint64_t now) {
     if (dialog_) drawDialog(p, *dialog_, view_.safe, [this] { closeDialog(); });
     if (worker_.busy()) drawProgress(p, view_.safe);
     drawMessage(p, view_.safe);
+    drawHint(p);
     touch_.endFrame();
     nextFrame_ = p.nextFrame();
     if (!isTouched()) {
@@ -138,6 +166,23 @@ void App::drawProgress(Painter& p, const Rect& safe) {
     rest.cutBottom(p.u(8));
     jobView_->draw(p, rest);
     p.lookAgainIn(kProgressEvery);
+}
+
+// The name of what the pointer rests on.
+void App::drawHint(Painter& p) {
+    if (p.hinted() != hint_ || isTouched()) {
+        hint_ = p.hinted();
+        hintSince_ = now_;
+    }
+    if (hint_.empty() || !view_.pointer) return;
+    if (now_ - hintSince_ < kHintMs) return p.lookAgainIn(static_cast<float>(kHintMs) / 1000);
+    const float width = hintWidth(p, hint_), height = p.u(24);
+    const Point at = *view_.pointer;
+    const float below = at.y + p.u(20), y = below + height > view_.screen.bottom() ? at.y - p.u(8) - height : below;
+    const Rect box{std::clamp(at.x - width / 2, p.u(4), std::max(p.u(4), view_.screen.right() - width - p.u(4))), y, width, height};
+    p.canvas.fill(box, color::raised, p.u(radius::small));
+    p.canvas.outline(box, color::line, p.u(radius::small), p.u(1));
+    p.label(box, hint_, Font::Small, color::text, Side::Center);
 }
 
 void App::drawMessage(Painter& p, const Rect& safe) {

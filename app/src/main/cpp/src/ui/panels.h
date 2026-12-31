@@ -97,6 +97,7 @@ PanelPtr swapMedia(Desk& desk);
 PanelPtr canvas(Desk& desk);
 PanelPtr voice(Desk& desk);
 PanelPtr rhythm(Desk& desk);  // rhythm_panel.cpp
+PanelPtr shortcuts(Desk& desk);  // of the keyboard: shortcut_panel.cpp
 PanelPtr utilities(Desk& desk);
 void goToTime(Desk& desk);  // asks for one
 

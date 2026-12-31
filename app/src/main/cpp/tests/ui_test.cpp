@@ -20,6 +20,7 @@
 #include "ui/keyboard.h"
 #include "ui/panel.h"
 #include "ui/property_view.h"
+#include "ui/shortcuts.h"
 #include "ui/theme.h"
 #include "ui/throw.h"
 
@@ -163,6 +164,42 @@ public:
         swipe({200, 780}, {200, 700});  // the second row
         tap("Star");
     }
+    // A wide window with a mouse, instead of a phone.
+    void sitAtDesk() {
+        width_ = 1200;
+        app.resize({{0, 0, 1200, 760}, {0, 0, 1200, 760}, 1, true, std::nullopt});
+        look();
+    }
+    void press(Key key) {
+        app.onKey(key);
+        look();
+    }
+    bool type(char letter, bool control = false, bool shift = false) {
+        const bool taken = app.onLetter(letter, control, shift);
+        look();
+        return taken;
+    }
+    void wheel(const Wheel& wheel, Point at) {
+        app.onWheel(wheel, at);
+        look();
+    }
+    // Moves right after the button is down, as a mouse does.
+    void drag(Point from, Point to) {
+        app.onPointer(PointerAction::Down, from, now_);
+        for (int i = 1; i <= 8; i++) {
+            app.onPointer(PointerAction::Move, {from.x + (to.x - from.x) * static_cast<float>(i) / 8, from.y + (to.y - from.y) * static_cast<float>(i) / 8}, now_);
+            look();
+        }
+        app.onPointer(PointerAction::Up, to, now_);
+        look();
+    }
+    // The project as it is on the disk now.
+    timeline::Project saved() {
+        app.onPause();
+        timeline::Project project;
+        CHECK(device.store.load(device.store.list().front().id, project).ok());
+        return project;
+    }
     void openStarts() { tap(Point{196, 782}); }  // the round button has no words
     void beginProject() {
         openStarts();
@@ -202,7 +239,7 @@ public:
 
 private:
     const WrittenCanvas::Text* find(const std::string& text) const {
-        const auto found = std::find_if(canvas_.texts.rbegin(), canvas_.texts.rend(), [&](const auto& drawn) { return drawn.text == text && drawn.at.x > 0 && drawn.at.x < 392; });
+        const auto found = std::find_if(canvas_.texts.rbegin(), canvas_.texts.rend(), [&](const auto& drawn) { return drawn.text == text && drawn.at.x > 0 && drawn.at.x < width_; });
         return found == canvas_.texts.rend() ? nullptr : &*found;
     }
 
@@ -213,6 +250,7 @@ private:
 
     WrittenCanvas canvas_;
     uint64_t now_ = 1000;
+    float width_ = 392;
 };
 
 struct Touched {
@@ -2069,4 +2107,134 @@ TEST(a_clip_gets_a_curve_of_speeds) {
     CHECK(user.sees("Smooth slow motion"));
     user.tap("One speed");
     CHECK(user.sees("1.00x"));
+}
+
+// ---------------------------------------------------------------- on a computer
+
+namespace {
+
+// Ten seconds of video, on a computer.
+void beginAtDesk(User& user) {
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.sitAtDesk();
+}
+
+}  // namespace
+
+TEST(a_panel_leaves_the_timeline_there_on_a_computer) {
+    User user;
+    beginAtDesk(user);
+    CHECK(user.sees("Overlay"));
+    user.press(Key::Help);
+    CHECK(user.sees("Shortcuts"));
+    CHECK(user.sees("Overlay"));
+    CHECK(user.placeOf("Shortcuts").x > 800);
+    user.press(Key::Back);
+    CHECK(!user.sees("Shortcuts"));
+    user.press(Key::Back);  // Escape leaves neither the project nor the program
+    user.press(Key::Back);
+    CHECK(user.sees("Overlay"));
+    CHECK(user.app.isRunning());
+}
+
+TEST(keys_cut_and_trim_what_is_at_the_playhead) {
+    User user;
+    beginAtDesk(user);
+    for (int i = 0; i < 4; i++) user.press(Key::FarRight);
+    CHECK(user.sees("0:04.0 / 0:10"));
+    CHECK(user.type('x'));
+    CHECK_EQ(size_t{2}, user.saved().main().clips.size());
+    user.press(Key::FarRight);
+    CHECK(user.type('q'));  // the first second of the second half
+    CHECK(user.sees("0:04.0 / 0:09"));
+    user.press(Key::FarRight);
+    CHECK(user.type('w'));
+    CHECK(user.sees("0:05.0 / 0:05"));
+    CHECK(user.type('z', true));
+    CHECK(user.type('z', true));
+    CHECK(user.type('z', true));
+    CHECK_EQ(size_t{1}, user.saved().main().clips.size());
+    CHECK(user.type('z', true, true));
+    CHECK_EQ(size_t{2}, user.saved().main().clips.size());
+    CHECK(!user.type('x', false, true));  // with Shift it is no shortcut
+}
+
+TEST(letters_are_only_letters_while_a_text_is_typed) {
+    User user;
+    beginAtDesk(user);
+    user.press(Key::FarRight);
+    CHECK(user.type('t'));
+    CHECK(user.app.wantsKeyboard());
+    CHECK(!user.type('x'));
+    CHECK(!user.type('m'));
+    user.press(Key::End);
+    user.press(Key::Delete);  // nothing behind the caret: the clip stays
+    user.type('a', true);
+    CHECK(user.app.wantsKeyboard());
+    user.device.phone.copied = "from elsewhere";
+    CHECK(user.type('v', true));
+    const timeline::Project project = user.saved();
+    CHECK_EQ(size_t{1}, project.main().clips.size());
+    CHECK(project.markers.empty());
+    const bool pasted = std::any_of(project.tracks.begin(), project.tracks.end(), [](const timeline::Track& track) {
+        return std::any_of(track.clips.begin(), track.clips.end(), [](const timeline::Clip& clip) {
+            const auto* text = clip.as<timeline::TextContent>();
+            return text != nullptr && text->text.find("from elsewhere") != std::string::npos;
+        });
+    });
+    CHECK(pasted);
+}
+
+TEST(the_wheel_goes_through_the_movie_and_through_lists) {
+    User user;
+    beginAtDesk(user);
+    user.wheel({0, 2, false}, {600, 560});
+    CHECK(!user.sees("0:00.0 / 0:10"));
+    user.wheel({0, -20, false}, {600, 560});
+    CHECK(user.sees("0:00.0 / 0:10"));
+    user.press(Key::Help);
+    user.look();  // how long the list is, is known now
+    const std::string last = "Drop files";
+    const float before = user.placeOf(last).y;
+    user.wheel({0, 2, false}, {1000, 300});
+    CHECK(user.placeOf(last).y < before - 50);
+    CHECK(user.sees("0:00.0 / 0:10"));
+}
+
+TEST(a_mouse_moves_a_clip_without_waiting) {
+    User user;
+    beginAtDesk(user);
+    for (int i = 0; i < 4; i++) user.press(Key::FarRight);
+    user.type('x');
+    const timeline::ClipId first = user.saved().main().clips.front().id;
+    const float lane = user.placeOf("MAIN").y;
+    CHECK(lane > 0);
+    user.drag({560, lane}, {1100, lane});
+    CHECK(user.saved().main().clips.front().id != first);
+}
+
+TEST(dropped_files_go_into_the_open_project_or_a_new_one) {
+    User user;
+    user.app.onDrop({{"/home/a.mp4", "video.mp4"}});
+    user.look();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.app.onDrop({{"/home/a.mp4", "video.mp4"}});
+    CHECK(user.waitsFor("0:00.0 / 0:20"));
+    CHECK_EQ(size_t{1}, user.device.store.list().size());
+}
+
+TEST(a_shortcut_means_one_thing) {
+    const std::span<const Shortcut> all = shortcuts();
+    for (size_t i = 0; i < all.size(); i++) {
+        for (size_t j = i + 1; j < all.size(); j++) {
+            CHECK(all[i].letter == 0 || all[i].letter != all[j].letter || all[i].control != all[j].control || all[i].shift != all[j].shift);
+        }
+    }
+    CHECK(shortcutOf('+', false, true) == Key::ZoomIn);
+    CHECK(!shortcutOf('x', true, false));
+    CHECK(!shortcutOf('\0', false, false));
+    CHECK(!repeats(Key::Split));
 }

@@ -56,6 +56,8 @@ public:
     virtual bool onKey(Key) { return false; }
     virtual void onText(std::string_view) {}
     virtual bool wantsKeyboard() const { return false; }
+    // Files that were dropped on the window. False: they get a project of their own.
+    virtual bool takeFiles(const std::vector<studio::PickedFile>&) { return false; }
     // Without the bars of the phone.
     virtual bool wantsWholeScreen() const { return false; }
 

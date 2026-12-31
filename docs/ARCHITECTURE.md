@@ -265,6 +265,13 @@ clip changes its length when its place is filled. `ui/swap_panel.cpp` shows them
 
 `edit::freeMask` does the same for a mask. The panel knows shapes and masks only by an entry each (`Formed`): where the path is and how it lies on the screen.
 
+## On a computer
+
+There is one interface, not two. `Viewport::hasMouse` says that there is a pointer; `EditorScreen::drawAtDesk` then places the same
+views for a wide window. Keys are in one table, `ui/shortcuts.cpp`: the window asks it what a letter means, and the list in the
+program is made of it. A new shortcut is a line there, a `Key`, and a case in `EditorScreen::onShortcut`. The wheel is an area
+like any other touch (`TouchMap::onWheel`), and every list has one because `Painter::scroll` sets it. See [DESKTOP.md](DESKTOP.md).
+
 ## Editing
 
 `edit/operations.h` has a function for each thing that can be done to a project. `edit::Editor` runs them on a copy and keeps the

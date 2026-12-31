@@ -13,7 +13,8 @@
 
 namespace kortavo::ui {
 
-// The editor: the movie above, the timeline and the tools below, a panel in their place while one is open.
+// The editor: the movie above, the timeline and the tools below, a panel in their place while one is open. A wide window of a
+// computer has room for the panel beside the movie.
 class EditorScreen final : public Screen, private Desk {
 public:
     EditorScreen(Host& host, std::string id, timeline::Project project);
@@ -28,6 +29,7 @@ public:
     void draw(Painter& p, const Rect& safe) override;
     bool onKey(Key key) override;
     void onText(std::string_view text) override;
+    bool takeFiles(const std::vector<studio::PickedFile>& files) override;
     bool wantsKeyboard() const override;
     bool wantsWholeScreen() const override { return wide_ && !export_; }
     bool isAtWork() const override { return export_ && export_->isRunning(); }
@@ -51,6 +53,16 @@ private:
     bool canGoBack() const;
     void goBack();
     void leave();
+    void drawAtDesk(Painter& p, Rect rest);
+    void drawPreview(Painter& p, const Rect& rect);
+    void onShortcut(Key key);
+    void split();
+    void trimToPlayhead(bool before);
+    void jump(int direction);
+    void chooseAll();
+    void exportMovie();
+    // The selected clip, or without one that of the main track at the playhead.
+    timeline::ClipId clipHere() const;
     void togglePlay();
     void toggleKeyframe();
     void enterGroup(timeline::ClipId group);
@@ -73,6 +85,8 @@ private:
     std::unique_ptr<ExportSheet> oldExport_;
     std::unique_ptr<SettingsView> oldSettings_;
     bool wide_ = false;  // only the movie
+    bool atDesk_ = false;       // on a computer
+    float timelineHeight_ = 0;  // there, as it was pulled, in units; 0: a good part of the window
     // What the samples of filters, effects and transitions are painted on, and where it comes from.
     struct SampledFrom {
         timeline::AssetId asset = timeline::AssetId::None;

@@ -34,13 +34,13 @@ public:
 
     void draw(Painter& p, Rect rect) override {
         if (backdrops_) {
-            static constexpr std::array<std::string_view, 2> kTabs{"Phone", "Backgrounds"};
+            const std::array<std::string_view, 2> tabs{p.view.hasMouse ? "Computer" : "Phone", "Backgrounds"};
             const Rect bar = rect.cutTop(p.u(34));
             const float half = bar.w / 2;
-            for (size_t i = 0; i < kTabs.size(); i++) {
+            for (size_t i = 0; i < tabs.size(); i++) {
                 const Rect tab{bar.x + half * static_cast<float>(i), bar.y, half, bar.h};
                 const bool on = showsBackdrops_ == (i == 1);
-                p.label(tab, kTabs[i], Font::Body, on ? color::text : color::muted, Side::Center);
+                p.label(tab, tabs[i], Font::Body, on ? color::text : color::muted, Side::Center);
                 p.canvas.fill({tab.x, tab.bottom() - p.u(on ? 2 : 1), tab.w, p.u(on ? 2 : 1)}, on ? color::accent : color::line, 0);
                 p.onTap(tab, [this, i] { showsBackdrops_ = i == 1; });
             }

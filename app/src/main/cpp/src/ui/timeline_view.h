@@ -21,6 +21,9 @@ public:
     TimelineView(studio::Session& session, Actions actions) : session_(session), actions_(std::move(actions)) {}
 
     void draw(Painter& p, const Rect& rect);
+    void zoom(float times);
+    // Marks the moment of the playhead, or takes the mark away.
+    void toggleMark();
 
 private:
     // A clip that is held and moved about.

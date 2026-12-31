@@ -19,6 +19,7 @@ constexpr size_t kCoversAtOnce = 3;
 constexpr float kCard = 200, kGap = 12, kName = 42, kBar = 56, kTabs = 54;
 constexpr float kPicture = 0.72f;                 // the height of a cover, for its width
 constexpr float kLatest = 0.5f, kLatestMost = 220;  // the same of the project worked on last, and its largest height
+constexpr float kLatestWidest = 480, kPage = 520;   // on a wide screen; the settings
 constexpr float kHeading = 38;
 constexpr float kPlus = 60, kPlusAbove = 24;       // the round button, and how far it rises above the bar
 constexpr float kFormat = 84, kFirst = 44;         // the height of a format to begin with, and of the way without one
@@ -150,7 +151,7 @@ void HomeScreen::draw(Painter& p, const Rect& safe) {
     drawBar(p, rest.cutTop(p.u(kBar)));
     if (page_ == Page::Projects) drawProjects(p, rest);
     else if (page_ == Page::Templates) drawTemplates(p, rest);
-    else settings_.draw(p, rest);
+    else settings_.draw(p, rest.w > p.u(kPage) ? rest.inset((rest.w - p.u(kPage)) / 2, 0) : rest);
     if (starting_) drawStarts(p, above);
     drawTabs(p, tabs);  // last: its button lies over the list
 }
@@ -264,7 +265,9 @@ void HomeScreen::drawProjects(Painter& p, const Rect& rest) {
     Rect head{rest.x, rest.y - scroll_.at, rest.w, top};
     if (projects_.empty()) return drawNothing(p, {rest.x, head.y, rest.w, rest.bottom() - head.y});
     p.label(head.cutTop(p.u(kHeading)), "Continue", Font::Small, color::muted);
-    drawProject(p, head.cutTop(latest), projects_.front());
+    Rect first = head.cutTop(latest);
+    first.w = std::min(first.w, p.u(kLatestWidest));
+    drawProject(p, first, projects_.front());
     if (others == 0) return;
     Rect heading = head.cutTop(p.u(kHeading));
     p.label(heading.cutRight(p.u(60)), std::to_string(others), Font::Small, color::faint, Side::Right);
@@ -307,7 +310,7 @@ void HomeScreen::drawNothing(Painter& p, const Rect& rest) {
     const Rect box{rest.x, rest.y + rest.h * 0.25f, rest.w, p.u(110)};
     p.icon({box.x, box.y, box.w, p.u(50)}, Icon::Film, color::faint, 40);
     p.label({box.x, box.y + p.u(56), box.w, p.u(22)}, "Nothing here yet", Font::Body, color::muted, Side::Center);
-    p.label({box.x, box.y + p.u(78), box.w, p.u(20)}, "Tap + to begin a movie", Font::Small, color::faint, Side::Center);
+    p.label({box.x, box.y + p.u(78), box.w, p.u(20)}, p.view.hasMouse ? "Click + or drop a video here" : "Tap + to begin a movie", Font::Small, color::faint, Side::Center);
     p.button(Rect{box.x, box.bottom() + p.u(14), box.w, p.u(size::button)}.inset((box.w - p.u(180)) / 2, 0), "Open a project", [this] { unpack(); }, ButtonStyle::Plain, Icon::Import);
 }
 

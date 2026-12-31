@@ -27,6 +27,7 @@ constexpr float kRuler = 26, kLaneGap = 5, kAddButton = 40;
 constexpr float kNames = 27;                       // the column at the left that tells the sections
 constexpr float kNearest = 600, kFarthest = 3;     // zoom, units per second
 constexpr float kSnapReach = 8;                    // units
+constexpr float kNotch = 48;                       // how far one of a wheel goes
 constexpr float kHandle = 13, kHandleReach = 26;
 constexpr float kEdge = 44, kEdgeSpeed = 260;      // where a carried clip pushes the time, and how fast at most
 constexpr float kAudioName = 15;                   // over the waveform
@@ -99,7 +100,16 @@ void TimelineView::draw(Painter& p, const Rect& rect) {
     p.canvas.fill(rect, color::surface, 0);
     noteTouches(p, rect);
     Rect rest = rect;
-    drawRuler(p, rest.cutTop(p.u(kRuler)));
+    const Rect ruler = rest.cutTop(p.u(kRuler));
+    drawRuler(p, ruler);
+    // A finger would do that by mistake.
+    if (p.view.hasMouse) {
+        p.onTouch(ruler, [this](Point at) {
+            session_.pause();
+            glide_ = 0;
+            session_.seek(std::max<Micros>(timeAt(at.x), 0));
+        });
+    }
     drawTracks(p, rest);
     {
         // These go down over all the tracks, but not over the column with their names.
@@ -110,6 +120,16 @@ void TimelineView::draw(Painter& p, const Rect& rect) {
         drawMarkers(p, clips);
     }
     drawPlayhead(p, rect);
+    p.touch.onWheel(rect, Axis::Any, [this](const Wheel& wheel) {
+        const float turned = std::abs(wheel.across) > std::abs(wheel.down) ? wheel.across : wheel.down;
+        if (wheel.shift) {
+            lanes_.at += turned * kNotch * unit_;
+            return;
+        }
+        session_.pause();
+        glide_ = 0;
+        session_.seek(session_.playhead() + spanOf(turned * kNotch * unit_));
+    });
 }
 
 void TimelineView::drawMarkers(Painter& p, const Rect& rect) {
@@ -134,11 +154,13 @@ void TimelineView::drawPlayhead(Painter& p, const Rect& rect) {
     const Rect head{x - p.u(5.5f), rect.y + p.u(3), p.u(11), p.u(11)};
     p.canvas.fill(head, marked ? color::marker : color::bright, head.h / 2);
     p.icon(head, marked ? Icon::Check : Icon::Add, marked ? color::onPicture : color::background, 8);
-    p.onTap({x - p.u(22), rect.y, p.u(44), p.u(kRuler)}, [this] {
-        session_.tools().tick();
-        const Micros reach = spanOf(kSnapReach * unit_);
-        session_.change([&](timeline::Project& project) { edit::toggleMarker(project, session_.playhead(), reach); });
-    });
+    p.onTap({x - p.u(22), rect.y, p.u(44), p.u(kRuler)}, [this] { toggleMark(); });
+}
+
+void TimelineView::toggleMark() {
+    session_.tools().tick();
+    const Micros reach = spanOf(kSnapReach * unit_);
+    session_.change([&](timeline::Project& project) { edit::toggleMarker(project, session_.playhead(), reach); });
 }
 
 // ---------------------------------------------------------------- time
@@ -157,8 +179,10 @@ void TimelineView::noteTouches(Painter& p, const Rect& rect) {
               .move = [this](Point, Point delta) { session_.seek(scrubStart_ - spanOf(delta.x)); },
               .end = [this](Point velocity) { glide_ = -velocity.x / unit_; }},
              Axis::Across);
-    p.touch.onPinch(rect, {.move = [this](const Pinch& pinch) { perSecond_ = std::clamp(perSecond_ * pinch.scale, kFarthest, kNearest); }, .end = {}});
+    p.touch.onPinch(rect, {.move = [this](const Pinch& pinch) { zoom(pinch.scale); }, .end = {}});
 }
+
+void TimelineView::zoom(float times) { perSecond_ = std::clamp(perSecond_ * times, kFarthest, kNearest); }
 
 void TimelineView::glide(Painter& p) {
     if (session_.playing()) glide_ = 0;  // it was thrown, and then set to play
@@ -378,7 +402,7 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
 
 // Held, a clip follows the finger, and while several are chosen all of them do.
 void TimelineView::noteCarry(Painter& p, const Rect& rect, const Clip& clip, bool onMain) {
-    p.onHold(rect, {.begin = [this, id = clip.id, onMain, start = clip.start](Point at) {
+    const Drag carrying{.begin = [this, id = clip.id, onMain, start = clip.start](Point at) {
                         session_.pause();
                         const bool together = session_.choosing();
                         if (together && !session_.isChosen(id)) session_.toggleChosen(id);
@@ -396,7 +420,10 @@ void TimelineView::noteCarry(Painter& p, const Rect& rect, const Clip& clip, boo
                         carried_.reset();
                         guide_.reset();
                         session_.release();
-                    }});
+                    }};
+    p.onHold(rect, carrying);
+    // A mouse has the wheel to move through the movie, so there is no need to wait.
+    if (p.view.hasMouse) p.onDrag(rect, carrying);
 }
 
 // While several are chosen a tap takes a clip in or out.

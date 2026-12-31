@@ -96,6 +96,14 @@ public:
     void lookAgainIn(float seconds) { nextFrame_ = std::min(nextFrame_, seconds); }
     float nextFrame() const { return nextFrame_; }
 
+    // ---------------------------------------------------------------- the pointer of a mouse
+    bool hovered(const Rect& rect) const;
+    // Answers a pointer over something that can be clicked.
+    void answer(const Rect& rect, float radius);
+    // What is told beside a pointer that rests there.
+    void hint(const Rect& rect, std::string_view text);
+    const std::string& hinted() const { return hint_; }
+
     // Until the returned object goes, nothing is drawn or touched outside of `rect`.
     class Clipped {
     public:
@@ -151,6 +159,7 @@ private:
     Density density_;
     std::optional<Rect> clip_;
     float nextFrame_ = 1;
+    std::string hint_;
 };
 
 // "35%", with a sign when `sign` and it is not 0.

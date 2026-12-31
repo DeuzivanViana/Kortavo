@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "platform/gl_canvas.h"
 #include "platform/pinch.h"
@@ -45,6 +46,9 @@ private:
     static bool SDLCALL onLeaving(void* app, SDL_Event* event);
     void handle(const SDL_Event& event, ui::App& app);
     void handlePointer(const SDL_Event& event, ui::App& app);
+    void handleKey(const SDL_KeyboardEvent& event, ui::App& app);
+    void handleWheel(const SDL_MouseWheelEvent& event, ui::App& app);
+    void takeDropped(const char* path);
     void fitToWindow(ui::App& app);
     // What is on the screen moves above the keyboard as it comes and goes.
     void followKeyboard(ui::App& app, const SdlPhone& phone);
@@ -57,6 +61,7 @@ private:
     ui::Point density_{1, 1}, size_;  // pixels in a window coordinate, and all of them
     ui::Keyboard keyboard_;
     int keyboardHeight_ = 0;
+    std::vector<studio::PickedFile> dropped_;  // on the window, until all of them are here
     uint64_t keyboardLookedAt_ = 0;
     ui::FrameLimit limit_;
     PinchTracker pinch_;

@@ -24,6 +24,12 @@ public:
     void onPointer(PointerAction action, Point at, uint64_t now) { gestures_.onPointer(action, at, now); }
     void onPinch(const Pinch& pinch) { gestures_.onPinch(pinch); }
     void onPinchEnd() { gestures_.onPinchEnd(); }
+    void onWheel(const Wheel& wheel, Point at);
+    // Where the pointer of a mouse is; nothing when it left the window.
+    void onHover(std::optional<Point> at) { view_.pointer = at; }
+    void onDrop(std::vector<studio::PickedFile> files);
+    // A letter or a sign that may be a shortcut: ui/shortcuts.h. True when it was one.
+    bool onLetter(char letter, bool control, bool shift);
     void onKey(Key key);
     void onText(std::string_view text);
     void onPause();
@@ -67,6 +73,7 @@ private:
     void updateSystemBars();
     void drawProgress(Painter& p, const Rect& safe);
     void drawMessage(Painter& p, const Rect& safe);
+    void drawHint(Painter& p);
 
     studio::Tools tools_;
     engine::Samples samples_;
@@ -82,7 +89,8 @@ private:
     std::unique_ptr<JobView> jobView_;  // null: the one for all jobs is made when it is drawn
     int viewed_ = 0;                    // the job it is for
     std::vector<studio::PickedFile> handedOver_;  // wait for a project of their own
-    std::string message_;
+    std::string message_, hint_;
+    uint64_t hintSince_ = 0;
     uint64_t memoryAt_ = 0;  // when it is looked at again
     uint64_t messageUntil_ = 0, now_ = 0, lastDraw_ = 0;
     float nextFrame_ = 0;

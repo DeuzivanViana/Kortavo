@@ -38,6 +38,8 @@ public:
     // A drag that begins by holding still.
     void onHold(const Rect& rect, Drag drag);
     void onPinch(const Rect& rect, PinchAction pinch);
+    // Axis::Any takes every turn of the wheel, the others only those along it, unless there is nothing else.
+    void onWheel(const Rect& rect, Axis axis, std::function<void(const Wheel&)> turn);
     // Hides everything noted so far, for a dialog on top of it.
     void cover() { drawing_ = {}; }
 
@@ -46,12 +48,18 @@ public:
     Drag dragAt(Point at, Axis axis) const;
     Drag holdAt(Point at) const;
     PinchAction pinchAt(Point at) const;
+    std::function<void(const Wheel&)> wheelAt(Point at, const Wheel& wheel) const;
 
 private:
     struct DragArea {
         Rect rect;
         Drag drag;
         Axis axis;
+    };
+    struct WheelArea {
+        Rect rect;
+        Axis axis;
+        std::function<void(const Wheel&)> turn;
     };
     template <typename What>
     struct Area {
@@ -63,6 +71,7 @@ private:
         std::vector<DragArea> drags;
         std::vector<Area<Drag>> holds;
         std::vector<Area<PinchAction>> pinches;
+        std::vector<WheelArea> wheels;
     };
 
     Frame drawing_, shown_;

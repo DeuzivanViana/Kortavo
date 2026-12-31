@@ -1,6 +1,7 @@
 #include "ui/touch_map.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace kortavo::ui {
 namespace {
@@ -38,6 +39,15 @@ Drag TouchMap::dragAt(Point at, Axis axis) const {
 Drag TouchMap::holdAt(Point at) const {
     const auto* area = frontMost(shown_.holds, at, kAny);
     return area == nullptr ? Drag{} : area->what;
+}
+
+void TouchMap::onWheel(const Rect& rect, Axis axis, std::function<void(const Wheel&)> turn) { drawing_.wheels.push_back({rect, axis, std::move(turn)}); }
+
+std::function<void(const Wheel&)> TouchMap::wheelAt(Point at, const Wheel& wheel) const {
+    const Axis along = std::abs(wheel.across) > std::abs(wheel.down) ? Axis::Across : Axis::Down;
+    const WheelArea* area = frontMost(shown_.wheels, at, [along](const WheelArea& a) { return a.axis == Axis::Any || a.axis == along; });
+    if (area == nullptr) area = frontMost(shown_.wheels, at, kAny);
+    return area == nullptr ? nullptr : area->turn;
 }
 
 PinchAction TouchMap::pinchAt(Point at) const {

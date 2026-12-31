@@ -154,6 +154,7 @@ constexpr Utility kUtilities[] = {
     {Icon::Bookmark, "Save template", saveTemplate},
     {Icon::Film, "Details", showDetails},
     {Icon::Speed, "Player stats", toggle<&storage::Preferences::health>, isOn<&storage::Preferences::health>},
+    {Icon::Keyboard, "Shortcuts", [](Desk& desk) { desk.open(shortcuts(desk)); }},  // the last: only with a keyboard
 };
 
 class UtilityPanel final : public Panel {
@@ -166,9 +167,10 @@ public:
     void draw(Painter& p, Rect rect) override {
         constexpr size_t kColumns = 4;
         const float gap = p.u(8), width = (rect.w - gap * (kColumns - 1)) / kColumns, height = p.u(58);
+        const size_t count = std::size(kUtilities) - (p.view.hasMouse ? 0 : 1);
         const Painter::Clipped clipped = p.clip(rect);
-        p.scroll(rect, scroll_, static_cast<float>((std::size(kUtilities) + kColumns - 1) / kColumns) * (height + gap), Axis::Down);
-        for (size_t i = 0; i < std::size(kUtilities); i++) {
+        p.scroll(rect, scroll_, static_cast<float>((count + kColumns - 1) / kColumns) * (height + gap), Axis::Down);
+        for (size_t i = 0; i < count; i++) {
             const Utility& utility = kUtilities[i];
             const Rect place{rect.x + static_cast<float>(i % kColumns) * (width + gap), rect.y + static_cast<float>(i / kColumns) * (height + gap) - scroll_.at, width, height};
             if (!p.visible(place)) continue;

@@ -111,6 +111,7 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Import: return R"(<path d="M12 4V15M7.5 10.8L12 15.2L16.5 10.8M4.5 14V17.5A2.5 2.5 0 0 0 7 20H17A2.5 2.5 0 0 0 19.5 17.5V14"/>)";
         case Icon::Body: return R"(<path d="M12 3.2L19.8 7.6V16.4L12 20.8L4.2 16.4V7.6ZM4.2 7.6L12 12L19.8 7.6M12 12V20.8"/>)";
         case Icon::Solid: return R"(<path fill="#fff" d="M3.5 9H14V19.5H3.5Z"/><path d="M3.5 9L9 3.8H20.2V14.5L14 19.5M14 9L20.2 3.8"/>)";
+        case Icon::Keyboard: return R"(<rect x="2.5" y="6" width="19" height="12" rx="2.4"/><path d="M6 9.8H6.4M9.4 9.8H9.8M12.8 9.8H13.2M16.2 9.8H16.6M7.5 14.3H16.5"/>)";
         case Icon::Scene: return R"(<path d="M12 13V3.5M12 13L20.5 17.5M12 13L3.5 17.5M10.2 5.4L12 3.5L13.8 5.4M18 18.1L20.5 17.5L19.7 15M6 18.1L3.5 17.5L4.3 15"/>)";
         case Icon::Camera: return R"(<rect x="3" y="7" width="12.5" height="10.5" rx="2.5"/><path d="M15.5 11L21 7.8V16.7L15.5 13.5"/><circle cx="9.2" cy="12.2" r="2.2"/>)";
         case Icon::Listen: return R"(<path d="M4 10.5V13.5M8 7.5V16.5M12 4.5V19.5M16 8V16M20 10.5V13.5"/>)";

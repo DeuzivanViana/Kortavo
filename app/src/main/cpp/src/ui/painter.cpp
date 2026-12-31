@@ -10,6 +10,7 @@ namespace kortavo::ui {
 namespace {
 
 constexpr float kFriction = 3.6f, kSlowest = 12;  // of a list that was thrown, in units per second
+constexpr float kNotch = 56;                      // how far a list goes with one of a wheel
 constexpr float kStick = 0.025f;                  // how near its neutral value a slider sticks, of its range
 
 }  // namespace
@@ -33,6 +34,14 @@ bool Painter::visible(const Rect& rect) const {
     return seen.w > 0 && seen.h > 0;
 }
 
+bool Painter::hovered(const Rect& rect) const { return view.pointer && touchable(rect).contains(*view.pointer); }
+void Painter::answer(const Rect& rect, float radius) {
+    if (hovered(rect)) canvas.fill(rect, color::text.withAlpha(0.09f), radius);
+}
+void Painter::hint(const Rect& rect, std::string_view text) {
+    if (hovered(rect)) hint_ = text;
+}
+
 void Painter::onTap(const Rect& rect, Action action) { touch.onTap(touchable(rect), std::move(action)); }
 void Painter::onTouch(const Rect& rect, std::function<void(Point)> action) { touch.onTouch(touchable(rect), std::move(action)); }
 void Painter::onDrag(const Rect& rect, Drag drag, Axis axis) { touch.onDrag(touchable(rect), std::move(drag), axis); }
@@ -49,6 +58,10 @@ void Painter::scroll(const Rect& rect, Scroll& scroll, float length, Axis axis) 
     }
     scroll.at = std::clamp(scroll.at, 0.0f, most);
     if (most == 0) return;
+    touch.onWheel(touchable(rect), axis, [&scroll, notch = u(kNotch)](const Wheel& wheel) {
+        scroll.at += (std::abs(wheel.across) > std::abs(wheel.down) ? wheel.across : wheel.down) * notch;
+        scroll.velocity = 0;
+    });
     onDrag(rect,
            {.begin = [&scroll](Point) {
                 scroll.start = scroll.at;
@@ -98,6 +111,7 @@ float Painter::paragraph(const Rect& rect, std::string_view text, Font font, Col
 void Painter::icon(const Rect& box, Icon icon, Color color, float units) { canvas.icon(icon, box.centered(u(units)), color); }
 
 void Painter::iconButton(const Rect& rect, Icon what, Action action, Color color, bool enabled) {
+    if (enabled) answer(rect.centered(std::min({rect.w, rect.h, u(34)})), u(radius::small));
     icon(rect, what, enabled ? color : color::faint);
     if (enabled) onTap(rect, std::move(action));
 }
@@ -119,12 +133,15 @@ void Painter::button(const Rect& rect, std::string_view text, Action action, But
         inner.cutLeft(u(8));
     }
     label(inner, text, Font::Body, front, what ? Side::Left : Side::Center);
+    answer(seen, u(radius::medium));
     onTap(rect, std::move(action));
 }
 
 void Painter::button(const Rect& rect, Icon what, std::string_view name, Action action, ButtonStyle style) {
     const auto [seen, front] = face(rect, style);
     icon(seen, what, front);
+    answer(seen, u(radius::medium));
+    hint(rect, name);
     onTap(rect, std::move(action));
     if (say) onHold(rect, {.begin = [say = say, name = std::string(name)](Point) { say(name); }, .move = {}, .end = {}});
 }
@@ -137,6 +154,7 @@ void Painter::tile(const Rect& rect, Icon what, std::string_view name, bool on, 
     icon(inner.cutTop(u(size::icon)), what, on ? color::onAccent : color::text);
     inner.cutTop(space);
     label(inner.cutTop(text), name, Font::Small, on ? color::onAccent : color::muted, Side::Center);
+    answer(rect, u(radius::medium));
     onTap(rect, std::move(action));
 }
 
@@ -144,6 +162,7 @@ void Painter::chip(const Rect& rect, std::string_view text, bool on, Action acti
     const Rect seen = rect.inset(0, std::max((rect.h - u(size::chip)) / 2, 0.0f));
     canvas.fill(seen, on ? color::accent : color::raised, seen.h / 2);
     label(seen, text, Font::Body, on ? color::onAccent : color::text, Side::Center);
+    answer(seen, seen.h / 2);
     onTap(rect, std::move(action));
 }
 

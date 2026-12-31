@@ -1,10 +1,14 @@
 #include "platform/sdl_window.h"
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
+#include "base/files.h"
 #include "platform/splash.h"
+#include "ui/shortcuts.h"
 
 namespace kortavo::platform {
 namespace {
@@ -16,13 +20,21 @@ constexpr Sint32 kIncompleteMs = 50;  // until the next frame when something is 
 constexpr Sint32 kKeyboardMs = 80;  // how often to look at the keyboard while text can be typed
 constexpr float kUnitsAcross = 392, kWidestInDp = 480;
 
-// On a computer the program is a window shaped like a phone. On Android it gets all there is anyway; asking for the full
+// On a computer the program is a wide window, and in a narrow one it looks as on a phone. On Android it gets all there is anyway; asking for the full
 // screen would hide the clock, the notifications and the navigation buttons (see Phone::showSystemBars).
-constexpr int kWindowWidth = 440, kWindowHeight = 880;
+constexpr int kWindowWidth = 1360, kWindowHeight = 840, kLeastWidth = 360, kLeastHeight = 480;
+#ifdef SDL_PLATFORM_ANDROID
+constexpr bool kHasMouse = false;
+#else
+constexpr bool kHasMouse = true;
+#endif
+constexpr float kDeskUnit = 1.1f, kDeskInDp = 860;  // the size of a unit in a window that is at least so wide
+constexpr float kWheelZoom = 1.15f;
 constexpr SDL_WindowFlags kWindowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE;
 
+// The letters are in ui/shortcuts.cpp.
 std::optional<Key> keyOf(const SDL_KeyboardEvent& event) {
-    const bool control = (event.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0, shift = (event.mod & SDL_KMOD_SHIFT) != 0;
+    const bool shift = (event.mod & SDL_KMOD_SHIFT) != 0;
     switch (event.key) {
         case SDLK_AC_BACK:
         case SDLK_ESCAPE: return Key::Back;
@@ -30,16 +42,36 @@ std::optional<Key> keyOf(const SDL_KeyboardEvent& event) {
         case SDLK_KP_ENTER: return Key::Enter;
         case SDLK_BACKSPACE: return Key::Backspace;
         case SDLK_DELETE: return Key::Delete;
-        case SDLK_LEFT: return Key::Left;
-        case SDLK_RIGHT: return Key::Right;
+        case SDLK_LEFT: return shift ? Key::FarLeft : Key::Left;
+        case SDLK_RIGHT: return shift ? Key::FarRight : Key::Right;
+        case SDLK_UP: return Key::PreviousCut;
+        case SDLK_DOWN: return Key::NextCut;
         case SDLK_HOME: return Key::Home;
         case SDLK_END: return Key::End;
         case SDLK_SPACE: return Key::Space;
-        case SDLK_Z: return control ? std::optional(shift ? Key::Redo : Key::Undo) : std::nullopt;
-        case SDLK_Y: return control ? std::optional(Key::Redo) : std::nullopt;
-        case SDLK_B: return control ? std::optional(Key::Split) : std::nullopt;
+        case SDLK_F1: return Key::Help;
         default: return std::nullopt;
     }
+}
+
+char letterOf(const SDL_KeyboardEvent& event) {
+    if (event.key == SDLK_KP_PLUS) return '+';
+    if (event.key == SDLK_KP_MINUS) return '-';
+    if (event.key == SDLK_SLASH && (event.mod & SDL_KMOD_SHIFT) != 0) return '?';
+    return event.key > ' ' && event.key < 127 ? static_cast<char>(event.key) : '\0';
+}
+
+// A window as large as the screen allows, up to what is comfortable.
+void fitToDisplay(SDL_Window* window) {
+#ifndef SDL_PLATFORM_ANDROID
+    SDL_SetWindowMinimumSize(window, kLeastWidth, kLeastHeight);
+    SDL_Rect room;
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &room)) return;
+    const int width = std::min(kWindowWidth, room.w * 9 / 10), height = std::min(kWindowHeight, room.h * 9 / 10);
+    if (width < kWindowWidth || height < kWindowHeight) SDL_SetWindowSize(window, std::max(width, kLeastWidth), std::max(height, kLeastHeight));
+#else
+    (void)window;
+#endif
 }
 
 }  // namespace
@@ -75,6 +107,7 @@ SdlWindow::SdlWindow(const std::string& title) {
     if (window_) context_ = SDL_GL_CreateContext(window_.get());
     if (context_ == nullptr) throw std::runtime_error(SDL_GetError());
     SDL_GL_SetSwapInterval(1);
+    fitToDisplay(window_.get());
 }
 
 SdlWindow::~SdlWindow() {
@@ -150,11 +183,48 @@ void SdlWindow::handle(const SDL_Event& event, ui::App& app) {
         case SDL_EVENT_DID_ENTER_FOREGROUND: app.onReturn(); break;
         case SDL_EVENT_LOW_MEMORY: app.onLowMemory(); break;
         case SDL_EVENT_KEY_DOWN:
-            if (const auto key = keyOf(event.key)) app.onKey(*key);
+            handleKey(event.key, app);
             break;
+        case SDL_EVENT_DROP_FILE: takeDropped(event.drop.data); break;
+        case SDL_EVENT_DROP_COMPLETE: app.onDrop(std::exchange(dropped_, {})); break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE: app.onHover(std::nullopt); break;
         case SDL_EVENT_TEXT_INPUT: app.onText(event.text.text); break;
         default: handlePointer(event, app); break;
     }
+}
+
+void SdlWindow::handleKey(const SDL_KeyboardEvent& event, ui::App& app) {
+    const bool control = (event.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0, shift = (event.mod & SDL_KMOD_SHIFT) != 0;
+    if (event.key == SDLK_F11 && !event.repeat && kHasMouse) {
+        SDL_SetWindowFullscreen(window_.get(), (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_FULLSCREEN) == 0);
+        return;
+    }
+    if ((event.mod & SDL_KMOD_ALT) != 0) return;  // they belong to the window manager, and AltGr writes signs
+    if (const auto key = keyOf(event)) {
+        if (!event.repeat || ui::repeats(*key)) app.onKey(*key);
+        return;
+    }
+    const char letter = letterOf(event);
+    const auto key = ui::shortcutOf(letter, control, shift);
+    if (key && (!event.repeat || ui::repeats(*key))) app.onLetter(letter, control, shift);
+}
+
+void SdlWindow::handleWheel(const SDL_MouseWheelEvent& event, ui::App& app) {
+    const ui::Point at{event.mouse_x * density_.x, event.mouse_y * density_.y};
+    const SDL_Keymod held = SDL_GetModState();
+    if ((held & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0) {
+        app.onPinch({at, at, std::pow(kWheelZoom, std::clamp(event.y, -3.0f, 3.0f)), 0});
+        app.onPinchEnd();
+        return;
+    }
+    app.onWheel({event.x, -event.y, (held & SDL_KMOD_SHIFT) != 0}, at);
+}
+
+// Folders and what is not there any more are left out.
+void SdlWindow::takeDropped(const char* path) {
+    SDL_PathInfo info;
+    if (path == nullptr || !SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE) return;
+    dropped_.push_back({path, files::nameOf(path)});
 }
 
 void SdlWindow::handlePointer(const SDL_Event& event, ui::App& app) {
@@ -177,13 +247,11 @@ void SdlWindow::handlePointer(const SDL_Event& event, ui::App& app) {
         case SDL_EVENT_MOUSE_BUTTON_UP:
             if (event.button.button == SDL_BUTTON_LEFT) app.onPointer(PointerAction::Up, pixels(event.button.x, event.button.y), now);
             break;
-        case SDL_EVENT_MOUSE_MOTION: app.onPointer(PointerAction::Move, pixels(event.motion.x, event.motion.y), now); break;
-        case SDL_EVENT_MOUSE_WHEEL: {  // zooms, on a computer
-            const ui::Point at = pixels(event.wheel.mouse_x, event.wheel.mouse_y);
-            app.onPinch({at, at, event.wheel.y > 0 ? 1.15f : 1 / 1.15f, 0});
-            app.onPinchEnd();
+        case SDL_EVENT_MOUSE_MOTION:
+            if (kHasMouse && event.motion.which != SDL_TOUCH_MOUSEID) app.onHover(pixels(event.motion.x, event.motion.y));
+            app.onPointer(PointerAction::Move, pixels(event.motion.x, event.motion.y), now);
             break;
-        }
+        case SDL_EVENT_MOUSE_WHEEL: handleWheel(event.wheel, app); break;
         default: break;
     }
 }
@@ -199,7 +267,8 @@ void SdlWindow::fitToWindow(ui::App& app) {
     // A unit is 1/392 of the short side. A tablet counts as at most 480 dp wide, so text keeps the size it has on a
     // phone and the extra room shows more of the timeline.
     const float dp = std::max(1.0f, SDL_GetWindowDisplayScale(window_.get()));
-    const float unit = std::max(1.0f, std::min(std::min(width, height), kWidestInDp * dp) / kUnitsAcross);
+    const bool atDesk = kHasMouse && width >= kDeskInDp * dp && width > height;
+    const float unit = atDesk ? kDeskUnit * dp : std::max(1.0f, std::min(std::min(width, height), kWidestInDp * dp) / kUnitsAcross);
 
     // The safe area leaves out the status bar, rounded corners and camera cutouts.
     ui::Rect safe{0, 0, width, height};
@@ -217,7 +286,7 @@ void SdlWindow::fitToWindow(ui::App& app) {
         canvas_ = std::make_unique<GlCanvas>(unit);
         unit_ = unit;
     }
-    app.resize({{0, 0, width, height}, safe, unit});
+    app.resize({{0, 0, width, height}, safe, unit, kHasMouse, std::nullopt});
     fitted_ = true;
 }
 

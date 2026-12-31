@@ -13,6 +13,38 @@
 #include "ui/panels.h"
 
 namespace kortavo::ui {
+
+// The selected clip, as the conditions below see it.
+struct Selected {
+    const timeline::Project& project;
+    const timeline::Clip& clip;
+    timeline::TrackKind track;
+    bool canPaste = false;  // the look of another clip was copied
+
+    const timeline::Asset* asset() const {
+        const auto* media = clip.as<timeline::MediaContent>();
+        return media == nullptr ? nullptr : project.asset(media->asset);
+    }
+    bool isMedia() const { return clip.as<timeline::MediaContent>() != nullptr; }
+    bool isVideo() const { return asset() != nullptr && asset()->kind == timeline::AssetKind::Video && track != timeline::TrackKind::Audio; }
+    bool isMoving() const { return asset() != nullptr && asset()->kind != timeline::AssetKind::Image && !clip.as<timeline::MediaContent>()->frozen; }
+    bool isText() const { return clip.as<timeline::TextContent>() != nullptr; }
+    bool isEffect() const { return clip.as<timeline::EffectContent>() != nullptr; }
+    bool isBody() const { return clip.as<timeline::ModelContent>() != nullptr; }
+    bool isCamera() const { return clip.as<timeline::CameraContent>() != nullptr; }
+    bool isGroup() const { return clip.as<timeline::GroupContent>() != nullptr; }
+    bool isPicture() const { return track != timeline::TrackKind::Audio && !isEffect() && !isCamera(); }
+    bool isHeard() const { return timeline::makesSound(project, clip); }
+    bool hasLook() const { return track != timeline::TrackKind::Audio && !isCamera(); }
+};
+
+struct Tool {
+    Icon icon;
+    std::string_view label;
+    bool (*fits)(const Selected&);  // null: always. While several are chosen, nothing is selected and none is asked.
+    void (*run)(Desk&);
+};
+
 namespace {
 
 using studio::ImportAs;
@@ -24,37 +56,6 @@ using timeline::TrackKind;
 
 constexpr float kButton = 60;
 constexpr Micros kNewClip = 3 * kSecond, kFreeze = 2 * kSecond;
-
-// The selected clip, as the conditions below see it.
-struct Selected {
-    const Project& project;
-    const Clip& clip;
-    TrackKind track;
-    bool canPaste = false;  // the look of another clip was copied
-
-    const timeline::Asset* asset() const {
-        const auto* media = clip.as<timeline::MediaContent>();
-        return media == nullptr ? nullptr : project.asset(media->asset);
-    }
-    bool isMedia() const { return clip.as<timeline::MediaContent>() != nullptr; }
-    bool isVideo() const { return asset() != nullptr && asset()->kind == timeline::AssetKind::Video && track != TrackKind::Audio; }
-    bool isMoving() const { return asset() != nullptr && asset()->kind != timeline::AssetKind::Image && !clip.as<timeline::MediaContent>()->frozen; }
-    bool isText() const { return clip.as<timeline::TextContent>() != nullptr; }
-    bool isEffect() const { return clip.as<timeline::EffectContent>() != nullptr; }
-    bool isBody() const { return clip.as<timeline::ModelContent>() != nullptr; }
-    bool isCamera() const { return clip.as<timeline::CameraContent>() != nullptr; }
-    bool isGroup() const { return clip.as<timeline::GroupContent>() != nullptr; }
-    bool isPicture() const { return track != TrackKind::Audio && !isEffect() && !isCamera(); }
-    bool isHeard() const { return timeline::makesSound(project, clip); }
-    bool hasLook() const { return track != TrackKind::Audio && !isCamera(); }
-};
-
-struct Tool {
-    Icon icon;
-    std::string_view label;
-    bool (*fits)(const Selected&);  // null: always. While several are chosen, nothing is selected and none is asked.
-    void (*run)(Desk&);
-};
 
 // ---------------------------------------------------------------- what the buttons do
 
@@ -383,11 +384,9 @@ void addTo(Desk& desk, TrackKind kind) {
     }
 }
 
-void ToolBar::draw(Painter& p, const Rect& rect) {
+std::vector<const Tool*> ToolBar::fitting() const {
     const Session& session = desk_.session();
     const Clip* clip = session.selected();
-    p.canvas.fill(rect, color::background, 0);
-
     std::vector<const Tool*> tools;
     if (session.choosing()) {
         for (const Tool& tool : kChoiceTools) tools.push_back(&tool);
@@ -401,7 +400,23 @@ void ToolBar::draw(Painter& p, const Rect& rect) {
             if (tool.fits == nullptr || tool.fits(selected)) tools.push_back(&tool);
         }
     }
+    return tools;
+}
 
+bool ToolBar::press(Icon icon) {
+    const std::vector<const Tool*> tools = fitting();
+    const auto found = std::find_if(tools.begin(), tools.end(), [icon](const Tool* tool) { return tool->icon == icon; });
+    if (found == tools.end()) return false;
+    (*found)->run(desk_);
+    return true;
+}
+
+void ToolBar::draw(Painter& p, const Rect& rect) {
+    const Session& session = desk_.session();
+    const Clip* clip = session.selected();
+    p.canvas.fill(rect, color::background, 0);
+
+    const std::vector<const Tool*> tools = fitting();
     Rect rest = rect;
     if (session.choosing()) {
         const Rect back = rest.cutLeft(p.u(38));
@@ -435,6 +450,7 @@ void ToolBar::drawTool(Painter& p, const Rect& place, Icon icon, std::string_vie
     Rect inner = place.inset(p.u(1), p.u(6));
     p.icon(inner.cutTop(p.u(24)), icon, ink);
     p.label(inner, label, Font::Small, color::muted, Side::Center);
+    p.answer(place.inset(p.u(1), p.u(3)), p.u(radius::small));
     p.onTap(place, std::move(action));
 }
 

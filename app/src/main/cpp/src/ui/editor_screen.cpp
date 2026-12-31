@@ -14,6 +14,10 @@ namespace {
 
 constexpr std::chrono::milliseconds kCoverWait{300};  // Android takes the window away after half a second; a slow cover is finished out of sight
 constexpr float kTransport = 40, kTimeline = 208, kPanelBar = 38;
+// In a wide window of a computer.
+constexpr float kDeskWidth = 760, kDock = 350, kLeastPreview = 120, kSplitter = 8;
+constexpr float kPage = 520;  // the settings
+constexpr float kZoomStep = 1.25f;
 
 // What a keyframe of the picture holds.
 constexpr timeline::Animated timeline::Transform::* kKeyed[] = {&timeline::Transform::x, &timeline::Transform::y, &timeline::Transform::scale, &timeline::Transform::rotation,
@@ -143,6 +147,8 @@ bool EditorScreen::onKey(Key key) {
         return true;
     }
     if (panel_ && panel_->onKey(key)) return true;
+    // At the end of a text, Delete must not reach the clip.
+    if (wantsKeyboard() && key != Key::Back && key != Key::Undo && key != Key::Redo && key != Key::Save) return true;
     switch (key) {
         case Key::Back:
             if (panel_) goBack();
@@ -150,10 +156,10 @@ bool EditorScreen::onKey(Key key) {
             else if (session_.choosing()) session_.stopChoosing();
             else if (session_.selected() != nullptr) session_.select(timeline::ClipId::None);
             else if (session_.inGroup()) session_.leaveGroup();
-            else leave();
+            else if (!atDesk_) leave();  // Escape is pressed too easily for that
             break;
         case Key::Space:
-            if (!wantsKeyboard()) togglePlay();
+            togglePlay();
             break;
         case Key::Undo: session_.undo(); break;
         case Key::Redo: session_.redo(); break;
@@ -165,17 +171,99 @@ bool EditorScreen::onKey(Key key) {
         case Key::Right: session_.seek(session_.playhead() + kSecond / 30); break;
         case Key::Home: session_.seek(0); break;
         case Key::End: session_.seek(session_.project().duration()); break;
-        case Key::Split:
-            if (session_.selected() != nullptr) {
-                session_.change(edit::Editor::Change([this](timeline::Project& project) { return edit::split(project, session_.selection(), session_.playhead()); }));
-            }
-            break;
+        case Key::Split: split(); break;
         case Key::Enter: break;
+        default: onShortcut(key); break;
     }
     return true;
 }
 
+void EditorScreen::onShortcut(Key key) {
+    switch (key) {
+        case Key::FarLeft: session_.seek(session_.playhead() - kSecond); break;
+        case Key::FarRight: session_.seek(session_.playhead() + kSecond); break;
+        case Key::PreviousCut: jump(-1); break;
+        case Key::NextCut: jump(1); break;
+        case Key::TrimStart: trimToPlayhead(true); break;
+        case Key::TrimEnd: trimToPlayhead(false); break;
+        case Key::Mark: timeline_.toggleMark(); break;
+        case Key::Keyframe: toggleKeyframe(); break;
+        case Key::Text: addTo(*this, timeline::TrackKind::Text); break;
+        case Key::Lock: tools_.press(Icon::Lock); break;
+        case Key::Duplicate: tools_.press(Icon::Duplicate); break;
+        case Key::Group: tools_.press(Icon::Group); break;
+        case Key::ChooseAll: chooseAll(); break;
+        case Key::Import: open(panels::addMedia(*this)); break;
+        case Key::Export: exportMovie(); break;
+        case Key::Save:
+            session_.save();
+            session_.say("Saved");
+            break;
+        case Key::ZoomIn: timeline_.zoom(kZoomStep); break;
+        case Key::ZoomOut: timeline_.zoom(1 / kZoomStep); break;
+        case Key::Watch: wide_ = !wide_; break;
+        case Key::Help: open(panels::shortcuts(*this)); break;
+        default: break;
+    }
+}
+
+bool EditorScreen::takeFiles(const std::vector<studio::PickedFile>& files) {
+    if (export_ || settings_) host_.say("Close this first, then drop the files again");
+    else addMedia(files);
+    return true;
+}
+
 // ---------------------------------------------------------------- actions
+
+timeline::ClipId EditorScreen::clipHere() const {
+    if (session_.selected() != nullptr) return session_.selection();
+    for (const timeline::Clip& clip : session_.project().main().clips) {
+        if (clip.covers(session_.playhead())) return clip.id;
+    }
+    return timeline::ClipId::None;
+}
+
+void EditorScreen::split() {
+    const timeline::ClipId clip = clipHere();
+    if (clip == timeline::ClipId::None) return;
+    session_.change(edit::Editor::Change([this, clip](timeline::Project& project) { return edit::split(project, clip, session_.playhead()); }));
+}
+
+void EditorScreen::trimToPlayhead(bool before) {
+    const timeline::ClipId id = clipHere();
+    const timeline::Clip* clip = session_.project().clip(id);
+    const Micros at = session_.playhead();
+    if (clip == nullptr || !session_.mayMove(id)) return;
+    if (at <= clip->start || at >= clip->end()) return session_.say("Move the playhead into the clip first");
+    session_.pause();
+    session_.change([&](timeline::Project& project) { before ? edit::trimStart(project, id, at) : edit::trimEnd(project, id, at); });
+    // On the main track what is left moves to where the clip began.
+    if (const timeline::Clip* rest = session_.project().clip(id); before && rest != nullptr) session_.seek(rest->start);
+}
+
+void EditorScreen::jump(int direction) {
+    const auto cut = edit::nextCut(session_.project(), session_.selection(), session_.playhead(), direction);
+    if (!cut) return;
+    session_.pause();
+    session_.seek(*cut);
+}
+
+void EditorScreen::chooseAll() {
+    std::vector<timeline::ClipId> all;
+    for (const timeline::Track& track : session_.project().tracks) {
+        for (const timeline::Clip& clip : track.clips) all.push_back(clip.id);
+    }
+    if (all.empty()) return;
+    closePanel();
+    session_.startChoosing(std::move(all));
+}
+
+void EditorScreen::exportMovie() {
+    if (session_.project().duration() == 0) return session_.say("Add a video or a photo first");
+    closePanel();
+    session_.pause();
+    export_ = std::make_unique<ExportSheet>(host_, session_, [this] { oldExport_ = std::move(export_); });
+}
 
 void EditorScreen::togglePlay() {
     if (session_.playing()) session_.pause();
@@ -233,6 +321,7 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
         oldSettings_.reset();
     }
     updateSamples();
+    atDesk_ = p.view.hasMouse;
     if (export_) {
         export_->draw(p, safe);
         return;
@@ -250,6 +339,9 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
         return;
     }
 
+    if (session_.playing()) p.keepMoving();
+    if (atDesk_ && safe.w >= p.u(kDeskWidth) && safe.w > safe.h) return drawAtDesk(p, safe);
+
     Rect rest = safe;
     const bool landscape = safe.w > safe.h * 1.1f;
     const bool typing = wantsKeyboard();
@@ -257,19 +349,37 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     const float below = panel_ ? std::max(p.u(panel_->height()) * densityOf(host_.tools().preferences.get().controls).scale, typing ? 0.0f : p.u(kTimeline + size::toolbar)) : p.u(kTimeline + size::toolbar);
     Rect work = landscape ? rest.cutRight(rest.w * 0.5f) : rest.cutBottom(std::min(below, rest.h * 0.62f));
     drawTransport(p, rest.cutBottom(p.u(kTransport)));
-    session_.stage().inspect(panel_ && !session_.showsWhole() ? panel_->inspection() : render::Inspection{});
-    preview_.draw(p, rest, session_.showsWhole() || (panel_ && panel_->leavesLayers()) ? PreviewView::Use::Watch : panel_ && panel_->looksClosely() ? PreviewView::Use::CloseUp : PreviewView::Use::Arrange);
-    if (panel_ && !session_.playing() && !session_.showsWhole()) {
-        const Painter::Clipped clipped = p.clip(rest);
-        panel_->drawOver(p, preview_.movie());
-    }
+    drawPreview(p, rest);
     if (panel_) {
         drawPanel(p, work);
     } else {
         tools_.draw(p, work.cutBottom(p.u(size::toolbar)));
         timeline_.draw(p, work);
     }
-    if (session_.playing()) p.keepMoving();
+}
+
+// The panel beside the movie, so that the timeline and the tools stay.
+void EditorScreen::drawAtDesk(Painter& p, Rect rest) {
+    drawBar(p, rest.cutTop(p.u(size::bar)));
+    tools_.draw(p, rest.cutBottom(p.u(size::toolbar)));
+    const float least = p.u(kTimeline * 0.6f), most = std::max(rest.h - p.u(kTransport + kLeastPreview), least);
+    const float height = std::clamp(timelineHeight_ > 0 ? p.u(timelineHeight_) : std::max(rest.h * 0.42f, p.u(kTimeline)), least, most);
+    timeline_.draw(p, rest.cutBottom(height));
+    const Rect splitter = Rect{rest.x, rest.bottom() - p.u(kSplitter) / 2, rest.w, p.u(kSplitter)};
+    if (panel_) drawPanel(p, rest.cutRight(p.u(kDock)));
+    drawTransport(p, rest.cutBottom(p.u(kTransport)));
+    drawPreview(p, rest);
+    if (p.hovered(splitter)) p.canvas.fill(splitter.inset(0, p.u(kSplitter) / 2 - p.u(1)), color::accent, 0);
+    p.onDrag(splitter, {.begin = {}, .move = [this, height, unit = p.u(1)](Point, Point delta) { timelineHeight_ = (height - delta.y) / unit; }, .end = {}}, Axis::Down);
+}
+
+void EditorScreen::drawPreview(Painter& p, const Rect& rest) {
+    session_.stage().inspect(panel_ && !session_.showsWhole() ? panel_->inspection() : render::Inspection{});
+    preview_.draw(p, rest, session_.showsWhole() || (panel_ && panel_->leavesLayers()) ? PreviewView::Use::Watch : panel_ && panel_->looksClosely() ? PreviewView::Use::CloseUp : PreviewView::Use::Arrange);
+    if (panel_ && !session_.playing() && !session_.showsWhole()) {
+        const Painter::Clipped clipped = p.clip(rest);
+        panel_->drawOver(p, preview_.movie());
+    }
 }
 
 // Inside of a group: the way back out, and what the preview shows.
@@ -299,15 +409,7 @@ void EditorScreen::drawBar(Painter& p, Rect rect) {
     if (session_.inGroup()) return drawGroupBar(p, rect);
     p.iconButton(rect.cutLeft(p.u(size::bar)), Icon::Back, [this] { leave(); });
     rect.cutRight(p.u(8));
-    p.button(rect.cutRight(p.u(42)), Icon::Export, "Export", [this] {
-        if (session_.project().duration() == 0) {
-            session_.say("Add a video or a photo first");
-            return;
-        }
-        closePanel();
-        session_.pause();
-        export_ = std::make_unique<ExportSheet>(host_, session_, [this] { oldExport_ = std::move(export_); });
-    }, ButtonStyle::Bare);
+    p.button(rect.cutRight(p.u(42)), Icon::Export, "Export", [this] { exportMovie(); }, ButtonStyle::Bare);
     p.iconButton(rect.cutRight(p.u(38)), Icon::Settings, [this] { open(panels::utilities(*this)); });
     p.label(rect, session_.project().name);
 }
@@ -318,6 +420,7 @@ void EditorScreen::drawSettings(Painter& p, Rect rect) {
     p.canvas.fill(p.view.screen, color::background, 0);
     Rect bar = rect.cutTop(p.u(size::bar));
     p.iconButton(bar.cutLeft(p.u(size::bar)), Icon::Back, [this] { closeSettings(); });
+    if (rect.w > p.u(kPage)) rect = rect.inset((rect.w - p.u(kPage)) / 2, 0);
     p.label(bar, "Settings", Font::Title);
     settings_->draw(p, rect.inset(p.u(size::gutter), 0));
 }
@@ -350,10 +453,7 @@ void EditorScreen::drawTransport(Painter& p, Rect rect) {
 void EditorScreen::jumpButton(Painter& p, const Rect& rect, Icon icon, int direction) {
     const timeline::Project& project = session_.project();
     const auto cut = edit::nextCut(project, session_.selection(), session_.playhead(), direction);
-    p.iconButton(rect, icon, [this, cut] {
-        session_.pause();
-        session_.seek(*cut);
-    }, color::text, cut.has_value());
+    p.iconButton(rect, icon, [this, direction] { jump(direction); }, color::text, cut.has_value());
     p.onHold(rect, {.begin = [this, to = direction < 0 ? 0 : project.duration()](Point) {
                         session_.pause();
                         session_.tools().tick();
@@ -362,7 +462,9 @@ void EditorScreen::jumpButton(Painter& p, const Rect& rect, Icon icon, int direc
 }
 
 void EditorScreen::drawPanel(Painter& p, Rect rect) {
-    p.canvas.fill({rect.x, rect.y, rect.w, p.view.screen.bottom() - rect.y}, color::surface, 0);
+    // On a phone, down to where the bar of the system is.
+    const bool isLowest = rect.bottom() >= p.view.safe.bottom() - 1;
+    p.canvas.fill({rect.x, rect.y, rect.w, isLowest ? p.view.screen.bottom() - rect.y : rect.h}, color::surface, 0);
     p.onTap(rect, {});
     const Painter::Dense dense = p.dense(densityOf(host_.tools().preferences.get().controls));
     rect = rect.inset(p.u(size::gutter), 0);

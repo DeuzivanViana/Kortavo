@@ -80,6 +80,11 @@ void Gestures::onPinch(const Pinch& pinch) {
     if (pinch_.move) pinch_.move(pinch);
 }
 
+void Gestures::onWheel(const Wheel& wheel, Point at) {
+    if (isActive()) return;  // what is held would lose its place
+    if (const auto turn = map_.wheelAt(at, wheel)) turn(wheel);
+}
+
 void Gestures::onPinchEnd() {
     const PinchAction pinch = std::exchange(pinch_, {});
     if (pinch.end) pinch.end();
