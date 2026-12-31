@@ -4,7 +4,9 @@
 #include <memory>
 #include <vector>
 
+#include "audio/ducker.h"
 #include "audio/time_stretcher.h"
+#include "audio/voice_cleaner.h"
 #include "media/media_library.h"
 #include "timeline/project.h"
 
@@ -35,6 +37,7 @@ private:
     struct Voice {
         std::unique_ptr<media::AudioReader> reader;  // null: the file cannot be read
         TimeStretcher stretcher;
+        std::unique_ptr<VoiceCleaner> cleaner;  // null: nothing is done to it
         timeline::MediaContent media;
         Micros start;      // of the clip
         Micros next;       // the time that continues without a seek
@@ -55,11 +58,14 @@ private:
 
         Micros outside(Micros inside) const;
         float gainAt(Micros inside) const;
+        float duck() const;
     };
     struct Span {
         Micros from, to;
     };
 
+    // The music that makes room for voices comes after all others: `speech_` is then what was heard in those.
+    void mixWithRoom(const timeline::Project& project, Micros time, Span heard, float* samples, size_t frames);
     // `time`, `heard` and what `around` gets count from the start of these tracks.
     void mixTracks(const timeline::Project& project, const std::vector<timeline::Track>& tracks, Micros time, Span heard, const Around* around, float* samples, size_t frames);
     Voice& voiceFor(const timeline::Project& project, const timeline::Clip& clip, const timeline::Clip* before, Micros time);
@@ -71,6 +77,10 @@ private:
     std::map<timeline::ClipId, Voice> voices_;
     std::vector<float> scratch_;
     Limiter limiter_;
+    Ducker ducker_;
+    Micros duckerNext_ = -1;  // the time it goes on at
+    std::vector<float> speech_;
+    bool makesRoom_ = false;  // which clips are mixed now
     bool mayPrepare_ = false;  // one file for each block: opening takes time
 };
 

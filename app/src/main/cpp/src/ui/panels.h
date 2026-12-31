@@ -12,6 +12,7 @@ using PanelPtr = std::unique_ptr<Panel>;
 // ---------------------------------------------------------------- the selected clip: clip_panels.cpp
 PanelPtr speed(Desk& desk);
 PanelPtr volume(Desk& desk);
+PanelPtr cleanVoice(Desk& desk);  // voice_panel.cpp
 PanelPtr steady(Desk& desk);
 PanelPtr animation(Desk& desk);
 PanelPtr blend(Desk& desk);

@@ -92,7 +92,7 @@ More of it, from the computer build:
   listening, also when both are spoken in one movie, and can add an English translation. Any other language goes through the clipboard: copy the lines, translate them where you like,
   paste them back. Each language has its own track and look.
 - **One layer at a time**: select anything that is heard, an audio layer too, and **Cut silences**, **Captions** and **Auto beat** work with that alone.
-- **Sound**: volume, leveling, fades, the sound taken off a video, voice-over, beats.
+- **Sound**: volume, leveling, fades, music that ducks while somebody speaks, voices cleaned of noise with an equalizer and a compressor, the sound taken off a video, voice-over, beats.
 - **Less to do twice**: copy the whole look of a clip, or only the parts you pick, to any number of others. Hold a filter, an effect, a
   transition, a font or a background to keep it with your favorites, at the top of its list with those used last. Tap the number of any slider to type it.
 - **Several clips at once**: *Select* picks as many as you like, to move, duplicate, group, lock or delete them together, or to set their volume or opacity.

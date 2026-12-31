@@ -1834,3 +1834,35 @@ TEST(a_sound_on_the_timeline_shows_where_it_is_silent) {
     CHECK(bars(true) > 10);   // the first second
     CHECK(bars(false) > 20);  // and dots for the rest of the screen
 }
+
+TEST(a_voice_is_cleaned_and_music_ducked_with_a_few_taps) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    const auto saved = [&] {
+        user.app.onPause();
+        timeline::Project project;
+        CHECK(user.device.store.load(user.device.store.list().front().id, project).ok());
+        return project.main().clips.front().sound;
+    };
+    user.tap("Edit");
+    user.tap("Clean v…");  // the letters of the test are wider than those of a phone
+    user.tap("Noisy place");
+    CHECK(user.sees("90%") && user.sees("-4 dB"));
+    CHECK_EQ(0.9f, saved().care.noise);
+    user.tap("Off");
+    CHECK(!saved().care.isOn());
+    user.app.onKey(Key::Back);
+    user.look();
+    user.tap("Volume");
+    CHECK(user.sees("Under voices"));
+    user.tap("0%");
+    for (int i = 0; i < 2; i++) user.app.onKey(Key::Backspace);
+    user.app.onText("-60");
+    user.app.onKey(Key::Enter);
+    user.look();
+    CHECK(user.sees("-60%"));
+    CHECK_EQ(0.6f, saved().duck);
+}

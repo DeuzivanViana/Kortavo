@@ -62,6 +62,13 @@ follows from that.
 3. The provider is the only difference between preview and export. `engine::PreviewFrames` never waits and gives the nearest picture
    it has. `engine::ExactFrames` waits for the right one. The export therefore looks like the preview, because it is the same code.
 
+## Sound
+
+`audio::Mixer` is the one way from a project to sound, for the preview, the export and whoever listens. A `VoiceCleaner` sits between
+the file and the `TimeStretcher`, so noise is found in the sound as it was recorded. Clips with `Sound::duck` are mixed last: the
+`Ducker` hears all the others first. Both know the past, so after a jump the mixer goes through the second and a half before it;
+otherwise a movie exported backwards, which jumps at each block, would sound different.
+
 ## Groups
 
 A `timeline::GroupContent` is a clip that holds tracks of its own, so everything a clip can do, a group can. `render::planTracks`

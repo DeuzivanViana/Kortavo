@@ -71,7 +71,7 @@ public:
     using ClipPanel::ClipPanel;
 
     std::string_view title() const override { return "Volume"; }
-    float height() const override { return 208; }
+    float height() const override { return 248; }
 
     void draw(Painter& p, Rect rect) override {
         const timeline::Sound& sound = clip().sound;
@@ -81,6 +81,12 @@ public:
              [](Clip& c, Micros, float to) { c.sound.fadeIn = fromSeconds(to); });
         tune(p, rect.cutTop(p.u(Column::kRow)), "Fade out", static_cast<float>(toSeconds(sound.fadeOut)), {0, longest, 0}, secondsText(sound.fadeOut),
              [](Clip& c, Micros, float to) { c.sound.fadeOut = fromSeconds(to); });
+        tune(p, rect.cutTop(p.u(Column::kRow)), "Under voices", sound.duck, {0, 1, 0},
+             {percent(-sound.duck), [](std::string_view typed) {
+                  const std::optional<float> part = numberIn(typed);
+                  return part ? std::optional(std::abs(*part) / 100) : std::nullopt;
+              }},
+             [](Clip& c, Micros, float to) { c.sound.duck = to; });
         toggle(p, rect.cutTop(p.u(Column::kRow)), "Mute", sound.muted, [](Clip& c) { c.sound.muted = !c.sound.muted; });
     }
 };

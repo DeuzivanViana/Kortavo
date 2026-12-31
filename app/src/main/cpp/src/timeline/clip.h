@@ -184,10 +184,24 @@ using Content = std::variant<MediaContent, TextContent, ShapeContent, BackdropCo
 
 // ---------------------------------------------------------------- the clip
 
+// What makes a voice easier to understand. Nothing of it changes the file.
+struct VoiceCare {
+    static constexpr float kMostDecibels = 12;
+
+    float noise = 0;                        // how much of what never stops is taken out, 0 to 1
+    float bass = 0, middle = 0, treble = 0;  // decibels
+    float even = 0;                         // how much closer loud and quiet get, 0 to 1
+
+    bool isOn() const { return *this != VoiceCare{}; }
+    bool operator==(const VoiceCare&) const = default;
+};
+
 struct Sound {
     Animated volume = 1;  // 0 to 2
     Micros fadeIn = 0, fadeOut = 0;
     bool muted = false;
+    float duck = 0;  // how much quieter it gets while the clips that have none of this speak, 0 to 1
+    VoiceCare care;  // of a group: nothing
     std::vector<Micros> beats;  // from the start of the file, for clips to snap to
 
     bool operator==(const Sound&) const = default;

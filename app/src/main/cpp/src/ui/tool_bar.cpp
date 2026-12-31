@@ -326,6 +326,7 @@ constexpr Tool kClipTools[] = {
     {Icon::Track, "Track", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, [](Desk& desk) { desk.open(panels::target(desk, desk.session().selection())); }},
     {Icon::Volume, "Volume", [](const Selected& s) { return s.isHeard() || (s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio); }, openPanel<panels::volume>},
     {Icon::Level, "Level", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, [](Desk& desk) { studio::levelVolume(desk.session(), desk.host().worker()); }},
+    {Icon::CleanVoice, "Clean voice", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, openPanel<panels::cleanVoice>},
     {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio || s.isMedia() || s.isGroup(); }, openPanel<panels::rhythm>},
     {Icon::Caption, "Captions", [](const Selected& s) { return s.isHeard(); }, openPanel<panels::captions>},
     {Icon::Split, "Cut silences", [](const Selected& s) { return s.isHeard(); }, [](Desk& desk) { studio::cutSilences(desk.session(), desk.host().worker(), desk.session().selection()); }},

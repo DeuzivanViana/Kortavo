@@ -168,7 +168,12 @@ template <typename V>
 void describe(V& v, Is<GroupContent> auto& g) { v("name", g.name); v("start", g.start); v("tracks", g.tracks); }
 
 template <typename V>
-void describe(V& v, Is<Sound> auto& s) { v("volume", s.volume); v("fadeIn", s.fadeIn); v("fadeOut", s.fadeOut); v("muted", s.muted); v("beats", s.beats); }
+void describe(V& v, Is<VoiceCare> auto& c) { v("noise", c.noise); v("bass", c.bass); v("middle", c.middle); v("treble", c.treble); v("even", c.even); }
+
+template <typename V>
+void describe(V& v, Is<Sound> auto& s) {
+    v("volume", s.volume); v("fadeIn", s.fadeIn); v("fadeOut", s.fadeOut); v("muted", s.muted); v("duck", s.duck); v("care", s.care); v("beats", s.beats);
+}
 
 template <typename V>
 void describe(V& v, Is<Spot> auto& s) { v("x", s.x); v("y", s.y); v("size", s.size); v("turn", s.turn); }
@@ -514,7 +519,13 @@ void repair(BackdropContent& backdrop) {
     backdrop.start = std::clamp<Micros>(backdrop.start, -kLongest, kLongest);
 }
 
+void repair(Sound& sound) {
+    for (float* part : {&sound.duck, &sound.care.noise, &sound.care.even}) *part = std::clamp(*part, 0.0f, 1.0f);
+    for (float* band : {&sound.care.bass, &sound.care.middle, &sound.care.treble}) *band = std::clamp(*band, -VoiceCare::kMostDecibels, VoiceCare::kMostDecibels);
+}
+
 void repair(const Project& project, Clip& clip, Ids& ids) {
+    repair(clip.sound);
     if (project.target(clip.pin.target) == nullptr) clip.pin = {};
     clip.pin.calm = std::clamp(clip.pin.calm, 0.0f, 1.0f);
     for (float* place : {&clip.pin.from.x, &clip.pin.from.y}) *place = std::clamp(*place, -kMostSpot, kMostSpot);

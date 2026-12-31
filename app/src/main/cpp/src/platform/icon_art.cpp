@@ -95,6 +95,7 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Ratio: return R"(<rect x="4" y="9.5" width="16" height="10" rx="2"/><path d="M8 6.5V6A2 2 0 0 1 10 4H14A2 2 0 0 1 16 6V6.5"/>)";
         case Icon::Background: return R"(<rect x="3.5" y="4.5" width="17" height="15" rx="2.8"/><path d="M4 16L10.5 5M8.5 19L17 5M15 19L20 10.5"/>)";
         case Icon::Voice: return R"(<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.8 11.5A6.2 6.2 0 0 0 18.2 11.5M12 17.8V20.5"/>)";
+        case Icon::CleanVoice: return R"(<rect x="6.5" y="4.5" width="5.5" height="9.5" rx="2.75"/><path d="M3.8 11.8A5.5 5.5 0 0 0 14.7 11.8M9.2 17.3V20M18 3.5L18.9 6.1L21.5 7L18.9 7.9L18 10.5L17.1 7.9L14.5 7L17.1 6.1Z"/>)";
         case Icon::Beat: return R"(<path d="M3 12H6.5L9 5.5L13 18.5L15.5 12H21"/>)";
         case Icon::Link: return R"(<path d="M10 14L14 10M8.5 11L6.4 13.1A3.2 3.2 0 0 0 10.9 17.6L13 15.5M15.5 13L17.6 10.9A3.2 3.2 0 0 0 13.1 6.4L11 8.5"/>)";
         case Icon::Unlink: return R"(<path d="M8.5 11L6.4 13.1A3.2 3.2 0 0 0 10.9 17.6L13 15.5M15.5 13L17.6 10.9A3.2 3.2 0 0 0 13.1 6.4L11 8.5M5 5L19 19"/>)";
