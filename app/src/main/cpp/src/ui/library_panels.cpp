@@ -116,7 +116,7 @@ void useTransition(Desk& desk, const std::string& id) {
     studio::Session& session = desk.session();
     const ClipId clip = cutToChange(session);
     if (clip == ClipId::None) return session.say("A transition needs two clips side by side");
-    session.change([&](Project& project) { edit::setTransition(project, clip, id, project.clip(clip)->transitionTime); });
+    session.change([&](Project& project) { edit::setTransition(project, clip, id, edit::transitionTimeOf(*project.clip(clip))); });
     session.select(clip);
     desk.open(transition(desk));
     const Clip& changed = *session.selected();
