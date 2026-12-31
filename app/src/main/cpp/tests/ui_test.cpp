@@ -14,6 +14,7 @@
 #include "edit/pins.h"
 #include "edit/together.h"
 #include "fakes.h"
+#include "render/catalog.h"
 #include "storage/project_json.h"
 #include "ui/app.h"
 #include "ui/frame_pace.h"
@@ -168,6 +169,13 @@ public:
     void sitAtDesk() {
         width_ = 1200;
         app.resize({{0, 0, 1200, 760}, {0, 0, 1200, 760}, 1, true, std::nullopt});
+        look();
+        look();
+    }
+    void sitAtPhone() {
+        width_ = 392;
+        app.resize({{0, 0, 392, 830}, {0, 0, 392, 830}, 1, true, std::nullopt});
+        look();
         look();
     }
     void press(Key key) {
@@ -2124,35 +2132,113 @@ void beginAtDesk(User& user) {
 
 }  // namespace
 
-TEST(a_panel_leaves_the_timeline_there_on_a_computer) {
+TEST(a_computer_shows_everything_at_once) {
     User user;
     beginAtDesk(user);
-    CHECK(user.sees("Overlay"));
+    CHECK(user.sees("Player"));
+    CHECK(user.sees("Details"));
+    CHECK(user.sees("Transitions"));
+    CHECK(user.placeOf("Media").x < 100);
+    // A clip has its pages at the right, and what can be added stays.
+    user.tap(Point{300, user.placeOf("Main").y + 12});
+    CHECK(user.sees("Transform") && user.placeOf("Transform").x > 850);
+    CHECK(!user.sees("Details"));
+    user.tap("Sound");
+    CHECK(user.sees("Volume"));
+    user.tap("Audio");
+    CHECK(user.sees("Import sound") && user.sees("Volume"));
     user.press(Key::Help);
     CHECK(user.sees("Shortcuts"));
-    CHECK(user.sees("Overlay"));
-    CHECK(user.placeOf("Shortcuts").x > 800);
+    CHECK(user.sees("Volume"));
     user.press(Key::Back);
-    CHECK(!user.sees("Shortcuts"));
-    user.press(Key::Back);  // Escape leaves neither the project nor the program
-    user.press(Key::Back);
-    CHECK(user.sees("Overlay"));
+    CHECK(user.sees("Import sound"));
+    for (int i = 0; i < 4; i++) user.press(Key::Back);  // Escape leaves neither the project nor the program
+    CHECK(user.sees("Player") && user.sees("Details"));
     CHECK(user.app.isRunning());
+}
+
+TEST(a_narrow_window_of_a_computer_is_as_a_phone) {
+    User user;
+    beginAtDesk(user);
+    user.tap(Point{300, user.placeOf("Main").y + 12});
+    user.sitAtPhone();
+    CHECK(!user.sees("Player"));
+    CHECK(user.sees("MAIN"));
+    user.sitAtDesk();
+    CHECK(user.sees("Player") && user.sees("Transform"));
+}
+
+TEST(the_library_adds_to_the_movie_and_shows_what_it_added) {
+    User user;
+    beginAtDesk(user);
+    user.tap("Effects");
+    CHECK(user.waitsFor("Beat"));
+    user.tap("Beat");
+    const std::string first(render::effects().front().label);
+    user.tap("All");
+    user.tap(first);
+    CHECK_EQ(size_t{2}, user.saved().tracks.size());
+    CHECK(user.sees("Add effect"));  // the page of the new layer
+    CHECK(user.sees("All"));         // and the library is where it was
+    user.tap("Text");
+    user.tap("Add text");
+    CHECK(user.app.wantsKeyboard());
+    user.app.onText("Hello");
+    user.look();
+    CHECK(user.sees("Hello"));
+    user.wait(5000);  // the message is gone
+    user.look();
+    user.tap(Point{600, 70});  // the player: from here on letters are keys again
+    CHECK(!user.app.wantsKeyboard());
+    CHECK(user.type('m'));
+    CHECK_EQ(size_t{1}, user.saved().markers.size());
+}
+
+TEST(a_mouse_chooses_clips_with_a_band_and_opens_a_menu) {
+    User user;
+    beginAtDesk(user);
+    for (int i = 0; i < 4; i++) user.press(Key::FarRight);
+    user.type('x');
+    const float lane = user.placeOf("Main").y;
+    user.drag({700, lane - 70}, {150, lane + 60});
+    CHECK(user.sees("2 clips chosen"));
+    user.tap(Point{300, lane + 12});  // one alone again
+    CHECK(!user.sees("2 clips chosen") && user.sees("Transform"));
+    user.app.onMenu({300, lane + 12});
+    user.look();
+    CHECK(user.sees("Freeze"));
+    user.tap("Delete");
+    CHECK_EQ(size_t{1}, user.saved().main().clips.size());
+}
+
+TEST(the_playhead_moves_over_a_timeline_that_stands_still) {
+    User user;
+    beginAtDesk(user);
+    const float lane = user.placeOf("Main").y, before = user.placeOf("0:01").x;
+    user.press(Key::FarRight);
+    CHECK_EQ(before, user.placeOf("0:01").x);
+    user.tap(Point{before - 16, lane - 100 > 400 ? lane - 60 : lane + 60});  // a click beside the clips goes there
+    CHECK(user.sees("0:01.0"));
+    // The start of the first clip is pulled, and the playhead does not go along.
+    user.tap(Point{300, lane + 12});
+    user.drag({136, lane}, {192, lane});
+    CHECK(user.saved().duration() < 10 * kSecond);
+    CHECK(user.sees("0:01.0"));
 }
 
 TEST(keys_cut_and_trim_what_is_at_the_playhead) {
     User user;
     beginAtDesk(user);
     for (int i = 0; i < 4; i++) user.press(Key::FarRight);
-    CHECK(user.sees("0:04.0 / 0:10"));
+    CHECK(user.sees("0:04.0") && user.sees(" / 0:10"));
     CHECK(user.type('x'));
     CHECK_EQ(size_t{2}, user.saved().main().clips.size());
     user.press(Key::FarRight);
     CHECK(user.type('q'));  // the first second of the second half
-    CHECK(user.sees("0:04.0 / 0:09"));
+    CHECK(user.sees("0:04.0") && user.sees(" / 0:09"));
     user.press(Key::FarRight);
     CHECK(user.type('w'));
-    CHECK(user.sees("0:05.0 / 0:05"));
+    CHECK(user.sees("0:05.0") && user.sees(" / 0:05"));
     CHECK(user.type('z', true));
     CHECK(user.type('z', true));
     CHECK(user.type('z', true));
@@ -2188,20 +2274,22 @@ TEST(letters_are_only_letters_while_a_text_is_typed) {
     CHECK(pasted);
 }
 
-TEST(the_wheel_goes_through_the_movie_and_through_lists) {
+TEST(the_wheel_moves_what_is_under_the_pointer) {
     User user;
     beginAtDesk(user);
-    user.wheel({0, 2, false}, {600, 560});
-    CHECK(!user.sees("0:00.0 / 0:10"));
+    const float before = user.placeOf("0:05").x;
+    user.wheel({0, 1, false}, {600, 560});
+    CHECK(user.placeOf("0:05").x < before);
+    CHECK(user.sees("0:00.0"));  // the playhead stays
     user.wheel({0, -20, false}, {600, 560});
-    CHECK(user.sees("0:00.0 / 0:10"));
+    CHECK_EQ(before, user.placeOf("0:05").x);
     user.press(Key::Help);
     user.look();  // how long the list is, is known now
     const std::string last = "Drop files";
-    const float before = user.placeOf(last).y;
-    user.wheel({0, 2, false}, {1000, 300});
-    CHECK(user.placeOf(last).y < before - 50);
-    CHECK(user.sees("0:00.0 / 0:10"));
+    const float row = user.placeOf(last).y;
+    user.wheel({0, 2, false}, {200, 300});
+    CHECK(user.placeOf(last).y < row - 50);
+    CHECK_EQ(before, user.placeOf("0:05").x);
 }
 
 TEST(a_mouse_moves_a_clip_without_waiting) {
@@ -2210,9 +2298,8 @@ TEST(a_mouse_moves_a_clip_without_waiting) {
     for (int i = 0; i < 4; i++) user.press(Key::FarRight);
     user.type('x');
     const timeline::ClipId first = user.saved().main().clips.front().id;
-    const float lane = user.placeOf("MAIN").y;
-    CHECK(lane > 0);
-    user.drag({560, lane}, {1100, lane});
+    const float lane = user.placeOf("Main").y + 12;
+    user.drag({260, lane}, {640, lane});
     CHECK(user.saved().main().clips.front().id != first);
 }
 

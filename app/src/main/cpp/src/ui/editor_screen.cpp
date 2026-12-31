@@ -14,8 +14,7 @@ namespace {
 
 constexpr std::chrono::milliseconds kCoverWait{300};  // Android takes the window away after half a second; a slow cover is finished out of sight
 constexpr float kTransport = 40, kTimeline = 208, kPanelBar = 38;
-// In a wide window of a computer.
-constexpr float kDeskWidth = 760, kDock = 350, kLeastPreview = 120, kSplitter = 8;
+constexpr float kDeskWidth = 860;  // from here on a computer shows everything at once
 constexpr float kPage = 520;  // the settings
 constexpr float kZoomStep = 1.25f;
 
@@ -44,8 +43,9 @@ EditorScreen::EditorScreen(Host& host, std::string id, timeline::Project project
                                    if (clip != nullptr && clip->as<timeline::TextContent>() != nullptr) open(panels::text(*this, true));
                                    if (clip != nullptr && clip->as<timeline::BackdropContent>() != nullptr) open(panels::backdrop(*this));
                                    if (clip != nullptr && clip->as<timeline::GroupContent>() != nullptr) enterGroup(clip->id);
-                               }}),
-      tools_(*this) {}
+                               },
+                           .openMenu = [this](Point at) { openMenu(at); }}),
+      tools_(*this), library_(*this), inspector_(*this) {}
 
 void EditorScreen::swapMedia() { open(panels::swapMedia(*this)); }
 
@@ -55,8 +55,11 @@ void EditorScreen::update() {
     session_.update();
     host_.samples().setGentle(session_.playing());
     if (export_) export_->update();
-    if (panel_ && !panel_->stillFits()) goBack();
-    if (panel_) panel_->update();
+    for (Stack& stack : stacks_) {
+        if (stack.panel && !stack.panel->stillFits()) goBack(stack);
+        if (stack.panel) stack.panel->update();
+    }
+    if (atDesk_) settleDocks();
     if (std::string message = session_.takeMessage(); !message.empty()) host_.say(std::move(message));
 }
 
@@ -91,50 +94,65 @@ void EditorScreen::leave() {
 
 void EditorScreen::open(std::unique_ptr<Panel> panel) {
     session_.release();
-    if (panel_) {
-        panel_->onCovered();
-        covered_.push_back(std::move(panel_));
+    if (panel->isAboutClip() || !atDesk_) active_ = Dock::Clip;
+    typesThere_ = true;
+    shownClip_ = session_.selection();
+    Stack& stack = active();
+    if (stack.panel) {
+        stack.panel->onCovered();
+        stack.covered.push_back(std::move(stack.panel));
     }
     // One that is there already is not opened over itself: the way back would go round in circles.
     const Panel& opened = *panel;
-    const auto same = std::find_if(covered_.begin(), covered_.end(), [&](const auto& other) {
+    const auto same = std::find_if(stack.covered.begin(), stack.covered.end(), [&](const auto& other) {
         const Panel& one = *other;
         return typeid(one) == typeid(opened);
     });
-    std::move(same, covered_.end(), std::back_inserter(oldPanels_));
-    covered_.erase(same, covered_.end());
-    panel_ = std::move(panel);
+    std::move(same, stack.covered.end(), std::back_inserter(oldPanels_));
+    stack.covered.erase(same, stack.covered.end());
+    stack.panel = std::move(panel);
 }
 
-void EditorScreen::closePanel() {
+void EditorScreen::closePanel() { clear(active()); }
+
+void EditorScreen::clear(Stack& stack) {
     session_.release();
-    if (panel_) oldPanels_.push_back(std::move(panel_));
-    std::move(covered_.begin(), covered_.end(), std::back_inserter(oldPanels_));
-    covered_.clear();
+    if (stack.panel) oldPanels_.push_back(std::move(stack.panel));
+    std::move(stack.covered.begin(), stack.covered.end(), std::back_inserter(oldPanels_));
+    stack.covered.clear();
 }
 
-bool EditorScreen::canGoBack() const {
-    return std::any_of(covered_.begin(), covered_.end(), [](const auto& panel) { return panel->stillFits(); });
+bool EditorScreen::canGoBack(const Stack& stack) {
+    return std::any_of(stack.covered.begin(), stack.covered.end(), [](const auto& panel) { return panel->stillFits(); });
 }
 
 // To the last panel whose clip is still the selected one.
-void EditorScreen::goBack() {
+void EditorScreen::goBack(Stack& stack) {
     session_.release();
-    oldPanels_.push_back(std::move(panel_));
-    while (!panel_ && !covered_.empty()) {
-        std::unique_ptr<Panel> last = std::move(covered_.back());
-        covered_.pop_back();
-        if (last->stillFits()) panel_ = std::move(last);
+    if (stack.panel) oldPanels_.push_back(std::move(stack.panel));
+    while (!stack.panel && !stack.covered.empty()) {
+        std::unique_ptr<Panel> last = std::move(stack.covered.back());
+        stack.covered.pop_back();
+        if (last->stillFits()) stack.panel = std::move(last);
         else oldPanels_.push_back(std::move(last));
     }
 }
 
+const EditorScreen::Stack& EditorScreen::front() const {
+    // What draws on the preview from the library lies over its page.
+    const Stack& library = stacks_[static_cast<size_t>(Dock::Library)];
+    return !library.covered.empty() ? library : stacks_[static_cast<size_t>(Dock::Clip)];
+}
+
 // ---------------------------------------------------------------- keys
 
-bool EditorScreen::wantsKeyboard() const { return !export_ && panel_ && panel_->wantsKeyboard(); }
+bool EditorScreen::wantsKeyboard() const {
+    const std::unique_ptr<Panel>& panel = stacks_[static_cast<size_t>(active_)].panel;
+    return !export_ && !settings_ && !wide_ && (typesThere_ || !atDesk_) && panel && panel->wantsKeyboard();
+}
 
 void EditorScreen::onText(std::string_view text) {
-    if (panel_ && !export_) panel_->onText(text);
+    if (wantsKeyboard()) active().panel->onText(text);
 }
 
 bool EditorScreen::onKey(Key key) {
@@ -146,17 +164,18 @@ bool EditorScreen::onKey(Key key) {
         if (key == Key::Back) closeSettings();
         return true;
     }
-    if (panel_ && panel_->onKey(key)) return true;
+    if (active().panel && (typesThere_ || !atDesk_) && active().panel->onKey(key)) return true;
     // At the end of a text, Delete must not reach the clip.
     if (wantsKeyboard() && key != Key::Back && key != Key::Undo && key != Key::Redo && key != Key::Save) return true;
     switch (key) {
         case Key::Back:
-            if (panel_) goBack();
-            else if (wide_) wide_ = false;
+            if (wide_) wide_ = false;
+            else if (atDesk_ && typesThere_ && wantsKeyboard()) typesThere_ = false;
+            else if (atDesk_ ? canGoBack(active()) : active().panel != nullptr) goBack(active());
             else if (session_.choosing()) session_.stopChoosing();
             else if (session_.selected() != nullptr) session_.select(timeline::ClipId::None);
             else if (session_.inGroup()) session_.leaveGroup();
-            else if (!atDesk_) leave();  // Escape is pressed too easily for that
+            else if (!hasMouse_) leave();  // Escape is pressed too easily for that
             break;
         case Key::Space:
             togglePlay();
@@ -189,11 +208,20 @@ void EditorScreen::onShortcut(Key key) {
         case Key::Mark: timeline_.toggleMark(); break;
         case Key::Keyframe: toggleKeyframe(); break;
         case Key::Text: addTo(*this, timeline::TrackKind::Text); break;
-        case Key::Lock: tools_.press(Icon::Lock); break;
+        case Key::Lock:
+            if (!tools_.press(Icon::Unlock)) tools_.press(Icon::Lock);
+            break;
         case Key::Duplicate: tools_.press(Icon::Duplicate); break;
         case Key::Group: tools_.press(Icon::Group); break;
         case Key::ChooseAll: chooseAll(); break;
-        case Key::Import: open(panels::addMedia(*this)); break;
+        case Key::Import:
+            if (atDesk_) {
+                library_.showMedia();
+                clear(stack(Dock::Library));
+            } else {
+                open(panels::addMedia(*this));
+            }
+            break;
         case Key::Export: exportMovie(); break;
         case Key::Save:
             session_.save();
@@ -202,7 +230,10 @@ void EditorScreen::onShortcut(Key key) {
         case Key::ZoomIn: timeline_.zoom(kZoomStep); break;
         case Key::ZoomOut: timeline_.zoom(1 / kZoomStep); break;
         case Key::Watch: wide_ = !wide_; break;
-        case Key::Help: open(panels::shortcuts(*this)); break;
+        case Key::Help:
+            active_ = atDesk_ ? Dock::Library : Dock::Clip;
+            open(panels::shortcuts(*this));
+            break;
         default: break;
     }
 }
@@ -321,7 +352,8 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
         oldSettings_.reset();
     }
     updateSamples();
-    atDesk_ = p.view.hasMouse;
+    hasMouse_ = p.view.hasMouse;
+    setAtDesk(hasMouse_ && safe.w >= p.u(kDeskWidth) && safe.w > safe.h);
     if (export_) {
         export_->draw(p, safe);
         return;
@@ -340,17 +372,17 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     }
 
     if (session_.playing()) p.keepMoving();
-    if (atDesk_ && safe.w >= p.u(kDeskWidth) && safe.w > safe.h) return drawAtDesk(p, safe);
+    if (atDesk_) return drawAtDesk(p, safe);
 
     Rect rest = safe;
     const bool landscape = safe.w > safe.h * 1.1f;
     const bool typing = wantsKeyboard();
     if (!typing || safe.h > p.u(420)) drawBar(p, rest.cutTop(p.u(size::bar)));
-    const float below = panel_ ? std::max(p.u(panel_->height()) * densityOf(host_.tools().preferences.get().controls).scale, typing ? 0.0f : p.u(kTimeline + size::toolbar)) : p.u(kTimeline + size::toolbar);
+    const float below = panel() != nullptr ? std::max(p.u(panel()->height()) * densityOf(host_.tools().preferences.get().controls).scale, typing ? 0.0f : p.u(kTimeline + size::toolbar)) : p.u(kTimeline + size::toolbar);
     Rect work = landscape ? rest.cutRight(rest.w * 0.5f) : rest.cutBottom(std::min(below, rest.h * 0.62f));
     drawTransport(p, rest.cutBottom(p.u(kTransport)));
     drawPreview(p, rest);
-    if (panel_) {
+    if (panel() != nullptr) {
         drawPanel(p, work);
     } else {
         tools_.draw(p, work.cutBottom(p.u(size::toolbar)));
@@ -358,27 +390,14 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     }
 }
 
-// The panel beside the movie, so that the timeline and the tools stay.
-void EditorScreen::drawAtDesk(Painter& p, Rect rest) {
-    drawBar(p, rest.cutTop(p.u(size::bar)));
-    tools_.draw(p, rest.cutBottom(p.u(size::toolbar)));
-    const float least = p.u(kTimeline * 0.6f), most = std::max(rest.h - p.u(kTransport + kLeastPreview), least);
-    const float height = std::clamp(timelineHeight_ > 0 ? p.u(timelineHeight_) : std::max(rest.h * 0.42f, p.u(kTimeline)), least, most);
-    timeline_.draw(p, rest.cutBottom(height));
-    const Rect splitter = Rect{rest.x, rest.bottom() - p.u(kSplitter) / 2, rest.w, p.u(kSplitter)};
-    if (panel_) drawPanel(p, rest.cutRight(p.u(kDock)));
-    drawTransport(p, rest.cutBottom(p.u(kTransport)));
-    drawPreview(p, rest);
-    if (p.hovered(splitter)) p.canvas.fill(splitter.inset(0, p.u(kSplitter) / 2 - p.u(1)), color::accent, 0);
-    p.onDrag(splitter, {.begin = {}, .move = [this, height, unit = p.u(1)](Point, Point delta) { timelineHeight_ = (height - delta.y) / unit; }, .end = {}}, Axis::Down);
-}
-
 void EditorScreen::drawPreview(Painter& p, const Rect& rest) {
-    session_.stage().inspect(panel_ && !session_.showsWhole() ? panel_->inspection() : render::Inspection{});
-    preview_.draw(p, rest, session_.showsWhole() || (panel_ && panel_->leavesLayers()) ? PreviewView::Use::Watch : panel_ && panel_->looksClosely() ? PreviewView::Use::CloseUp : PreviewView::Use::Arrange);
-    if (panel_ && !session_.playing() && !session_.showsWhole()) {
+    using Use = PreviewView::Use;
+    Panel* const panel = front().panel.get();
+    session_.stage().inspect(panel != nullptr && !session_.showsWhole() ? panel->inspection() : render::Inspection{});
+    preview_.draw(p, rest, session_.showsWhole() || (panel != nullptr && panel->leavesLayers()) ? Use::Watch : panel != nullptr && panel->looksClosely() ? Use::CloseUp : Use::Arrange);
+    if (panel != nullptr && !session_.playing() && !session_.showsWhole()) {
         const Painter::Clipped clipped = p.clip(rest);
-        panel_->drawOver(p, preview_.movie());
+        panel->drawOver(p, preview_.movie());
     }
 }
 
@@ -471,13 +490,13 @@ void EditorScreen::drawPanel(Painter& p, Rect rect) {
     Rect bar = rect.cutTop(p.u(kPanelBar));
     const Rect done = bar.cutRight(p.u(34));
     p.iconButton(done, Icon::Check, [this] { closePanel(); }, color::accent);
-    if (auto forAll = panel_->forAll()) p.button(bar.cutRight(p.u(58)).inset(0, p.u(5)), "To all", std::move(forAll));
-    auto back = panel_->pageBefore();
-    if (!back && canGoBack()) back = [this] { goBack(); };
+    if (auto forAll = panel()->forAll()) p.button(bar.cutRight(p.u(58)).inset(0, p.u(5)), "To all", std::move(forAll));
+    auto back = panel()->pageBefore();
+    if (!back && canGoBack(active())) back = [this] { goBack(active()); };
     if (back) p.iconButton(bar.cutLeft(p.u(34)).movedBy(-p.u(8), 0), Icon::Back, std::move(back));
-    p.label(bar, panel_->title(), Font::Body, color::text);
+    p.label(bar, panel()->title(), Font::Body, color::text);
     rect.cutBottom(p.u(6));
-    panel_->draw(p, rect);
+    panel()->draw(p, rect);
 }
 
 }  // namespace kortavo::ui

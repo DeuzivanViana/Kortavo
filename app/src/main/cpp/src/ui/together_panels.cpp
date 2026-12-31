@@ -37,6 +37,7 @@ public:
 
     std::string_view title() const override { return "Paste the look"; }
     float height() const override { return 330; }
+    bool isAboutClip() const override { return true; }
     bool stillFits() const override { return session().copiedLook().has_value() && !session().targets().empty(); }
 
     void draw(Painter& p, Rect rect) override {
@@ -103,6 +104,7 @@ public:
 
     std::string_view title() const override { return "Levels of the chosen clips"; }
     float height() const override { return 190; }
+    bool isAboutClip() const override { return true; }
     bool stillFits() const override { return session().choosing() && !session().chosen().empty(); }
 
     void draw(Painter& p, Rect rect) override {

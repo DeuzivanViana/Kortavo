@@ -22,6 +22,11 @@ private:
     enum class Page { Projects, Templates, Settings };
 
     void drawBar(Painter& p, Rect rect);
+    // In a wide window of a computer.
+    void drawAtDesk(Painter& p, Rect rest);
+    void drawSide(Painter& p, Rect rect);
+    void drawPage(Painter& p, const Rect& rest);
+    void drawAllProjects(Painter& p, const Rect& rest);
     void drawProjects(Painter& p, const Rect& rest);
     void drawTemplates(Painter& p, const Rect& rest);
     void drawTabs(Painter& p, Rect rect);
@@ -55,6 +60,7 @@ private:
     std::map<std::string, std::shared_ptr<const Pixels>> covers_;
     bool coversWereBusy_ = true;
     Scroll scroll_, templateScroll_;
+    bool atDesk_ = false;
     bool starting_ = false;  // the formats for a new project are open
     Page page_ = Page::Projects;
     StorageView storage_;

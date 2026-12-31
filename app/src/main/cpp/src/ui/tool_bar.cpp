@@ -11,6 +11,7 @@
 #include "studio/reversal.h"
 #include "studio/silence.h"
 #include "ui/panels.h"
+#include "ui/tools.h"
 
 namespace kortavo::ui {
 
@@ -36,13 +37,6 @@ struct Selected {
     bool isPicture() const { return track != timeline::TrackKind::Audio && !isEffect() && !isCamera(); }
     bool isHeard() const { return timeline::makesSound(project, clip); }
     bool hasLook() const { return track != timeline::TrackKind::Audio && !isCamera(); }
-};
-
-struct Tool {
-    Icon icon;
-    std::string_view label;
-    bool (*fits)(const Selected&);  // null: always. While several are chosen, nothing is selected and none is asked.
-    void (*run)(Desk&);
 };
 
 namespace {
@@ -311,45 +305,45 @@ constexpr Tool kClipTools[] = {
     {Icon::Edit, "Rename", [](const Selected& s) { return s.isGroup(); }, rename},
     {Icon::Ungroup, "Ungroup", [](const Selected& s) { return s.isGroup(); }, apply<edit::ungroup>},
     {Icon::Split, "Split", nullptr, split},
-    {Icon::Transform, "Transform", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::transform>},
+    {Icon::Transform, "Transform", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::transform>, Section::Basic},
     // The icon is what it is now, the word what a tap does.
     {Icon::Unlock, "Lock", [](const Selected& s) { return !s.project.isLocked(s.clip.id); }, toggleLock},
     {Icon::Lock, "Unlock", [](const Selected& s) { return s.project.isLocked(s.clip.id); }, toggleLock},
     {Icon::Link, "Link", [](const Selected& s) { return s.track != TrackKind::Main && !s.project.follows(s.clip.id); }, toggleFollow},
     {Icon::Unlink, "Unlink", [](const Selected& s) { return s.project.follows(s.clip.id); }, toggleFollow},
-    {Icon::Select, "Select", nullptr, choose},
+    {Icon::Select, "Select", nullptr, choose, Section::Phone},
     {Icon::Brush, "Copy look", [](const Selected& s) { return s.hasLook(); }, copyLook},
     {Icon::Paste, "Paste look", [](const Selected& s) { return s.canPaste; }, pasteLook},
-    {Icon::Edit, "Write", [](const Selected& s) { return s.isText(); }, openPanel<writeText>},
-    {Icon::Style, "Style", [](const Selected& s) { return s.isText(); }, openPanel<styleText>},
-    {Icon::Speed, "Speed", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->kind != timeline::AssetKind::Image; }, openPanel<panels::speed>},
+    {Icon::Edit, "Write", [](const Selected& s) { return s.isText(); }, openPanel<writeText>, Section::Basic},
+    {Icon::Style, "Style", [](const Selected& s) { return s.isText(); }, openPanel<styleText>, Section::Phone},
+    {Icon::Speed, "Speed", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->kind != timeline::AssetKind::Image; }, openPanel<panels::speed>, Section::Motion},
     {Icon::Reverse, "Reverse", [](const Selected& s) { return s.isMoving(); }, [](Desk& desk) { studio::reverseClip(desk.session(), desk.host().worker()); }},
-    {Icon::Steady, "Stabilize", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, openPanel<panels::steady>},
-    {Icon::Track, "Track", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, [](Desk& desk) { desk.open(panels::target(desk, desk.session().selection())); }},
-    {Icon::Volume, "Volume", [](const Selected& s) { return s.isHeard() || (s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio); }, openPanel<panels::volume>},
+    {Icon::Steady, "Stabilize", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, openPanel<panels::steady>, Section::Motion},
+    {Icon::Track, "Track", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, [](Desk& desk) { desk.open(panels::target(desk, desk.session().selection())); }, Section::Motion},
+    {Icon::Volume, "Volume", [](const Selected& s) { return s.isHeard() || (s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio); }, openPanel<panels::volume>, Section::Sound},
     {Icon::Level, "Level", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, [](Desk& desk) { studio::levelVolume(desk.session(), desk.host().worker()); }},
-    {Icon::CleanVoice, "Clean voice", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, openPanel<panels::cleanVoice>},
-    {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio || s.isMedia() || s.isGroup(); }, openPanel<panels::rhythm>},
-    {Icon::Caption, "Captions", [](const Selected& s) { return s.isHeard(); }, openPanel<panels::captions>},
+    {Icon::CleanVoice, "Clean voice", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, openPanel<panels::cleanVoice>, Section::Sound},
+    {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio || s.isMedia() || s.isGroup(); }, openPanel<panels::rhythm>, Section::Sound},
+    {Icon::Caption, "Captions", [](const Selected& s) { return s.isHeard(); }, openPanel<panels::captions>, Section::Sound},
     {Icon::Split, "Cut silences", [](const Selected& s) { return s.isHeard(); }, [](Desk& desk) { studio::cutSilences(desk.session(), desk.host().worker(), desk.session().selection()); }},
-    {Icon::Sticker, "Shape", [](const Selected& s) { return s.clip.as<timeline::ShapeContent>() != nullptr; }, openPanel<panels::shape>},
-    {Icon::Background, "Background", [](const Selected& s) { return s.clip.as<timeline::BackdropContent>() != nullptr; }, openPanel<panels::backdrop>},
-    {Icon::Body, "Body", [](const Selected& s) { return s.isBody(); }, openPanel<panels::body>},
-    {Icon::Camera, "Camera", [](const Selected& s) { return s.isCamera(); }, openPanel<panels::camera>},
+    {Icon::Sticker, "Shape", [](const Selected& s) { return s.clip.as<timeline::ShapeContent>() != nullptr; }, openPanel<panels::shape>, Section::Basic},
+    {Icon::Background, "Background", [](const Selected& s) { return s.clip.as<timeline::BackdropContent>() != nullptr; }, openPanel<panels::backdrop>, Section::Basic},
+    {Icon::Body, "Body", [](const Selected& s) { return s.isBody(); }, openPanel<panels::body>, Section::Basic},
+    {Icon::Camera, "Camera", [](const Selected& s) { return s.isCamera(); }, openPanel<panels::camera>, Section::Basic},
     {Icon::Points, "Points", [](const Selected& s) { return s.isText() || s.clip.as<timeline::ShapeContent>() != nullptr; }, panels::editPoints},
-    {Icon::Keyframe, "Keyframes", nullptr, openPanel<panels::keyframes>},
-    {Icon::Animation, "Animation", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::animation>},
-    {Icon::Effect, "Effects", [](const Selected& s) { return s.hasLook(); }, openPanel<panels::effect>},
-    {Icon::Filter, "Filters", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::filter>},
-    {Icon::Adjust, "Adjust", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::adjust>},
-    {Icon::Pin, "Pin to", [](const Selected& s) { return s.isPicture() && s.track != TrackKind::Main; }, openPanel<panels::follow>},
-    {Icon::Scene, "3D space", [](const Selected& s) { return s.isPicture() && s.track != TrackKind::Caption; }, openPanel<panels::scene>},
-    {Icon::Solid, "3D volume", [](const Selected& s) { return s.isPicture() && !s.isBody(); }, openPanel<panels::solid>},
-    {Icon::Crop, "Crop", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::crop>},
-    {Icon::Mask, "Mask", [](const Selected& s) { return s.isPicture() && !s.isText() && !s.isBody(); }, openPanel<panels::mask>},
-    {Icon::Person, "Cut out", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::cutOut>},
-    {Icon::Key, "Green screen", [](const Selected& s) { return (s.isMedia() || s.isGroup()) && s.isPicture(); }, openPanel<panels::chromaKey>},
-    {Icon::Blend, "Blend", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::blend>},
+    {Icon::Keyframe, "Keyframes", nullptr, openPanel<panels::keyframes>, Section::Motion},
+    {Icon::Animation, "Animation", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::animation>, Section::Motion},
+    {Icon::Effect, "Effects", [](const Selected& s) { return s.hasLook(); }, openPanel<panels::effect>, Section::Look},
+    {Icon::Filter, "Filters", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::filter>, Section::Look},
+    {Icon::Adjust, "Adjust", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::adjust>, Section::Look},
+    {Icon::Pin, "Pin to", [](const Selected& s) { return s.isPicture() && s.track != TrackKind::Main; }, openPanel<panels::follow>, Section::Motion},
+    {Icon::Scene, "3D space", [](const Selected& s) { return s.isPicture() && s.track != TrackKind::Caption; }, openPanel<panels::scene>, Section::Motion},
+    {Icon::Solid, "3D volume", [](const Selected& s) { return s.isPicture() && !s.isBody(); }, openPanel<panels::solid>, Section::Look},
+    {Icon::Crop, "Crop", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::crop>, Section::Basic},
+    {Icon::Mask, "Mask", [](const Selected& s) { return s.isPicture() && !s.isText() && !s.isBody(); }, openPanel<panels::mask>, Section::Basic},
+    {Icon::Person, "Cut out", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::cutOut>, Section::Basic},
+    {Icon::Key, "Green screen", [](const Selected& s) { return (s.isMedia() || s.isGroup()) && s.isPicture(); }, openPanel<panels::chromaKey>, Section::Basic},
+    {Icon::Blend, "Blend", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::blend>, Section::Basic},
     {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::replaceMedia>},
     {Icon::Freeze, "Freeze", [](const Selected& s) { return s.isVideo(); }, freeze},
     {Icon::Detach, "Take sound", [](const Selected& s) { return s.isVideo() && s.isHeard(); }, detach},
@@ -384,8 +378,7 @@ void addTo(Desk& desk, TrackKind kind) {
     }
 }
 
-std::vector<const Tool*> ToolBar::fitting() const {
-    const Session& session = desk_.session();
+std::vector<const Tool*> toolsFor(const Session& session) {
     const Clip* clip = session.selected();
     std::vector<const Tool*> tools;
     if (session.choosing()) {
@@ -403,20 +396,24 @@ std::vector<const Tool*> ToolBar::fitting() const {
     return tools;
 }
 
-bool ToolBar::press(Icon icon) {
-    const std::vector<const Tool*> tools = fitting();
+void removeSelected(Desk& desk) { remove(desk); }
+
+bool pressTool(Desk& desk, Icon icon) {
+    const std::vector<const Tool*> tools = toolsFor(desk.session());
     const auto found = std::find_if(tools.begin(), tools.end(), [icon](const Tool* tool) { return tool->icon == icon; });
     if (found == tools.end()) return false;
-    (*found)->run(desk_);
+    (*found)->run(desk);
     return true;
 }
+
+bool ToolBar::press(Icon icon) { return pressTool(desk_, icon); }
 
 void ToolBar::draw(Painter& p, const Rect& rect) {
     const Session& session = desk_.session();
     const Clip* clip = session.selected();
     p.canvas.fill(rect, color::background, 0);
 
-    const std::vector<const Tool*> tools = fitting();
+    const std::vector<const Tool*> tools = toolsFor(session);
     Rect rest = rect;
     if (session.choosing()) {
         const Rect back = rest.cutLeft(p.u(38));

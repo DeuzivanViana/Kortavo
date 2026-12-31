@@ -116,6 +116,12 @@ void Painter::iconButton(const Rect& rect, Icon what, Action action, Color color
     if (enabled) onTap(rect, std::move(action));
 }
 
+void Painter::tool(const Rect& rect, Icon what, std::string_view name, Action action, bool enabled, bool on) {
+    if (on) canvas.fill(rect.centered(std::min({rect.w, rect.h, u(30)})), color::accent.withAlpha(0.18f), u(radius::small));
+    iconButton(rect, what, std::move(action), on ? color::accent : color::text, enabled);
+    hint(rect, name);
+}
+
 std::pair<Rect, Color> Painter::face(const Rect& rect, ButtonStyle style) {
     const Rect seen = rect.inset(0, std::max((rect.h - u(size::face)) / 2, 0.0f));
     if (style == ButtonStyle::Bare) return {seen, color::accent};

@@ -7,14 +7,19 @@ The computer build is the same program with the same features. What differs is h
 
 ## The window
 
-- It opens wide, never larger than the screen. **F11** fills the screen.
-- When it is wide, a panel opens beside the movie, and the timeline and the tools stay where they are.
-- When it is narrow, it looks as on a phone.
-- The line above the timeline can be pulled up and down.
+- **Library**, at the left: a rail with Media, Overlay, Audio, Text, Captions, Effects, Transitions, Filters, Shapes and More.
+- **Player**, in the middle: the movie, its time, the buttons to play, the format and the whole screen.
+- **Properties**, at the right: what is selected, in *Basic*, *Look*, *Motion* and *Sound*. With nothing selected, the project.
+- **Timeline**, below, as wide as the window. It stands still and the playhead moves over it. At the left of each track are its
+  name, its lock and its eye. Above it are the tools to edit, the magnet, the link and the zoom.
+- The *Menu* at the top has what concerns the whole project. *Shortcuts* and *Export* are at the right.
+- The lines between the parts can be pulled.
+- The start page has its pages at the left and the projects beside them.
+- A narrow window looks as on a phone. **F11** fills the screen.
 
 ## Keys
 
-**F1** shows this list in the program, and so does *Shortcuts* in *Utilities*.
+**F1** shows this list in the program, and so does *Shortcuts* at the top.
 
 | Key | What it does |
 | --- | --- |
@@ -44,24 +49,31 @@ While a text is typed, letters are only letters, and Delete never reaches the cl
 
 | | |
 | --- | --- |
-| Wheel | Through the movie over the timeline, through a list over a list |
+| Wheel | Through the timeline, or through a list |
 | Shift wheel | Through the tracks |
 | Ctrl wheel | More or less time over the timeline; the selected layer larger or smaller over the movie |
 | Drag a clip | Moves it at once, without holding it first |
-| Click the ruler | Goes there |
+| Drag beside the clips | Chooses all clips the frame touches |
+| Ctrl click | Chooses one more clip, or leaves it out |
+| Right click a clip | What can be done to it |
+| Drag from the library | Puts a video, photo or background where it is let go: into the main track, or over it |
+| Click or drag the ruler | Goes there |
+| Drag the bar below | Moves the timeline |
 | Drop files on the window | Into the open project, or into a new one from the start page |
 
 ## What makes it easier, and where it is
 
 | What | Where |
 | --- | --- |
-| Panel beside the movie, timeline that can be pulled larger | `ui/editor_screen.cpp`, `drawAtDesk` |
+| Where each part stands, lines that can be pulled, menu | `ui/editor_desk.cpp` |
+| Library and properties | `ui/library.cpp`, `ui/library_panels.cpp`, `ui/inspector.cpp` |
+| Timeline that stands still, names of tracks, frame to choose clips | `ui/timeline_mouse.cpp` |
+| Start page | `ui/home_screen.cpp`, `drawAtDesk` |
 | Keys and their list, from one table | `ui/shortcuts.cpp`, `ui/shortcut_panel.cpp` |
 | Split and trim without selecting first | `ui/editor_screen.cpp`, `clipHere` |
 | Buttons that light up under the pointer, names of buttons with only an icon | `ui/painter.cpp`, `answer` and `hint`; `ui/app.cpp`, `drawHint` |
 | Wheel, clicks on the ruler, clips that move at once | `ui/timeline_view.cpp`, `ui/touch_map.cpp` |
 | Dropped files | `platform/sdl_window.cpp`, `takeDropped`; `ui/app.cpp`, `onDrop` |
-| Settings and the last project no wider than is good to read | `ui/home_screen.cpp`, `ui/editor_screen.cpp` |
 
 ## Safety
 

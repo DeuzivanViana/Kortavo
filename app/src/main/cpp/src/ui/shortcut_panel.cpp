@@ -6,10 +6,14 @@ namespace {
 
 // What a mouse does besides clicking.
 constexpr std::pair<std::string_view, std::string_view> kMouse[] = {
-    {"Wheel", "Through the movie, over the timeline"},
+    {"Wheel", "Through the timeline"},
     {"Shift Wheel", "Through the tracks"},
     {"Ctrl Wheel", "More or less time, or the layer on the preview larger"},
     {"Drag", "Move a clip, or pull its edge"},
+    {"Drag beside", "Choose all clips the frame touches"},
+    {"Ctrl Click", "Choose one more clip"},
+    {"Right Click", "What can be done to a clip"},
+    {"Drag a file", "From the library to its place on the timeline"},
     {"Drop files", "Add them to the project"},
 };
 

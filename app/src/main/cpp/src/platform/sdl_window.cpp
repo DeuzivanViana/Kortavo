@@ -22,13 +22,13 @@ constexpr float kUnitsAcross = 392, kWidestInDp = 480;
 
 // On a computer the program is a wide window, and in a narrow one it looks as on a phone. On Android it gets all there is anyway; asking for the full
 // screen would hide the clock, the notifications and the navigation buttons (see Phone::showSystemBars).
-constexpr int kWindowWidth = 1360, kWindowHeight = 840, kLeastWidth = 360, kLeastHeight = 480;
+constexpr int kWindowWidth = 1440, kWindowHeight = 880, kLeastWidth = 360, kLeastHeight = 480;
 #ifdef SDL_PLATFORM_ANDROID
 constexpr bool kHasMouse = false;
 #else
 constexpr bool kHasMouse = true;
 #endif
-constexpr float kDeskUnit = 1.1f, kDeskInDp = 860;  // the size of a unit in a window that is at least so wide
+constexpr float kDeskUnit = 1.0f, kDeskInDp = 860;  // the size of a unit in a window that is at least so wide
 constexpr float kWheelZoom = 1.15f;
 constexpr SDL_WindowFlags kWindowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE;
 
@@ -183,8 +183,11 @@ void SdlWindow::handle(const SDL_Event& event, ui::App& app) {
         case SDL_EVENT_DID_ENTER_FOREGROUND: app.onReturn(); break;
         case SDL_EVENT_LOW_MEMORY: app.onLowMemory(); break;
         case SDL_EVENT_KEY_DOWN:
+            app.onAdding((event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI | SDL_KMOD_SHIFT)) != 0);
             handleKey(event.key, app);
             break;
+        case SDL_EVENT_KEY_UP: app.onAdding((event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI | SDL_KMOD_SHIFT)) != 0); break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST: app.onAdding(false); break;
         case SDL_EVENT_DROP_FILE: takeDropped(event.drop.data); break;
         case SDL_EVENT_DROP_COMPLETE: app.onDrop(std::exchange(dropped_, {})); break;
         case SDL_EVENT_WINDOW_MOUSE_LEAVE: app.onHover(std::nullopt); break;
@@ -243,6 +246,8 @@ void SdlWindow::handlePointer(const SDL_Event& event, ui::App& app) {
     switch (event.type) {
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             if (event.button.button == SDL_BUTTON_LEFT) app.onPointer(PointerAction::Down, pixels(event.button.x, event.button.y), now);
+            // The second of a double click would only close what the first opened.
+            if (event.button.button == SDL_BUTTON_RIGHT && event.button.clicks < 2) app.onMenu(pixels(event.button.x, event.button.y));
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
             if (event.button.button == SDL_BUTTON_LEFT) app.onPointer(PointerAction::Up, pixels(event.button.x, event.button.y), now);
@@ -286,7 +291,7 @@ void SdlWindow::fitToWindow(ui::App& app) {
         canvas_ = std::make_unique<GlCanvas>(unit);
         unit_ = unit;
     }
-    app.resize({{0, 0, width, height}, safe, unit, kHasMouse, std::nullopt});
+    app.resize({{0, 0, width, height}, safe, unit, kHasMouse, std::nullopt, false});
     fitted_ = true;
 }
 

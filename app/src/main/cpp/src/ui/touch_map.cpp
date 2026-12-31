@@ -16,14 +16,34 @@ constexpr auto kAny = [](const auto&) { return true; };
 
 }  // namespace
 
-void TouchMap::onTap(const Rect& rect, Action tap) {
-    drawing_.taps.push_back({rect, [tap = std::move(tap)](Point) {
-        if (tap) tap();
-    }});
+std::function<void(Point)> TouchMap::inPart(std::function<void(Point)> act) const {
+    if (!first_) return act;
+    return [first = first_, act = std::move(act)](Point at) {
+        first();
+        if (act) act(at);
+    };
 }
-void TouchMap::onTouch(const Rect& rect, std::function<void(Point)> touch) { drawing_.taps.push_back({rect, std::move(touch)}); }
-void TouchMap::onDrag(const Rect& rect, Drag drag, Axis axis) { drawing_.drags.push_back({rect, std::move(drag), axis}); }
-void TouchMap::onHold(const Rect& rect, Drag drag) { drawing_.holds.push_back({rect, std::move(drag)}); }
+
+Drag TouchMap::inPart(Drag drag) const {
+    if (first_) drag.begin = inPart(std::move(drag.begin));
+    return drag;
+}
+
+void TouchMap::onMenu(const Rect& rect, std::function<void(Point)> open) { drawing_.menus.push_back({rect, inPart(std::move(open))}); }
+
+std::function<void(Point)> TouchMap::menuAt(Point at) const {
+    const auto* area = frontMost(shown_.menus, at, kAny);
+    return area == nullptr ? nullptr : area->what;
+}
+
+void TouchMap::onTap(const Rect& rect, Action tap) {
+    onTouch(rect, [tap = std::move(tap)](Point) {
+        if (tap) tap();
+    });
+}
+void TouchMap::onTouch(const Rect& rect, std::function<void(Point)> touch) { drawing_.taps.push_back({rect, inPart(std::move(touch))}); }
+void TouchMap::onDrag(const Rect& rect, Drag drag, Axis axis) { drawing_.drags.push_back({rect, inPart(std::move(drag)), axis}); }
+void TouchMap::onHold(const Rect& rect, Drag drag) { drawing_.holds.push_back({rect, inPart(std::move(drag))}); }
 void TouchMap::onPinch(const Rect& rect, PinchAction pinch) { drawing_.pinches.push_back({rect, std::move(pinch)}); }
 
 std::function<void(Point)> TouchMap::tapAt(Point at) const {

@@ -185,6 +185,17 @@ private:
 
 }  // namespace
 
+Dialog projectMenu(Desk& desk, Point at) {
+    std::vector<Dialog::Choice> choices;
+    for (const Utility& utility : kUtilities) {
+        const bool on = utility.isOn != nullptr && utility.isOn(desk);
+        choices.push_back({std::string(on && !utility.labelOn.empty() ? utility.labelOn : utility.label), on ? Icon::Check : utility.icon, [&desk, &utility] { utility.run(desk); }});
+    }
+    Dialog menu = Dialog::menu({}, std::move(choices));
+    menu.at = at;
+    return menu;
+}
+
 void goToTime(Desk& desk) {
     Session& session = desk.session();
     session.pause();

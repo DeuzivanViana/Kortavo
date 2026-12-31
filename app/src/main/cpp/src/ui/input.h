@@ -33,6 +33,7 @@ struct Viewport {
     float unit = 1;
     bool hasMouse = false;         // a computer: there is room for more, and a pointer that is somewhere without touching
     std::optional<Point> pointer;  // where that is
+    bool addsToChoice = false;     // the key for that is held: a click takes one more clip
 };
 
 }  // namespace kortavo::ui

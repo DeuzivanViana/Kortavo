@@ -146,6 +146,8 @@ public:
     // A row of chips that scrolls sideways. `pick` gets the number of one.
     void chips(const Rect& rect, std::span<const std::string_view> labels, int current, Scroll& scroll, const std::function<void(int)>& pick);
     void toggle(const Rect& rect, std::string_view text, bool on, Action action);
+    // An icon with a name that a pointer brings up. `on` is what stays pressed.
+    void tool(const Rect& rect, Icon icon, std::string_view name, Action action, bool enabled = true, bool on = false);
     // Label, line and value. `change` gets every new value, `done` comes when the finger leaves. A tap on the value lets one
     // type it.
     void slider(const Rect& rect, std::string_view text, float value, const SliderRange& range, const Reading& shown, std::function<void(float)> change, Action done);

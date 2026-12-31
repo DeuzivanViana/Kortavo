@@ -21,6 +21,10 @@ public:
     // With all it lies over.
     virtual void closePanel() = 0;
     virtual void showSettings() = 0;
+    // Files that a mouse carries from a panel to the timeline: `picture` is shown where they are. Only a computer has room for
+    // both. dropFiles() is true when they lie on the timeline now.
+    virtual void carryFiles(std::shared_ptr<const Pixels> picture, Point at) = 0;
+    virtual bool dropFiles(std::vector<studio::PickedFile> files) = 0;
 };
 
 }  // namespace kortavo::ui

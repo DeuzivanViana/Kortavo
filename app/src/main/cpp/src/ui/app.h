@@ -27,6 +27,10 @@ public:
     void onWheel(const Wheel& wheel, Point at);
     // Where the pointer of a mouse is; nothing when it left the window.
     void onHover(std::optional<Point> at) { view_.pointer = at; }
+    // The other button of a mouse.
+    void onMenu(Point at);
+    // Whether the key is held with which a click takes one more.
+    void onAdding(bool held) { view_.addsToChoice = held; }
     void onDrop(std::vector<studio::PickedFile> files);
     // A letter or a sign that may be a shortcut: ui/shortcuts.h. True when it was one.
     bool onLetter(char letter, bool control, bool shift);

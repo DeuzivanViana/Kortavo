@@ -267,8 +267,10 @@ clip changes its length when its place is filled. `ui/swap_panel.cpp` shows them
 
 ## On a computer
 
-There is one interface, not two. `Viewport::hasMouse` says that there is a pointer; `EditorScreen::drawAtDesk` then places the same
-views for a wide window. Keys are in one table, `ui/shortcuts.cpp`: the window asks it what a letter means, and the list in the
+`Viewport::hasMouse` says that there is a pointer; in a wide window `EditorScreen::drawAtDesk` (`ui/editor_desk.cpp`) then places the
+parts as a program of a computer does. The panels are the same on both. A phone has one stack of them, a computer two: the library,
+which adds to the movie, and the properties of what is selected; `Panel::isAboutClip` says where a panel belongs. A page of the
+library is a line in the table of `ui/library.cpp`, and the properties follow the `Section` of each tool in `ui/tool_bar.cpp`. Keys are in one table, `ui/shortcuts.cpp`: the window asks it what a letter means, and the list in the
 program is made of it. A new shortcut is a line there, a `Key`, and a case in `EditorScreen::onShortcut`. The wheel is an area
 like any other touch (`TouchMap::onWheel`), and every list has one because `Painter::scroll` sets it. See [DESKTOP.md](DESKTOP.md).
 

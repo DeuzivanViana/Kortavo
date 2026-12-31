@@ -10,8 +10,6 @@
 
 namespace kortavo::ui {
 
-struct Tool;
-
 // The buttons at the bottom: those of the selected clip, or those that add something. A new tool is one entry of the
 // table in tool_bar.cpp.
 class ToolBar {
@@ -23,7 +21,6 @@ public:
     bool press(Icon icon);
 
 private:
-    std::vector<const Tool*> fitting() const;
     void drawTool(Painter& p, const Rect& place, Icon icon, std::string_view label, Color ink, Painter::Action action);
 
     Desk& desk_;

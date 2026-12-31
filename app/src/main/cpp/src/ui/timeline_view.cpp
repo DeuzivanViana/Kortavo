@@ -24,7 +24,6 @@ using timeline::Track;
 using timeline::TrackKind;
 
 constexpr float kRuler = 26, kLaneGap = 5, kAddButton = 40;
-constexpr float kNames = 27;                       // the column at the left that tells the sections
 constexpr float kNearest = 600, kFarthest = 3;     // zoom, units per second
 constexpr float kSnapReach = 8;                    // units
 constexpr float kNotch = 48;                       // how far one of a wheel goes
@@ -36,15 +35,6 @@ constexpr float kSilence = 0.01f;                  // 40 dB under the loudest th
 constexpr Color kSoundColor = Color::fromHex(0xB9D6CF);
 constexpr Micros kLastFrame = kSecond / 30;
 constexpr std::array<double, 12> kSteps{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300};
-
-float heightOf(TrackKind kind) {
-    switch (kind) {
-        case TrackKind::Main: return 54;
-        case TrackKind::Overlay: return 38;
-        case TrackKind::Audio: return 42;
-        default: return 27;
-    }
-}
 
 Icon iconOf(TrackKind kind) {
     switch (kind) {
@@ -91,9 +81,16 @@ std::string lengthText(const Clip& clip) {
 
 }  // namespace
 
-void TimelineView::draw(Painter& p, const Rect& rect) {
+void TimelineView::draw(Painter& p, const Rect& rect, Way way) {
     area_ = rect;
     unit_ = p.view.unit;
+    if (const bool fixed = way == Way::Computer; fixed != isFixed_) {
+        isFixed_ = fixed;
+        lanes_ = {};
+        band_.reset();
+    }
+    placed_.clear();
+    if (isFixed_) return drawFixed(p, rect);
     carry(p);
     glide(p);
     const Painter::Clipped clipped = p.clip(rect);
@@ -114,7 +111,7 @@ void TimelineView::draw(Painter& p, const Rect& rect) {
     {
         // These go down over all the tracks, but not over the column with their names.
         Rect clips = rect;
-        clips.cutLeft(p.u(kNames));
+        clips.cutLeft(p.u(names()));
         const Painter::Clipped beside = p.clip(clips);
         if (guide_) p.canvas.fill({xOf(*guide_) - p.u(0.5f), rect.y, p.u(1), rect.h}, color::accent, 0);
         drawMarkers(p, clips);
@@ -148,6 +145,13 @@ void TimelineView::drawMarkers(Painter& p, const Rect& rect) {
 
 // Its head is a button that marks this moment, or takes the mark away.
 void TimelineView::drawPlayhead(Painter& p, const Rect& rect) {
+    if (isFixed_) {
+        const float x = xOf(session_.playhead());
+        if (x < rect.x - p.u(6) || x > rect.right()) return;
+        p.canvas.fill({x - p.u(0.75f), rect.y + p.u(4), p.u(1.5f), rect.h - p.u(4)}, color::bright, 0);
+        p.canvas.fill({x - p.u(5), rect.y + p.u(2), p.u(10), p.u(13)}, color::bright, p.u(3));
+        return;
+    }
     const float x = rect.center().x;
     const bool marked = edit::markerNear(session_.project(), session_.playhead(), spanOf(kSnapReach * unit_)).has_value();
     p.canvas.fill({x - p.u(0.8f), rect.y + p.u(8), p.u(1.6f), rect.h - p.u(8)}, color::bright, p.u(0.8f));
@@ -182,7 +186,24 @@ void TimelineView::noteTouches(Painter& p, const Rect& rect) {
     p.touch.onPinch(rect, {.move = [this](const Pinch& pinch) { zoom(pinch.scale); }, .end = {}});
 }
 
-void TimelineView::zoom(float times) { perSecond_ = std::clamp(perSecond_ * times, kFarthest, kNearest); }
+// On a computer the playhead stays where it is, when it can be seen.
+void TimelineView::zoom(float times) {
+    const float x = xOf(session_.playhead());
+    const bool isSeen = x >= fixedX() && x <= area_.right();
+    const Micros kept = isSeen ? session_.playhead() : shown_;
+    perSecond_ = std::clamp(perSecond_ * times, kFarthest, kNearest);
+    if (isFixed_ && isSeen) scrollTo(kept - spanOf(x - fixedX()));
+}
+
+float TimelineView::nearness() const { return std::log(perSecond_ / kFarthest) / std::log(kNearest / kFarthest); }
+void TimelineView::setNearness(float part) { zoom(kFarthest * std::pow(kNearest / kFarthest, std::clamp(part, 0.0f, 1.0f)) / perSecond_); }
+
+void TimelineView::showAll() {
+    const auto seconds = static_cast<float>(toSeconds(session_.project().duration()));
+    if (seconds <= 0) return;
+    perSecond_ = std::clamp((area_.right() - fixedX()) / unit_ * 0.94f / seconds, kFarthest, kNearest);
+    shown_ = 0;
+}
 
 void TimelineView::glide(Painter& p) {
     if (session_.playing()) glide_ = 0;  // it was thrown, and then set to play
@@ -232,6 +253,7 @@ void TimelineView::drawTracks(Painter& p, const Rect& rect) {
             const float left = xOf(clip.start), right = xOf(clip.end());
             const Rect place{left, lane.y, std::max(right - left - p.u(track.kind == TrackKind::Main ? 1.5f : 1.0f), p.u(2)), lane.h};
             if (!p.visible(place)) continue;
+            placed_.push_back({clip.id, place});
             if (clip.id == session_.selection()) {
                 selected = &clip;
                 selectedTrack = &track;
@@ -242,12 +264,13 @@ void TimelineView::drawTracks(Painter& p, const Rect& rect) {
         }
         if (timeline::hasTransitions(track.kind)) drawCuts(p, lane, track);
         if (track.kind != TrackKind::Main) continue;
+        mainLane_ = lane;
         const bool empty = track.clips.empty();
         const float end = xOf(track.clips.empty() ? 0 : track.clips.back().end());
-        const Rect add{end + p.u(empty ? 0 : 8), lane.y + (lane.h - p.u(kAddButton)) / 2, p.u(empty ? 150 : kAddButton), p.u(kAddButton)};
+        const Rect add{end + p.u(empty ? 0 : 8), lane.y + (lane.h - p.u(kAddButton)) / 2, p.u(empty ? 176 : kAddButton), p.u(kAddButton)};
         if (empty) {
-            p.button(add, "Add media", actions_.addMedia, ButtonStyle::Plain, Icon::Add);
-        } else if (p.visible(add)) {
+            p.button(add, isFixed_ ? "Drop media here" : "Add media", actions_.addMedia, ButtonStyle::Plain, Icon::Add);
+        } else if (p.visible(add) && !isFixed_) {
             p.canvas.fill(add, color::text, p.u(radius::medium));
             p.iconButton(add, Icon::Add, actions_.addMedia, color::background);
         }
@@ -256,18 +279,31 @@ void TimelineView::drawTracks(Painter& p, const Rect& rect) {
         drawClip(p, selectedRect, *selected, *selectedTrack);
         drawHandles(p, selectedRect, *selected);
     }
-    drawNames(p, rect, lanes);
+    if (isFixed_) drawHeads(p, rect, lanes);
+    else drawNames(p, rect, lanes);
 }
 
 std::vector<TimelineView::Lane> TimelineView::lanesIn(const Rect& rect) const {
     const std::vector<Track>& tracks = session_.project().tracks;
     std::vector<Lane> lanes;
-    float y = rect.y + kLaneGap * unit_ - lanes_.at;
+    float y = rect.y + kLaneGap * unit_ - lanes_.at + stackTop_;
     const auto add = [&](TrackKind kind, const Track* track) {
         const bool first = lanes.empty() || lanes.back().kind != kind;
-        lanes.push_back({kind, track, first, {rect.x, y, rect.w, heightOf(kind) * unit_}});
+        lanes.push_back({kind, track, first, {rect.x, y, rect.w, laneHeight(kind) * unit_}});
         y = lanes.back().place.bottom() + kLaneGap * unit_;
     };
+    // What lies over the others stands above them, as in other programs for computers, and sound below.
+    if (isFixed_) {
+        for (const TrackKind kind : {TrackKind::Caption, TrackKind::Text, TrackKind::Effect, TrackKind::Overlay, TrackKind::Main}) {
+            for (auto track = tracks.rbegin(); track != tracks.rend(); ++track) {
+                if (track->kind == kind) add(kind, &*track);
+            }
+        }
+        for (const Track& track : tracks) {
+            if (track.kind == TrackKind::Audio) add(track.kind, &track);
+        }
+        return lanes;
+    }
     // In the order of the tracks, with a place for each section that invites and has none.
     for (const TrackKind kind : {TrackKind::Main, TrackKind::Overlay, TrackKind::Effect, TrackKind::Text, TrackKind::Caption, TrackKind::Audio}) {
         bool any = false;
@@ -292,11 +328,11 @@ void TimelineView::drawSkeleton(Painter& p, const Rect& rect, const std::vector<
         p.canvas.fill(lane.place, colorOf(lane.kind).withAlpha(0.14f), 0);
         if (to > from) p.canvas.fill({from, lane.place.y, to - from, lane.place.h}, colorOf(lane.kind).withAlpha(0.2f), 0);
         // Before the movie begins there is room for the name.
-        if (const float room = from - rect.x - p.u(kNames + 14); lane.first && room > p.u(56)) {
-            p.label({rect.x + p.u(kNames + 6), lane.place.y, room, lane.place.h}, titleOf(lane.kind), Font::Small, color::faint, Side::Right);
+        if (const float room = from - rect.x - p.u(names() + 14); lane.first && room > p.u(56) && !isFixed_) {
+            p.label({rect.x + p.u(names() + 6), lane.place.y, room, lane.place.h}, titleOf(lane.kind), Font::Small, color::faint, Side::Right);
         }
         if (lane.track != nullptr) continue;
-        const Rect place{std::max(from, rect.x + p.u(kNames + 8)), lane.place.y, p.u(190), lane.place.h};
+        const Rect place{std::max(from, rect.x + p.u(names() + 8)), lane.place.y, p.u(190), lane.place.h};
         Rect words = place;
         const Rect plus = words.cutLeft(p.u(18));
         p.icon(plus, Icon::Add, color::faint, 14);
@@ -313,7 +349,7 @@ void TimelineView::drawSkeleton(Painter& p, const Rect& rect, const std::vector<
 
 // At the left, over the clips that pass below: what each section is, and whether its track is seen and heard.
 void TimelineView::drawNames(Painter& p, const Rect& rect, const std::vector<Lane>& lanes) {
-    const Rect rail{rect.x, rect.y, p.u(kNames), rect.h};
+    const Rect rail{rect.x, rect.y, p.u(names()), rect.h};
     p.canvas.fill(rail, color::background.withAlpha(0.96f), 0);
     p.canvas.fill({rail.right(), rail.y, p.u(1), rail.h}, color::line.withAlpha(0.7f), 0);
     for (const Lane& lane : lanes) {
@@ -336,14 +372,19 @@ void TimelineView::drawNames(Painter& p, const Rect& rect, const std::vector<Lan
         }
         p.onHold(place, {.begin = [this, id = lane.track->id](Point) { toggleLock(id); }, .move = {}, .end = {}});
         p.onTap(place, [this, id = lane.track->id] {
-            session_.change([id](timeline::Project& project) {
-                const auto track = std::find_if(project.tracks.begin(), project.tracks.end(), [id](const Track& one) { return one.id == id; });
-                if (track == project.tracks.end()) return;
-                bool& off = track->kind == TrackKind::Audio ? track->muted : track->hidden;
-                off = !off;
-            });
+            toggleSeen(id);
         });
     }
+}
+
+// Heard, for one of sound.
+void TimelineView::toggleSeen(timeline::TrackId id) {
+    session_.change([id](timeline::Project& project) {
+        const auto track = std::find_if(project.tracks.begin(), project.tracks.end(), [id](const Track& one) { return one.id == id; });
+        if (track == project.tracks.end()) return;
+        bool& off = track->kind == TrackKind::Audio ? track->muted : track->hidden;
+        off = !off;
+    });
 }
 
 // No finger moves the clips of a locked track.
@@ -367,12 +408,13 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
         if (asset != nullptr && track.kind != TrackKind::Audio) drawPictures(p, rect, clip, *asset);
         if (asset != nullptr && track.kind == TrackKind::Audio) drawWaveform(p, rect, clip, *asset);
         const Rect inner = rect.inset(p.u(7), 0);
-        const float seen = std::max(inner.x, area_.x + p.u(kNames + 6));  // the name stays while its clip is on the screen
+        const float seen = std::max(inner.x, area_.x + p.u(names() + 6));  // the name stays while its clip is on the screen
         const bool pictures = track.kind == TrackKind::Main || track.kind == TrackKind::Overlay;
         const Rect line{seen, rect.y, inner.right() - seen, pictures ? p.u(17) : track.kind == TrackKind::Audio ? p.u(kAudioName) : rect.h};
         const bool selected = clip.id == session_.selection();
         if (line.w > p.u(14)) {
-            const std::string text = asset != nullptr && (pictures || selected) ? lengthText(clip) : nameOf(session_.project(), clip);
+            const std::string text = asset != nullptr && isFixed_ ? nameOf(session_.project(), clip) + "   " + lengthText(clip)
+                                     : asset != nullptr && (pictures || selected) ? lengthText(clip) : nameOf(session_.project(), clip);
             if (pictures) {
                 const float width = std::min(p.canvas.textWidth(Font::Small, text) + p.u(8), line.w);
                 p.canvas.fill({line.x - p.u(4), line.y + p.u(2), width, p.u(15)}, color::dim, p.u(4));
@@ -385,18 +427,25 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
     if (track.locked || clip.locked) {
         const float side = p.u(14);
         const Rect mark{std::min(rect.right(), area_.right()) - side - p.u(3), rect.bottom() - side - p.u(2), side, side};
-        if (mark.x > std::max(rect.x, area_.x + p.u(kNames))) {
+        if (mark.x > std::max(rect.x, area_.x + p.u(names()))) {
             p.canvas.fill(mark, color::dim, p.u(4));
             p.icon(mark, Icon::Lock, color::onPicture, 11);
         }
     }
     if (session_.choosing()) return drawChoice(p, rect, clip, track.kind == TrackKind::Main);
-    p.onTap(rect, [this, id = clip.id] {
+    p.onTap(rect, [this, id = clip.id, adds = p.view.addsToChoice] {
         glide_ = 0;
-        const bool again = session_.selection() == id;
+        const ClipId before = session_.selection();
+        if (adds && before != id) return session_.startChoosing(before == ClipId::None ? std::vector{id} : std::vector{before, id});
         session_.select(id);
-        if (again) actions_.openClip();
+        if (before == id) actions_.openClip();
     });
+    if (isFixed_) {
+        p.touch.onMenu(rect, [this, id = clip.id](Point at) {
+            session_.select(id);
+            actions_.openMenu(at);
+        });
+    }
     noteCarry(p, rect, clip, track.kind == TrackKind::Main);
 }
 
@@ -433,15 +482,17 @@ void TimelineView::drawChoice(Painter& p, const Rect& rect, const Clip& clip, bo
     if (on) p.canvas.outline(rect, color::accent, p.u(radius::small), p.u(2));
     else p.canvas.fill(rect, color::dim, p.u(radius::small));
     const float side = p.u(15);
-    const Rect mark{std::max(rect.x, area_.x + p.u(kNames)) + p.u(5), rect.bottom() - side - p.u(4), side, side};
+    const Rect mark{std::max(rect.x, area_.x + p.u(names())) + p.u(5), rect.bottom() - side - p.u(4), side, side};
     if (mark.right() < rect.right()) {
         p.canvas.fill(mark, on ? color::accent : color::dim, side / 2);
         p.canvas.outline(mark, color::onPicture, side / 2, p.u(1));
         if (on) p.icon(mark, Icon::Check, color::onAccent, 11);
     }
-    p.onTap(rect, [this, id] {
+    p.onTap(rect, [this, id, ends = isFixed_ && !p.view.addsToChoice] {
         glide_ = 0;
-        session_.toggleChosen(id);
+        if (!ends) return session_.toggleChosen(id);
+        session_.stopChoosing();
+        session_.select(id);
     });
     noteCarry(p, rect, clip, onMain);
 }
@@ -521,7 +572,7 @@ void TimelineView::drawHandles(Painter& p, const Rect& rect, const Clip& clip) {
                       const Clip* c = session_.project().clip(id);
                       if (c == nullptr) return;
                       session_.select(id);
-                      trimmed_ = Trimmed{id, atStart, atStart ? c->start : c->end(), c->end(), session_.playhead()};
+                      trimmed_ = Trimmed{id, atStart, atStart ? c->start : c->end(), c->end(), isFixed_ ? shown_ : session_.playhead()};
                   },
                   .move = [this](Point, Point delta) {
                       if (trimmed_) trim(trimmed_->edge + spanOf(delta.x));
@@ -551,12 +602,14 @@ void TimelineView::drawCuts(Painter& p, const Rect& lane, const Track& track) {
 void TimelineView::carry(Painter& p) {
     if (!carried_) return;
     // Near a side of the screen, the time moves along.
-    const float edge = p.u(kEdge), left = carried_->finger.x - area_.x, right = area_.right() - carried_->finger.x;
+    const float edge = p.u(kEdge), left = carried_->finger.x - (isFixed_ ? fixedX() : area_.x), right = area_.right() - carried_->finger.x;
     float push = 0;
     if (left < edge) push = -(1 - std::max(left, 0.0f) / edge);
     if (right < edge) push = 1 - std::max(right, 0.0f) / edge;
     if (push == 0) return;
-    session_.seek(session_.playhead() + spanOf(push * p.u(kEdgeSpeed) * p.elapsed));
+    const Micros by = spanOf(push * p.u(kEdgeSpeed) * p.elapsed);
+    if (isFixed_) scrollTo(shown_ + by);
+    else session_.seek(session_.playhead() + by);
     moveCarried();
     p.keepMoving();
 }
@@ -577,7 +630,8 @@ void TimelineView::moveCarried() {
     if (track == nullptr || clip == nullptr) return;
     const edit::Snap snap = edit::snapClip(edit::snapTargets(session_.project(), id, session_.playhead()), std::max<Micros>(under - carried_->grab, 0), clip->duration, snapReach());
     showGuide(snap.target);
-    const int lanes = static_cast<int>(std::lround((carried_->finger.y - carried_->startY) / ((heightOf(track->kind) + kLaneGap) * unit_)));
+    const int down = static_cast<int>(std::lround((carried_->finger.y - carried_->startY) / ((laneHeight(track->kind) + kLaneGap) * unit_)));
+    const int lanes = isFixed_ && track->kind != TrackKind::Audio ? -down : down;
     session_.drag([&](timeline::Project& project) {
         edit::moveTo(project, id, snap.time, lanes);
         return Status::success();
@@ -620,7 +674,7 @@ void TimelineView::trim(Micros at) {
     const Clip* clip = session_.project().clip(id);
     if (clip == nullptr) return;
     // On the main track everything after the clip moves up to it. It looks right when the end stays where it was.
-    if (closesUp) trimmed_->anchor = std::max<Micros>(session_.playhead() + clip->end() - trimmed_->end, 0);
+    if (closesUp) trimmed_->anchor = isFixed_ ? shown_ + clip->end() - trimmed_->end : std::max<Micros>(session_.playhead() + clip->end() - trimmed_->end, 0);
     showGuide(snap.target);
     session_.lookAt(trimmed_->atStart ? clip->start : std::max(clip->end() - kLastFrame, clip->start));
 }
@@ -632,7 +686,8 @@ void TimelineView::endTrim() {
     guide_.reset();
     session_.release();
     session_.lookAt(std::nullopt);
-    session_.seek(anchor);
+    if (isFixed_) scrollTo(anchor);
+    else session_.seek(anchor);
 }
 
 Micros TimelineView::snapReach() const { return session_.tools().preferences.get().snapping ? spanOf(kSnapReach * unit_) : 0; }

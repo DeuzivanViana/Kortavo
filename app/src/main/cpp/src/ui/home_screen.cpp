@@ -21,6 +21,7 @@ constexpr float kPicture = 0.72f;                 // the height of a cover, for 
 constexpr float kLatest = 0.5f, kLatestMost = 220;  // the same of the project worked on last, and its largest height
 constexpr float kLatestWidest = 480, kPage = 520;   // on a wide screen; the settings
 constexpr float kHeading = 38;
+constexpr float kDeskWidth = 860, kSide = 208;     // from here on the pages of a computer stand at the left, so wide
 constexpr float kPlus = 60, kPlusAbove = 24;       // the round button, and how far it rises above the bar
 constexpr float kFormat = 84, kFirst = 44;         // the height of a format to begin with, and of the way without one
 constexpr size_t kInRow = 4;
@@ -144,14 +145,71 @@ std::shared_ptr<const Pixels> HomeScreen::coverOf(const storage::ProjectSummary&
     return slot->second;
 }
 
+// The pages at the left, as the programs of a computer have them, and the projects beside them.
+void HomeScreen::drawAtDesk(Painter& p, Rect rest) {
+    drawSide(p, rest.cutLeft(p.u(kSide)));
+    const Rect whole = rest;
+    rest = rest.inset(p.u(28), 0);
+    Rect bar = rest.cutTop(p.u(72));
+    if (page_ == Page::Projects) p.button(bar.cutRight(p.u(160)).inset(0, p.u(18)), "Open a project", [this] { unpack(); }, ButtonStyle::Plain, Icon::Import);
+    p.label(bar, page_ == Page::Projects ? "Projects" : page_ == Page::Templates ? "Templates" : "Settings", Font::Title);
+    drawPage(p, rest);
+    if (starting_) drawStarts(p, whole);
+}
+
+void HomeScreen::drawSide(Painter& p, Rect rect) {
+    p.canvas.fill(rect, color::surface, 0);
+    rect = rect.inset(p.u(14), 0);
+    p.label(rect.cutTop(p.u(72)).inset(p.u(6), 0), "Kortavo", Font::Title);
+    p.button(rect.cutTop(p.u(40)), "New project", [this] { starting_ = true; }, ButtonStyle::Accent, Icon::Add);
+    rect.cutTop(p.u(16));
+    const auto entry = [&](Page page, Icon icon, std::string_view name) {
+        const Rect place = rect.cutTop(p.u(38));
+        rect.cutTop(p.u(4));
+        const bool on = page == page_;
+        if (on) p.canvas.fill(place, color::raised, p.u(radius::medium));
+        p.answer(place, p.u(radius::medium));
+        Rect inner = place.inset(p.u(10), 0);
+        p.icon(inner.cutLeft(p.u(size::icon)), icon, on ? color::accent : color::muted);
+        inner.cutLeft(p.u(12));
+        p.label(inner, name, Font::Body, on ? color::text : color::muted);
+        p.onTap(place, [this, page] {
+            page_ = page;
+            starting_ = false;
+        });
+    };
+    entry(Page::Projects, Icon::Film, "Projects");
+    entry(Page::Templates, Icon::Bookmark, "Templates");
+    entry(Page::Settings, Icon::Settings, "Settings");
+}
+
+// All of them alike, the newest first.
+void HomeScreen::drawAllProjects(Painter& p, const Rect& rest) {
+    if (projects_.empty()) return drawNothing(p, rest);
+    const Grid grid = gridFor(p, rest);
+    const Painter::Clipped clipped = p.clip(rest);
+    p.scroll(rest, scroll_, grid.length(projects_.size()) + p.u(12), Axis::Down);
+    for (size_t i = 0; i < projects_.size(); i++) {
+        const Rect card = grid.place(rest, rest.y - scroll_.at, i);
+        if (p.visible(card)) drawProject(p, card, projects_[i]);
+    }
+}
+
+void HomeScreen::drawPage(Painter& p, const Rect& rest) {
+    if (page_ == Page::Projects && atDesk_) drawAllProjects(p, rest);
+    else if (page_ == Page::Projects) drawProjects(p, rest);
+    else if (page_ == Page::Templates) drawTemplates(p, rest);
+    else settings_.draw(p, rest.w <= p.u(kPage) ? rest : atDesk_ ? Rect{rest.x, rest.y, p.u(kPage), rest.h} : rest.inset((rest.w - p.u(kPage)) / 2, 0));
+}
+
 void HomeScreen::draw(Painter& p, const Rect& safe) {
+    atDesk_ = p.view.hasMouse && safe.w >= p.u(kDeskWidth) && safe.w > safe.h;
+    if (atDesk_) return drawAtDesk(p, safe);
     Rect rest = safe;
     const Rect tabs = rest.cutBottom(p.u(kTabs)), above = rest;
     rest = rest.inset(p.u(size::gutter), 0);
     drawBar(p, rest.cutTop(p.u(kBar)));
-    if (page_ == Page::Projects) drawProjects(p, rest);
-    else if (page_ == Page::Templates) drawTemplates(p, rest);
-    else settings_.draw(p, rest.w > p.u(kPage) ? rest.inset((rest.w - p.u(kPage)) / 2, 0) : rest);
+    drawPage(p, rest);
     if (starting_) drawStarts(p, above);
     drawTabs(p, tabs);  // last: its button lies over the list
 }
@@ -213,7 +271,7 @@ void HomeScreen::drawStarts(Painter& p, const Rect& above) {
     const auto rows = static_cast<float>((kFormats.size() + kInRow - 1) / kInRow);
     const float height = pad * 2 + p.u(kHeading) + 2 * p.u(kFirst) + gap + rows * (p.u(kFormat) + gap);
     const float width = std::min(above.w - p.u(size::gutter) * 2, p.u(440));
-    const Rect card{above.center().x - width / 2, above.bottom() - p.u(kPlusAbove + 14) - height, width, height};
+    const Rect card{above.center().x - width / 2, atDesk_ ? above.center().y - height / 2 : above.bottom() - p.u(kPlusAbove + 14) - height, width, height};
     p.canvas.fill(card, color::surface, p.u(radius::large));
     p.canvas.outline(card, color::line, p.u(radius::large), p.u(1));
     p.onTap(card, {});
@@ -310,8 +368,8 @@ void HomeScreen::drawNothing(Painter& p, const Rect& rest) {
     const Rect box{rest.x, rest.y + rest.h * 0.25f, rest.w, p.u(110)};
     p.icon({box.x, box.y, box.w, p.u(50)}, Icon::Film, color::faint, 40);
     p.label({box.x, box.y + p.u(56), box.w, p.u(22)}, "Nothing here yet", Font::Body, color::muted, Side::Center);
-    p.label({box.x, box.y + p.u(78), box.w, p.u(20)}, p.view.hasMouse ? "Click + or drop a video here" : "Tap + to begin a movie", Font::Small, color::faint, Side::Center);
-    p.button(Rect{box.x, box.bottom() + p.u(14), box.w, p.u(size::button)}.inset((box.w - p.u(180)) / 2, 0), "Open a project", [this] { unpack(); }, ButtonStyle::Plain, Icon::Import);
+    p.label({box.x, box.y + p.u(78), box.w, p.u(20)}, p.view.hasMouse ? "Begin a new project, or drop a video here" : "Tap + to begin a movie", Font::Small, color::faint, Side::Center);
+    if (!atDesk_) p.button(Rect{box.x, box.bottom() + p.u(14), box.w, p.u(size::button)}.inset((box.w - p.u(180)) / 2, 0), "Open a project", [this] { unpack(); }, ButtonStyle::Plain, Icon::Import);
 }
 
 void HomeScreen::drawPicture(Painter& p, const Rect& rect, const storage::ProjectSummary& project) {

@@ -25,6 +25,8 @@ public:
     virtual void draw(Painter& p, Rect rect) = 0;
     // False when what it is about is gone, and it closes.
     virtual bool stillFits() const { return true; }
+    // True for one about the selected clip, or about those that are chosen. A computer shows it beside the player.
+    virtual bool isAboutClip() const { return false; }
     // Another panel now lies over it: it is neither updated nor drawn until the user comes back.
     virtual void onCovered() {}
     // True when one looks closely at the clip on the preview: fingers enlarge the picture there, not the clip.
@@ -59,6 +61,7 @@ public:
     explicit ClipPanel(Desk& desk) : Panel(desk), clip_(desk.session().selection()) {}
 
     bool stillFits() const override { return session().selection() == clip_ && session().selected() != nullptr; }
+    bool isAboutClip() const override { return true; }
 
 protected:
     using Set = std::function<void(timeline::Clip&, Micros local, float value)>;

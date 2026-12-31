@@ -5,7 +5,37 @@
 namespace kortavo::ui {
 namespace {
 
-constexpr float kWidth = 264, kPadding = 14, kRow = 40, kButton = 36, kGap = 10;
+constexpr float kWidth = 264, kPadding = 14, kRow = 40, kButton = 36, kGap = 10, kMenuRow = 30;
+
+void drawMenu(Painter& p, const Dialog& dialog, const Rect& area, const std::function<void()>& close) {
+    p.touch.cover();
+    p.onTap(p.view.screen, close);
+    p.touch.onMenu(p.view.screen, [close](Point) { close(); });
+    const float row = p.u(kMenuRow), pad = p.u(5);
+    float widest = 0;
+    for (const Dialog::Choice& choice : dialog.choices) widest = std::max(widest, p.canvas.textWidth(Font::Body, choice.label));
+    const float width = std::min(widest + p.u(62), area.w), height = row * static_cast<float>(dialog.choices.size()) + 2 * pad;
+    const Rect box{std::clamp(dialog.at->x, area.x, std::max(area.x, area.right() - width)), std::clamp(dialog.at->y, area.y, std::max(area.y, area.bottom() - height)), width, height};
+    p.canvas.fill(box.inset(-p.u(1), -p.u(1)).movedBy(0, p.u(3)), Color{0, 0, 0, 90}, p.u(radius::medium));
+    p.canvas.fill(box, color::raised, p.u(radius::medium));
+    p.canvas.outline(box, color::line, p.u(radius::medium), p.u(1));
+    p.onTap(box, {});
+    Rect rest = box.inset(pad, pad);
+    for (const Dialog::Choice& choice : dialog.choices) {
+        const Rect place = rest.cutTop(row);
+        p.answer(place, p.u(radius::small));
+        Rect inner = place.inset(p.u(8), 0);
+        const Color ink = choice.danger ? color::danger : color::text;
+        const Rect mark = inner.cutLeft(p.u(16));
+        if (choice.icon) p.icon(mark, *choice.icon, ink, 16);
+        inner.cutLeft(p.u(10));
+        p.label(inner, choice.label, Font::Body, ink);
+        p.onTap(place, [close, action = choice.action] {
+            close();
+            if (action) action();
+        });
+    }
+}
 
 }  // namespace
 
@@ -44,6 +74,7 @@ void acceptDialog(Dialog& dialog, const std::function<void()>& close) {
 }
 
 void drawDialog(Painter& p, Dialog& dialog, const Rect& area, const std::function<void()>& close) {
+    if (dialog.at) return drawMenu(p, dialog, area, close);
     p.touch.cover();
     p.canvas.fill(p.view.screen, color::dim, 0);
     p.onTap(p.view.screen, close);

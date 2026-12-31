@@ -33,6 +33,7 @@ void App::resize(const Viewport& view) {
     const std::optional<Point> pointer = view_.pointer;
     view_ = view;
     view_.pointer = view.hasMouse ? pointer : std::nullopt;
+    view_.addsToChoice = false;
     gestures_.setUnit(view.unit);
 }
 
@@ -63,6 +64,11 @@ bool App::onLetter(char letter, bool control, bool shift) {
 
 void App::onWheel(const Wheel& wheel, Point at) {
     gestures_.onWheel(wheel, at);
+}
+
+void App::onMenu(Point at) {
+    if (gestures_.isActive()) return;
+    if (const auto open = touch_.menuAt(at)) open(at);
 }
 
 void App::onDrop(std::vector<studio::PickedFile> files) {

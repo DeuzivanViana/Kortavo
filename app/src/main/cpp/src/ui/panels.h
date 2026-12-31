@@ -97,8 +97,17 @@ PanelPtr swapMedia(Desk& desk);
 PanelPtr canvas(Desk& desk);
 PanelPtr voice(Desk& desk);
 PanelPtr rhythm(Desk& desk);  // rhythm_panel.cpp
+// The pages of ui/library.h that are nowhere else: library_panels.cpp
+PanelPtr sounds(Desk& desk);
+PanelPtr texts(Desk& desk);
+PanelPtr effects(Desk& desk);
+PanelPtr filters(Desk& desk);
+PanelPtr transitions(Desk& desk);
+PanelPtr more(Desk& desk);
 PanelPtr shortcuts(Desk& desk);  // of the keyboard: shortcut_panel.cpp
 PanelPtr utilities(Desk& desk);
+// The utilities as a menu that opens at `at`.
+Dialog projectMenu(Desk& desk, Point at);
 void goToTime(Desk& desk);  // asks for one
 
 }  // namespace kortavo::ui::panels

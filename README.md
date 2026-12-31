@@ -105,7 +105,7 @@ More of it, from the computer build:
 - **Sound**: volume, leveling, fades, music that ducks while somebody speaks, voices cleaned of noise with an equalizer and a compressor, the sound taken off a video, voice-over, beats.
 - **Less to do twice**: copy the whole look of a clip, or only the parts you pick, to any number of others. Hold a filter, an effect, a
   transition, a font or a background to keep it with your favorites, at the top of its list with those used last. Tap the number of any slider to type it.
-- **On a computer**: a wide window with the panels beside the movie, keys for what is done most (**X** splits, **F1** lists them all), the wheel, and files dropped on
+- **On a computer**: a layout of its own, with the library, the player, the properties and a full timeline, keys for what is done most (**X** splits, **F1** lists them all), the wheel, and files dropped on
   the window. See [Kortavo on a computer](docs/DESKTOP.md).
 - **Several clips at once**: *Select* picks as many as you like, to move, duplicate, group, lock or delete them together, or to set their volume or opacity.
 - **From the gallery**: choose videos and photos there, *Share*, *Kortavo*, and a new project begins with them.

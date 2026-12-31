@@ -24,6 +24,7 @@ struct Dialog {
     std::string accept;                                // the button; empty: none
     std::function<void(const std::string&)> onAccept;  // gets the text of the field
     bool danger = false;
+    std::optional<Point> at;  // a list that opens there, without a title, as a menu of a computer
 
     static Dialog confirm(std::string title, std::string message, std::string accept, std::function<void()> action);
     static Dialog prompt(std::string title, std::string text, std::string accept, std::function<void(const std::string&)> action);

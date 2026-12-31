@@ -16,7 +16,7 @@ using studio::GalleryItem;
 using studio::ImportAs;
 
 constexpr size_t kColumns = 4;
-constexpr float kGap = 3, kBadge = 22;
+constexpr float kGap = 3, kBadge = 22, kWidest = 104;
 
 // What can be added: the videos and photos of the phone, shown here, and backgrounds made by the program.
 class MediaPanel final : public Panel {
@@ -30,6 +30,7 @@ public:
 
     std::string_view title() const override { return places_.size() > 1 ? "Choose in order" : as_ == ImportAs::Main ? "Add to the movie" : as_ == ImportAs::Overlay ? "Add over the movie" : "Replace with"; }
     float height() const override { return 450; }
+    bool isAboutClip() const override { return as_ == ImportAs::Replacement && places_.empty(); }
     bool stillFits() const override { return !places_.empty() ? !done_ : as_ != ImportAs::Replacement || (session().selection() == replaced_ && session().selected() != nullptr); }
 
     void draw(Painter& p, Rect rect) override {
@@ -167,16 +168,20 @@ private:
         }
     }
 
+    // One is as wide as on a phone, and a wider window has more of them.
+    static size_t columnsFor(const Painter& p, const Rect& rect) { return std::max(kColumns, static_cast<size_t>(rect.w / p.u(kWidest))); }
+
     // There can be tens of thousands: only the rows that are seen are looked at.
     void drawGrid(Painter& p, const Rect& rect) {
         if (shown_.empty()) return p.label(rect, items_ ? "Nothing here" : "Looking...", Font::Body, color::muted, Side::Center);
-        const float gap = p.u(kGap), side = (rect.w - gap * (kColumns - 1)) / kColumns, step = side + gap;
+        const size_t columns = columnsFor(p, rect);
+        const float gap = p.u(kGap), side = (rect.w - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns), step = side + gap;
         const Painter::Clipped clipped = p.clip(rect);
-        p.scroll(rect, grid_, static_cast<float>((shown_.size() + kColumns - 1) / kColumns) * step - gap, Axis::Down);
-        const auto first = static_cast<size_t>(std::max(0.0f, std::floor(grid_.at / step))) * kColumns;
-        const size_t end = std::min(shown_.size(), first + (static_cast<size_t>(std::ceil(rect.h / step)) + 1) * kColumns);
+        p.scroll(rect, grid_, static_cast<float>((shown_.size() + columns - 1) / columns) * step - gap, Axis::Down);
+        const auto first = static_cast<size_t>(std::max(0.0f, std::floor(grid_.at / step))) * columns;
+        const size_t end = std::min(shown_.size(), first + (static_cast<size_t>(std::ceil(rect.h / step)) + 1) * columns);
         for (size_t i = first; i < end; i++) {
-            drawItem(p, {rect.x + static_cast<float>(i % kColumns) * step, rect.y + static_cast<float>(i / kColumns) * step - grid_.at, side, side}, (*items_)[shown_[i]]);
+            drawItem(p, {rect.x + static_cast<float>(i % columns) * step, rect.y + static_cast<float>(i / columns) * step - grid_.at, side, side}, (*items_)[shown_[i]]);
         }
     }
 
@@ -200,6 +205,19 @@ private:
             p.label(badge, std::to_string(found - chosen_.begin() + 1), Font::Small, color::onAccent, Side::Center);
         }
         p.onTap(box, [this, item] { tap(item); });
+        p.answer(box, corner);
+        if (!p.view.hasMouse || as_ == ImportAs::Replacement) return;
+        p.hint(box, item.name);
+        // To a place on the timeline, with the others that are chosen.
+        p.onDrag(box, {.begin = [this, item](Point) {
+                           if (std::find(chosen_.begin(), chosen_.end(), item) == chosen_.end()) chosen_ = {item};
+                       },
+                       .move = [this, item](Point at, Point) { desk_.carryFiles(host().gallery().picture(item), at); },
+                       .end = [this](Point) {
+                           std::vector<studio::PickedFile> files;
+                           for (const GalleryItem& one : chosen_) files.push_back({one.source, one.name});
+                           if (desk_.dropFiles(std::move(files))) chosen_.clear();
+                       }});
     }
 
     const ImportAs as_;

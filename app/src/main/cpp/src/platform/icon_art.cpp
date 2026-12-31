@@ -112,6 +112,13 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Body: return R"(<path d="M12 3.2L19.8 7.6V16.4L12 20.8L4.2 16.4V7.6ZM4.2 7.6L12 12L19.8 7.6M12 12V20.8"/>)";
         case Icon::Solid: return R"(<path fill="#fff" d="M3.5 9H14V19.5H3.5Z"/><path d="M3.5 9L9 3.8H20.2V14.5L14 19.5M14 9L20.2 3.8"/>)";
         case Icon::Keyboard: return R"(<rect x="2.5" y="6" width="19" height="12" rx="2.4"/><path d="M6 9.8H6.4M9.4 9.8H9.8M12.8 9.8H13.2M16.2 9.8H16.6M7.5 14.3H16.5"/>)";
+        case Icon::TrimStart: return R"(<path d="M10 4V20M10 4H7M10 20H7M14.5 6.5H20V17.5H14.5"/><path stroke-dasharray="2 2.6" d="M4 7V17"/>)";
+        case Icon::TrimEnd: return R"(<path d="M14 4V20M14 4H17M14 20H17M9.5 6.5H4V17.5H9.5"/><path stroke-dasharray="2 2.6" d="M20 7V17"/>)";
+        case Icon::ZoomIn: return R"(<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20.5 20.5M10.5 7.8V13.2M7.8 10.5H13.2"/>)";
+        case Icon::ZoomOut: return R"(<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20.5 20.5M7.8 10.5H13.2"/>)";
+        case Icon::Fit: return R"(<path d="M4 5V19M20 5V19M7.5 12H16.5M9.8 9.5L7.3 12L9.8 14.5M14.2 9.5L16.7 12L14.2 14.5"/>)";
+        case Icon::Menu: return R"(<path d="M4.5 7H19.5M4.5 12H19.5M4.5 17H19.5"/>)";
+        case Icon::Home: return R"(<path d="M4 11L12 4.5L20 11M6 9.8V19.5H18V9.8M10 19.5V14H14V19.5"/>)";
         case Icon::Scene: return R"(<path d="M12 13V3.5M12 13L20.5 17.5M12 13L3.5 17.5M10.2 5.4L12 3.5L13.8 5.4M18 18.1L20.5 17.5L19.7 15M6 18.1L3.5 17.5L4.3 15"/>)";
         case Icon::Camera: return R"(<rect x="3" y="7" width="12.5" height="10.5" rx="2.5"/><path d="M15.5 11L21 7.8V16.7L15.5 13.5"/><circle cx="9.2" cy="12.2" r="2.2"/>)";
         case Icon::Listen: return R"(<path d="M4 10.5V13.5M8 7.5V16.5M12 4.5V19.5M16 8V16M20 10.5V13.5"/>)";
