@@ -210,6 +210,7 @@ void TimelineView::drawTracks(Painter& p, const Rect& rect) {
                 drawClip(p, place, clip, track);
             }
         }
+        if (timeline::hasTransitions(track.kind)) drawCuts(p, lane, track);
         if (track.kind != TrackKind::Main) continue;
         const bool empty = track.clips.empty();
         const float end = xOf(track.clips.empty() ? 0 : track.clips.back().end());
@@ -220,7 +221,6 @@ void TimelineView::drawTracks(Painter& p, const Rect& rect) {
             p.canvas.fill(add, color::text, p.u(radius::medium));
             p.iconButton(add, Icon::Add, actions_.addMedia, color::background);
         }
-        drawCuts(p, lane, track);
     }
     if (selected != nullptr) {
         drawClip(p, selectedRect, *selected, *selectedTrack);
@@ -482,16 +482,17 @@ void TimelineView::drawHandles(Painter& p, const Rect& rect, const Clip& clip) {
     }
 }
 
-void TimelineView::drawCuts(Painter& p, const Rect& lane, const Track& main) {
-    const float side = p.u(20);
-    for (size_t i = 0; i + 1 < main.clips.size(); i++) {
-        const Clip& clip = main.clips[i];
-        const float narrowest = static_cast<float>(toSeconds(std::min(clip.duration, main.clips[i + 1].duration))) * perSecond_;
+void TimelineView::drawCuts(Painter& p, const Rect& lane, const Track& track) {
+    const float side = p.u(track.kind == TrackKind::Main ? 20 : 16);
+    for (const Clip& clip : track.clips) {
+        const Clip* next = timeline::nextTo(track, clip);
+        if (next == nullptr) continue;
+        const float narrowest = static_cast<float>(toSeconds(std::min(clip.duration, next->duration))) * perSecond_;
         const Rect mark{xOf(clip.end()) - side / 2, lane.center().y - side / 2, side, side};
         if (narrowest < 34 || !p.visible(mark)) continue;
         const bool on = !clip.transition.id.empty();
         p.canvas.fill(mark, on ? color::key : color::onPicture, p.u(5));
-        p.icon(mark, on ? Icon::Transition : Icon::Add, kDark.background, 13);
+        p.icon(mark, on ? Icon::Transition : Icon::Add, kDark.background, track.kind == TrackKind::Main ? 13 : 11);
         p.onTap(mark.inset(-p.u(5), -p.u(8)), [this, id = clip.id] { actions_.openTransition(id); });
     }
 }

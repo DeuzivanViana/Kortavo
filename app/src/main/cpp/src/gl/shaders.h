@@ -15,6 +15,7 @@ extern const std::string_view kCanvasVertex;  // all of the target
 std::string importShader(bool external);  // a frame of a file into a plain texture
 std::string layerShader();                // colors, mask, green screen, opacity
 std::string copyShader();
+std::string matteShader();                // finds what is see-through in the same picture on black and on white
 std::string blurShader();
 std::string effectShader(const render::EffectEntry& effect);
 std::string transitionShader(const render::TransitionEntry& transition);

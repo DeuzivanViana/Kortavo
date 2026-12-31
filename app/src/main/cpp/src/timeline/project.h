@@ -94,6 +94,11 @@ bool makesSound(const Project& project, const Clip& clip);
 // Whether there is any in it, though it may be muted itself.
 bool hasSound(const Project& project, const Clip& clip);
 
+// Whether clips of these tracks can go over into each other: those with a picture of their own. Captions change too often.
+constexpr bool hasTransitions(TrackKind kind) { return kind == TrackKind::Main || kind == TrackKind::Overlay || kind == TrackKind::Text; }
+// The clip that begins where this one, which is on the track, ends; null when there is a gap.
+const Clip* nextTo(const Track& track, const Clip& clip);
+
 // A cut shorter than this cannot be touched, and no frame rate shows it.
 constexpr Micros kShortestClip = kSecond / 10;
 

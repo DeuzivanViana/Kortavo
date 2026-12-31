@@ -203,6 +203,7 @@ ClipId duplicate(Project& project, ClipId id) {
             main.clips.insert(original + 1, std::move(copy));
         });
     } else {
+        project.clip(id)->transition = {};
         copy.start = copy.end();
         const Track* track = project.trackOf(id);
         place(project, std::move(copy), track->kind, track->id);
@@ -476,11 +477,12 @@ Status replaceMedia(Project& project, ClipId id, AssetId asset) {
 // ---------------------------------------------------------------- transitions
 
 Micros longestTransition(const Project& project, ClipId id) {
-    const std::vector<Clip>& clips = project.main().clips;
-    const auto clip = std::find_if(clips.begin(), clips.end(), [id](const Clip& c) { return c.id == id; });
-    if (clip == clips.end() || clip + 1 == clips.end()) return 0;
+    const Track* track = project.trackOf(id);
+    if (track == nullptr || !timeline::hasTransitions(track->kind)) return 0;
+    const Clip* clip = project.clip(id);
+    const Clip* next = timeline::nextTo(*track, *clip);
     // Half of it lies in each clip, and each clip may have one on both sides.
-    return std::min({clip->duration, (clip + 1)->duration, 3 * kSecond});
+    return next == nullptr ? 0 : std::min({clip->duration, next->duration, 3 * kSecond});
 }
 
 void fitTransitions(Project& project) {
@@ -495,8 +497,10 @@ void setTransition(Project& project, ClipId id, const std::string& transition, M
     clip->transitionTime = std::clamp(duration, std::min(kShortestClip, longest), longest);
 }
 
-void setAllTransitions(Project& project, const std::string& transition, Micros duration) {
-    for (size_t i = 0; i + 1 < project.main().clips.size(); i++) setTransition(project, project.main().clips[i].id, transition, duration);
+void setAllTransitions(Project& project, ClipId like, const std::string& transition, Micros duration) {
+    const Track* track = project.trackOf(like);
+    if (track == nullptr) return;
+    for (const Clip& clip : track->clips) setTransition(project, clip.id, transition, duration);
 }
 
 }  // namespace kortavo::edit

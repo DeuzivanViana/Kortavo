@@ -70,7 +70,7 @@ private:
     void drawWaveform(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset, Color color);
     void drawKeyframes(Painter& p, const Rect& rect, const timeline::Clip& clip);
     void drawHandles(Painter& p, const Rect& rect, const timeline::Clip& clip);
-    void drawCuts(Painter& p, const Rect& lane, const timeline::Track& main);
+    void drawCuts(Painter& p, const Rect& lane, const timeline::Track& track);
 
     void carry(Painter& p);
     void moveCarried();

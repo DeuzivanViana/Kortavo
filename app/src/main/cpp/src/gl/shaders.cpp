@@ -114,6 +114,14 @@ void main() {
     color.rgb += ground * (1.0 - color.a);
 })"}); }
 
+std::string matteShader() { return joined({kHeader, R"(
+uniform sampler2D onBlack, onWhite;
+void main() {
+    vec3 dark = texture(onBlack, uv).rgb, apart = texture(onWhite, uv).rgb - dark;
+    float alpha = clamp(1.0 - (apart.r + apart.g + apart.b) / 3.0, 0.0, 1.0);
+    color = vec4(min(dark, alpha), alpha);
+})"}); }
+
 std::string blurShader() {
     return joined({kHeader, R"(
 uniform sampler2D picture;

@@ -6,6 +6,8 @@ project -> engine::listen -> captions::Transcriber -> captions::reflow -> a capt
            to 16 kHz, mono                             into readable ones
 ```
 
+With a clip selected, only that clip is heard, from its beginning, and only the captions over it are replaced (`captions::replaceBetween`).
+
 Two recognizers go this way. `speech::WhisperTranscriber` writes what is said, and `captions::SpeechFinder` finds only when somebody
 speaks, by loudness, and leaves the text to the user.
 

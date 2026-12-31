@@ -167,8 +167,8 @@ public:
         const Clip& c = clip();
         const Micros longest = edit::longestTransition(session().project(), c.id);
         if (!c.transition.id.empty()) {
-            tune(p, rect.cutBottom(p.u(Column::kRow)), "Length", static_cast<float>(toSeconds(c.transitionTime)), {0.1f, std::max(static_cast<float>(toSeconds(longest)), 0.2f), 0.1f},
-                 preciseClockText(c.transitionTime), [](Clip& clip, Micros, float to) { clip.transitionTime = fromSeconds(to); });
+            tune(p, rect.cutBottom(p.u(Column::kRow)), "Length", static_cast<float>(toSeconds(std::min(c.transitionTime, longest))), {0.1f, std::max(static_cast<float>(toSeconds(longest)), 0.2f), 0.1f},
+                 preciseClockText(std::min(c.transitionTime, longest)), [](Clip& clip, Micros, float to) { clip.transitionTime = fromSeconds(to); });
         }
         std::vector<std::string_view> names{"All"};
         for (const std::string_view name : render::transitionGroups()) names.push_back(name);
@@ -184,8 +184,8 @@ public:
         return [this] {
             const std::string id = clip().transition.id;
             const Micros time = clip().transitionTime;
-            session().change([&](timeline::Project& project) { edit::setAllTransitions(project, id, time); });
-            session().say("Every cut has it now");
+            session().change([&](timeline::Project& project) { edit::setAllTransitions(project, clip().id, id, time); });
+            session().say(session().project().trackOf(clip().id)->kind == timeline::TrackKind::Main ? "Every cut has it now" : "Every cut of this layer has it now");
         };
     }
 

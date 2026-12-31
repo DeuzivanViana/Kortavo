@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 
 #include "gl/hardware_texture.h"
 #include "gl/shape_bands.h"
@@ -90,12 +91,39 @@ float finer(const Layer& layer) {
 constexpr float kUsualShine = 0.4f;  // a file then shines as it says itself
 constexpr float kSolid = 0.98f;       // what is less see-through than this hides what is behind it
 
+struct Box {
+    int left, top, right, bottom;
+
+    int width() const { return right - left; }
+    int height() const { return bottom - top; }
+};
+
+// Where the layers are, in pixels, and as much of what is around them as they may melt into. Nothing when none is seen.
+std::optional<Box> boxAround(std::span<const render::Outline> outlines, float around, int width, int height) {
+    const float aspect = static_cast<float>(width) / static_cast<float>(height);
+    float left = 1, top = 1, right = 0, bottom = 0;
+    for (const render::Outline& outline : outlines) {
+        for (const timeline::Point corner : outline.corners()) {
+            left = std::min(left, (corner.x - around) / aspect + 0.5f);
+            right = std::max(right, (corner.x + around) / aspect + 0.5f);
+            top = std::min(top, corner.y - around + 0.5f);
+            bottom = std::max(bottom, corner.y + around + 0.5f);
+        }
+    }
+    const auto pixels = [](float part, int all) { return std::clamp(static_cast<int>(std::lround(part * static_cast<float>(all))), 0, all); };
+    const Box box{pixels(left, width), pixels(top, height), pixels(right, width), pixels(bottom, height)};
+    return box.width() < 1 || box.height() < 1 ? std::nullopt : std::optional(box);
+}
+
+// Whether something of it may lie outside of its outline.
+bool reachesOut(const Layer& layer) { return !std::holds_alternative<render::MediaSource>(layer.source) || !layer.effects.empty() || layer.blur > 0; }
+
 int even(float value) { return std::max(2, static_cast<int>(std::lround(value / 2)) * 2); }
 
 }  // namespace
 
 Compositor::Compositor(render::TextPainter& text)
-    : text_(text), layer_(kQuadVertex, layerShader()), copy_(kCanvasVertex, copyShader()), blur_(kCanvasVertex, blurShader()),
+    : text_(text), layer_(kQuadVertex, layerShader()), copy_(kCanvasVertex, copyShader()), matte_(kCanvasVertex, matteShader()), blur_(kCanvasVertex, blurShader()),
       import_(kCanvasVertex, importShader(false)),
 #ifdef __ANDROID__
       importExternal_(kCanvasVertex, importShader(true)),
@@ -182,17 +210,58 @@ void Compositor::clearToGround(Target& target) const {
 }
 
 void Compositor::carryOut(const render::DrawTransition& step) {
+    if (step.isOver) return carryOutOver(step);
     const auto before = pool_.take(width_, height_), after = pool_.take(width_, height_);
     const std::pair<const Layer*, Target*> sides[] = {{&step.from, before.get()}, {&step.to, after.get()}};
     for (const auto& [layer, target] : sides) {
         clearToGround(*target);
         drawLayer(*layer, *target);
     }
-    canvas_->bind();
+    drawTransition(step, before->texture(), after->texture(), *canvas_);
+}
+
+void Compositor::drawTransition(const render::DrawTransition& step, GLuint before, GLuint after, Target& target) {
+    target.bind();
     glDisable(GL_BLEND);
     const Program& program = programOf("transition", *render::findTransition(step.id), transitionShader);
-    setTools(program.use(), 0, *canvas_);
-    program.setTexture("before", 0, before->texture()).setTexture("after", 1, after->texture()).set("progress", step.progress).draw();
+    setTools(program.use(), 0, target);
+    program.setTexture("before", 0, before).setTexture("after", 1, after).set("progress", step.progress).draw();
+}
+
+// Transitions are written for pictures that hide everything. So this one happens within the place of the two layers, once on
+// black and once on white: what differs is see-through.
+void Compositor::carryOutOver(const render::DrawTransition& step) {
+    const auto before = pool_.take(width_, height_), after = pool_.take(width_, height_);
+    const std::pair<const Layer*, Target*> sides[] = {{&step.from, before.get()}, {&step.to, after.get()}};
+    const size_t known = outlines_.size();
+    for (const auto& [layer, target] : sides) {
+        target->clear(0, 0, 0, 0);
+        Layer alone = *layer;
+        alone.blend = Blend::Normal;
+        drawLayer(alone, *target);
+    }
+    constexpr float kAround = 0.05f;  // canvas heights, for glows and shadows
+    const auto box = boxAround(std::span(outlines_).subspan(known), reachesOut(step.from) || reachesOut(step.to) ? kAround : 0, width_, height_);
+    if (!box) return;
+    TargetPool::Lent grounds[2];
+    for (int white = 0; white < 2; white++) {
+        const TargetPool::Lent parts[] = {pool_.take(box->width(), box->height()), pool_.take(box->width(), box->height())};
+        for (size_t i = 0; i < 2; i++) {
+            const auto ground = static_cast<float>(white);
+            parts[i]->clear(ground, ground, ground, 1);
+            glViewport(-box->left, -box->top, width_, height_);
+            drawCopy(sides[i].second->texture(), 1, Blend::Normal);
+        }
+        grounds[white] = pool_.take(box->width(), box->height());
+        drawTransition(step, parts[0]->texture(), parts[1]->texture(), *grounds[white]);
+    }
+    const auto whole = pool_.take(width_, height_);
+    whole->clear(0, 0, 0, 0);
+    glViewport(box->left, box->top, box->width(), box->height());
+    glDisable(GL_BLEND);
+    matte_.use().setTexture("onBlack", 0, grounds[0]->texture()).setTexture("onWhite", 1, grounds[1]->texture()).set("upsideDown", 0).draw();
+    canvas_->bind();
+    drawCopy(whole->texture(), 1, step.progress < 0.5f ? step.from.blend : step.to.blend);
 }
 
 void Compositor::carryOut(const render::ApplyEffect& step) {

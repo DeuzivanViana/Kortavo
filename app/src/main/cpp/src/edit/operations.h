@@ -59,11 +59,13 @@ Status detachAudio(Project& project, ClipId id, ClipId* sound = nullptr);
 Status replaceMedia(Project& project, ClipId id, timeline::AssetId asset);
 
 // ---------------------------------------------------------------- transitions
-// The longest a transition after this clip can be; 0 when nothing follows it.
+// The longest a transition after this clip can be; 0 when nothing follows it at once on its track, or its kind has none.
 Micros longestTransition(const Project& project, ClipId id);
-// After clips changed their length or their neighbours.
+// After main clips changed their length or their neighbours. Off the main track the drawing takes care of it: clips come and
+// go there.
 void fitTransitions(Project& project);
 void setTransition(Project& project, ClipId id, const std::string& transition, Micros duration);
-void setAllTransitions(Project& project, const std::string& transition, Micros duration);
+// At every cut of the track this clip is on.
+void setAllTransitions(Project& project, ClipId like, const std::string& transition, Micros duration);
 
 }  // namespace kortavo::edit

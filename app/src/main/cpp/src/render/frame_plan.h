@@ -123,6 +123,7 @@ struct DrawTransition {
     Layer from, to;
     std::string id;
     float progress = 0;
+    bool isOver = false;  // over what is drawn already, and only where the two are; else over the whole canvas
 };
 // Changes everything drawn so far.
 struct ApplyEffect {

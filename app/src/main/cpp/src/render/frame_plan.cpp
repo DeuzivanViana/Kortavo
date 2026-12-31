@@ -365,14 +365,23 @@ timeline::Carry carryIn(const Project& project, const std::vector<Track>& tracks
     return now ? timeline::carryOf(clip.pin, *now) : timeline::Carry{};
 }
 
-// The transition that is going on at `time`, if any: the clip before the cut has it.
-const Clip* transitionAt(const Track& main, Micros time) {
-    for (size_t i = 0; i + 1 < main.clips.size(); i++) {
-        const Clip& clip = main.clips[i];
+// The transition that is going on at `time`, if any. A clip off the main track may have lost the one it goes over into.
+struct Change {
+    const Clip *from = nullptr, *to = nullptr;
+    Micros length = 0;
+};
+
+Change changeAt(const Track& track, Micros time) {
+    if (!timeline::hasTransitions(track.kind)) return {};
+    for (const Clip& clip : track.clips) {
         const Micros half = clip.transitionTime / 2;
-        if (findTransition(clip.transition.id) != nullptr && time >= clip.end() - half && time < clip.end() + half) return &clip;
+        if (clip.transition.id.empty() || time < clip.end() - half || time >= clip.end() + half || findTransition(clip.transition.id) == nullptr) continue;
+        const Clip* next = timeline::nextTo(track, clip);
+        if (next == nullptr) continue;
+        const Micros length = std::min({clip.transitionTime, clip.duration, next->duration});
+        if (time >= clip.end() - length / 2 && time < clip.end() + length / 2) return {&clip, next, length};
     }
-    return nullptr;
+    return {};
 }
 
 // ---------------------------------------------------------------- depth
@@ -429,14 +438,14 @@ void sortByDepth(std::vector<Step>& steps) {
     }
 }
 
-void planMain(const Project& project, const std::vector<Track>& tracks, Micros time, const Space& space, FramePlan& plan) {
-    const Track& main = tracks.front();
-    if (const Clip* from = transitionAt(main, time)) {
-        const Clip& to = *(from + 1);
-        const float progress = part(time - (from->end() - from->transitionTime / 2), from->transitionTime);
-        plan.steps.push_back(DrawTransition{seenLayer(project, tracks, *from, time - from->start, TrackKind::Main, space), seenLayer(project, tracks, to, time - to.start, TrackKind::Main, space), from->transition.id, progress});
-    } else if (const Clip* clip = timeline::clipAt(main, time)) {
-        plan.steps.push_back(DrawLayer{seenLayer(project, tracks, *clip, time - clip->start, TrackKind::Main, space)});
+// What the track shows, alone or on its way to the next clip.
+void planPictures(const Project& project, const std::vector<Track>& tracks, const Track& track, Micros time, const Space& space, FramePlan& plan) {
+    const auto seen = [&](const Clip& clip) { return seenLayer(project, tracks, clip, time - clip.start, track.kind, space); };
+    if (const Change change = changeAt(track, time); change.from != nullptr) {
+        const float progress = part(time - (change.from->end() - change.length / 2), change.length);
+        plan.steps.push_back(DrawTransition{seen(*change.from), seen(*change.to), change.from->transition.id, progress, track.kind != TrackKind::Main});
+    } else if (const Clip* clip = timeline::clipAt(track, time)) {
+        plan.steps.push_back(DrawLayer{seen(*clip)});
     }
 }
 
@@ -451,12 +460,10 @@ FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, M
     plan.view = space.view;
     for (const Track& track : tracks) {
         if (track.hidden || track.kind == TrackKind::Audio) continue;
-        if (track.kind == TrackKind::Main) {
-            planMain(project, tracks, time, space, plan);
-        } else if (const Clip* clip = timeline::clipAt(track, time)) {
-            if (clip->as<timeline::CameraContent>() != nullptr) continue;
-            if (track.kind == TrackKind::Effect) plan.steps.push_back(effectOf(*clip, time - clip->start));
-            else plan.steps.push_back(DrawLayer{seenLayer(project, tracks, *clip, time - clip->start, track.kind, space)});
+        if (track.kind != TrackKind::Effect) {
+            planPictures(project, tracks, track, time, space, plan);
+        } else if (const Clip* clip = timeline::clipAt(track, time); clip != nullptr && clip->as<timeline::CameraContent>() == nullptr) {
+            plan.steps.push_back(effectOf(*clip, time - clip->start));
         }
     }
     plan.isScene = !tracks.front().hidden && !plan.steps.empty() && timeline::clipAt(tracks.front(), time) != nullptr;

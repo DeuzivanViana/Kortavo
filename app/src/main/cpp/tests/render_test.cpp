@@ -42,6 +42,26 @@ TEST(a_cropped_picture_fills_the_canvas_again) {
     CHECK(std::fabs(layer.height - 1) < 0.001f);
 }
 
+TEST(layers_that_touch_go_over_into_each_other) {
+    samples::ThreeClips s;
+    const auto file = edit::addAsset(s.project, samples::video("b.mp4", 4 * kSecond));
+    const timeline::ClipId first = edit::addMedia(s.project, file, 2 * kSecond), second = edit::addMedia(s.project, file, 6 * kSecond);
+    edit::setAllTransitions(s.project, first, "dissolve", kSecond);
+    CHECK(s.project.clip(second)->transition.id.empty() && s.project.main().clips[0].transition.id.empty());
+    const FramePlan plan = planFrame(s.project, 6 * kSecond);
+    const auto& transition = std::get<DrawTransition>(plan.steps.at(1));
+    CHECK(transition.isOver && transition.from.clip == first && transition.to.clip == second && transition.progress == 0.5f);
+    CHECK(std::holds_alternative<DrawLayer>(planFrame(s.project, 7 * kSecond).steps.at(1)));
+    // One that became very short has less time for it.
+    s.project.clip(second)->duration = kSecond / 2;
+    CHECK(std::holds_alternative<DrawLayer>(planFrame(s.project, 6 * kSecond + kSecond * 3 / 10).steps.at(1)));
+    // Apart there is no transition.
+    edit::moveTo(s.project, second, 9 * kSecond);
+    CHECK_EQ(Micros{0}, edit::longestTransition(s.project, first));
+    CHECK(std::holds_alternative<DrawLayer>(planFrame(s.project, 6 * kSecond - kSecond / 4).steps.at(1)));
+    CHECK_EQ(size_t{1}, planFrame(s.project, 6 * kSecond).steps.size());
+}
+
 TEST(both_clips_are_drawn_around_a_cut_with_a_transition) {
     samples::ThreeClips s;
     edit::setTransition(s.project, s.a, "dissolve", kSecond);

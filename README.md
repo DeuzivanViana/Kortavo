@@ -65,7 +65,7 @@ More of it, from the computer build:
 - **Any format**: 9:16, 16:9, 1:1, 4:5 and more. A picture is seen whole, over its own blur or a color, or fills the screen.
 - **A stack of effects**: 70 of them in ten groups with a search, up to eight on a clip, one over the other. Each has its strength,
   up to three settings that keyframes can move, a color, and the stretch of the clip it works on.
-- **Looks**: 88 filters in eight groups, from print film and rolls of film to night, portraits and black and white, 11 color adjustments, 107 transitions in ten groups, crop, masks, opacity and blend modes.
+- **Looks**: 88 filters in eight groups, from print film and rolls of film to night, portraits and black and white, 11 color adjustments, 107 transitions in ten groups between clips that touch, also overlays and texts, crop, masks, opacity and blend modes.
 - **Green screen of any color**: a pipette takes it from the picture, up to four tones of the same wall. By hue, which keeps hair and shadows, or by the
   exact color, with the matte to look at, its black and white, shrink, feather, and the light of the wall taken off. Keyframes move all of it.
 - **Any color, everywhere**: an area, a hue strip, hex, RGB or HSV, a pipette on the preview, and your own colors kept for every project.
@@ -89,10 +89,11 @@ More of it, from the computer build:
   and transparency); pick a ZIP, or the model and its textures together. A camera with keyframes flies along X, Y and Z or along its own axes, looks
   around, orbits, zooms, rolls, puts things out of focus, and has fog and a light. A map of the scene from above, from the side and
   from the front shows its way, and there the camera and every clip are moved by hand. Fourteen camera moves are ready to use.
-- **Auto beat**: finds the tempo of the music, marks every beat, bar or strong hit, and cuts or fits your clips to the marks.
+- **Auto beat**: finds the tempo of the music, marks every beat, bar or strong hit, and cuts or fits your clips to the marks: the main ones, or those of the layer you select.
 - **Captions from speech**: whisper.cpp writes them on the phone itself, word by word. It tells Portuguese from English by
   listening, also when both are spoken in one movie, and can add an English translation. Any other language goes through the clipboard: copy the lines, translate them where you like,
   paste them back. Each language has its own track and look.
+- **One layer at a time**: select anything that is heard, an audio layer too, and **Cut silences**, **Captions** and **Auto beat** work with that alone.
 - **Sound**: volume, leveling, fades, the sound taken off a video, voice-over, beats.
 - **Less to do twice**: copy the whole look of a clip, or only the parts you pick, to any number of others. Hold a filter, an effect, a
   transition, a font or a background to keep it with your favorites, at the top of its list with those used last. Tap the number of any slider to type it.

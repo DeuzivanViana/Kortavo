@@ -52,6 +52,8 @@ private:
     void clearToGround(Target& target) const;
     void carryOut(const render::DrawLayer& step) { drawLayer(step.layer, *canvas_); }
     void carryOut(const render::DrawTransition& step);
+    void carryOutOver(const render::DrawTransition& step);
+    void drawTransition(const render::DrawTransition& step, GLuint before, GLuint after, Target& target);
     void carryOut(const render::ApplyEffect& step);
 
     // From `first` on, all that can be drawn together; returns the one after them.
@@ -98,7 +100,7 @@ private:
 
     render::TextPainter& text_;
     GLuint vertices_ = 0;
-    Program layer_, copy_, blur_, import_, importExternal_, piece_, shape_, body_, surface_;
+    Program layer_, copy_, matte_, blur_, import_, importExternal_, piece_, shape_, body_, surface_;
     struct KeptProgram {
         std::unique_ptr<Program> program;
         uint64_t used = 0;  // the last painting that had it

@@ -79,6 +79,11 @@ const Clip* clipAt(const Track& track, Micros time) {
     return found == track.clips.end() ? nullptr : &*found;
 }
 
+const Clip* nextTo(const Track& track, const Clip& clip) {
+    const auto found = std::find_if(track.clips.begin(), track.clips.end(), [&](const Clip& other) { return other.start == clip.end(); });
+    return found == track.clips.end() ? nullptr : &*found;
+}
+
 std::set<AssetId> usedAssets(const Project& project) {
     std::set<AssetId> used;
     const auto use = [&](AssetId id) {
