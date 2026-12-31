@@ -200,7 +200,7 @@ TEST(no_two_looks_for_the_word_being_said_differ_only_in_color) {
         entry.apply(*clip.as<timeline::TextContent>(), clip.look.motion);
         ways.push_back(clip.as<timeline::TextContent>()->karaoke);
     }
-    CHECK_EQ(size_t{25}, ways.size());
+    CHECK_EQ(spokenWays().size() - 3, ways.size());  // all but Off, Color and One by one
     std::sort(ways.begin(), ways.end());
     CHECK(std::adjacent_find(ways.begin(), ways.end()) == ways.end());
 }
@@ -216,7 +216,9 @@ TEST(every_way_leaves_a_word_alone_before_it_is_said_and_whole_after) {
         const bool moves = way.pose != nullptr || way.letter != nullptr;
         CHECK_EQ(moves, !posesAt(kSecond / 20).empty());
         if (!moves) continue;
-        CHECK(posesAt(kSecond * 3 / 2).back() == Pose{});
+        // This one hides it until then.
+        CHECK_EQ(way.karaoke == timeline::Karaoke::Secret, posesAt(kSecond * 3 / 2).back().blur > 0.5f);
+        if (way.karaoke != timeline::Karaoke::Secret) CHECK(posesAt(kSecond * 3 / 2).back() == Pose{});
         bool moved = false;
         for (Micros time = 0; time < 6 * kSecond; time += kSecond / 60) {
             const Pose pose = posesAt(time).back();
@@ -239,6 +241,9 @@ TEST(a_mark_slides_to_the_next_word_in_a_few_steps_and_letters_are_typed) {
     CHECK_EQ(0, steps.front());
     CHECK_EQ(TextSource::kSteps, steps.back());
     CHECK(std::is_sorted(steps.begin(), steps.end()));
+    project.clip(id)->as<timeline::TextContent>()->karaoke = timeline::Karaoke::Circled;
+    CHECK_EQ(0, sourceAt(0).step);  // drawn around the first word too
+    CHECK_EQ(TextSource::kSteps, sourceAt(kSecond * 9 / 10).step);
     project.clip(id)->as<timeline::TextContent>()->karaoke = timeline::Karaoke::Typing;
     CHECK_EQ(size_t{2}, sourceAt(kSecond * 4 / 10).spokenLetters);
 }

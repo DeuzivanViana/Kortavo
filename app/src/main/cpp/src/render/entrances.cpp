@@ -86,6 +86,43 @@ void neon(float a, Pass place, Pose& p) { if (a >= 1 || flickers(a, place)) p.op
 void squares(float a, Pass, Pose& p) { p.blocks = a; fade(a * a, p); }
 void grains(float a, Pass, Pose& p) { p.dissolved = a; }
 void smoke(float a, Pass place, Pose& p) { p.y += a * a * 0.6f; p.x += std::sin(a * 5 + place.chance() * kTurn) * a * 0.25f; p.blur = std::max(p.blur, a); fade(a, p); }
+// Reels of a slot machine: past its place again and again, slower and slower.
+void reel(float a, Pass, Pose& p) { p.slipY += a >= 1 ? 1.0f : 2 * (a * a * 3 + 0.5f - std::floor(a * a * 3 + 0.5f)) - 1; }
+// A streak of light that brakes.
+void streak(float a, Pass, Pose& p) {
+    p.x += settle(a) * 2.2f;
+    p.stretchX *= 1 + 3 * settle(a);
+    p.split += settle(a) * 0.3f;
+    fade(a, p);
+}
+// An old screen: a bright line first, which opens.
+void screenOn(float a, Pass, Pose& p) {
+    constexpr float kLine = 0.06f, kOpens = 0.5f;
+    const float closed = std::min(a / kOpens, 1.0f);
+    p.stretchX *= std::min((1 - a) / (1 - kOpens), 1.0f);
+    p.stretchY *= 1 - (1 - kLine) * settle(closed);
+    p.flash = closed;
+}
+// Closer to its place at each of three hits, with nothing between them.
+void threeHits(float a, Pass place, Pose& p) {
+    if (a >= 1) p.opacity = 0;
+    const float left = std::ceil(a * 3) / 3;
+    p.scale *= 1 + left * left * 2;
+    p.rotation += sideOf(place) * left * 12;
+    p.flash = left > 0 ? std::max(0.0f, a * 3 - std::floor(a * 3)) * 0.8f : 0.0f;
+}
+void topple(float a, Pass, Pose& p) { p.rotation -= 95 * bounce(a); appear(a, p); }
+void coin(float a, Pass, Pose& p) { p.tiltY += settle(a) * 900; p.y -= std::sin(a * kTurn / 2) * 0.5f; appear(a, p); }
+// Pulled back slowly, then let go.
+void slingshot(float a, Pass, Pose& p) {
+    constexpr float kLetGo = 0.45f, kPull = 0.5f;
+    const float pulled = (1 - a) / (1 - kLetGo), left = a / kLetGo;
+    const float strength = a > kLetGo ? pulled : left * left * std::cos((1 - left) * kTurn);
+    p.x -= kPull * strength;
+    p.stretchX *= 1 + 0.45f * strength;
+    p.lean += 0.3f * strength;
+    p.opacity *= std::min(1.0f, pulled * 3);
+}
 void cut(float a, Pass, Pose& p) { if (a > 0) p.opacity = 0; }
 
 constexpr EntranceEntry kEntrances[] = {
@@ -146,6 +183,10 @@ constexpr EntranceEntry kEntrances[] = {
     {"words-flash", "Flash", flash, Unit::Words, true},
     {"words-pixels", "Pixels", squares, Unit::Words, true},
     {"words-dissolve", "Dissolve", grains, Unit::Words, true},
+    {"words-slingshot", "Slingshot", slingshot, Unit::Words, true},
+    {"words-light-speed", "Light speed", streak, Unit::Words, true},
+    {"words-screen-on", "Screen on", screenOn, Unit::Words, true},
+    {"words-three-hits", "Three hits", threeHits, Unit::Words, true},
 
     // ------------------------------------------------------------ letter by letter
     {"letters-fade", "Fade", onlyFade, Unit::Letters, true},
@@ -203,6 +244,9 @@ constexpr EntranceEntry kEntrances[] = {
     {"letters-neon", "Neon on", neon, Unit::Letters, true, Order::Mixed},
     {"letters-pixels", "Pixels", squares, Unit::Letters, true},
     {"letters-dissolve", "Dissolve", grains, Unit::Letters, true},
+    {"letters-reels", "Slot machine", reel, Unit::Letters, true},
+    {"letters-topple", "Topple", topple, Unit::Letters, true},
+    {"letters-coin", "Coin toss", coin, Unit::Letters, true},
 };
 
 }  // namespace

@@ -244,7 +244,7 @@ constexpr int lastOf(KeyMethod) { return static_cast<int>(KeyMethod::Exact); }
 constexpr int lastOf(Rhythm) { return static_cast<int>(Rhythm::Points); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
-constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::RiseFall); }
+constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::Rubber); }
 constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Lut); }
 constexpr int lastOf(Follow) { return static_cast<int>(Follow::Never); }
 constexpr int lastOf(TrackKind) { return static_cast<int>(TrackKind::Audio); }

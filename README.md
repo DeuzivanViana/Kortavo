@@ -73,8 +73,8 @@ More of it, from the computer build:
 - **Cut people out** without a green screen: the phone finds them in every picture of a video, or in a photo, and what is behind them goes, or they do. A choice of fast or finer edges,
   shrink and feather, and nothing leaves the phone.
 - **Any color, everywhere**: an area, a hue strip, hex, RGB or HSV, a pipette on the preview, and your own colors kept for every project.
-- **Movement**: every number of a clip can go through keyframes, with a curve you bend between each two. 96 entrances and
-  exits, for the clip, its words or its letters, and 12 movements that go on, each shown moving before you choose it. *Motion blur* smears them like a camera does, letter by letter too.
+- **Movement**: every number of a clip can go through keyframes, with a curve you bend between each two. 103 entrances and
+  exits, for the clip, its words or its letters, and 15 movements that go on, each shown moving before you choose it. *Motion blur* smears them like a camera does, letter by letter too.
 - **Vector shapes**: 19 outlines and your own drawing, with fill, gradient, line, dashes, glow, tilt, a line that draws
   itself, and copies in a row or a circle. All of it moves.
 - **Groups**: put layers together and they move, turn, fade, take effects, masks and keyframes as one. Go into a group to edit its
@@ -87,7 +87,7 @@ More of it, from the computer build:
   A new shape can be made point by point, with the finger or with a cursor moved on a pad, or drawn freely.
 - **Templates**: save an edit as a template and begin others with it. One panel shows every place for a video or a photo and every text; what
   you put there keeps the cuts, the effects and the rhythm. A locked layer, such as a logo, stays. It works in any project: "Swap media".
-- **Texts and captions**: 67 ready looks, each with a movement of its own, 27 fonts and your own (TTF, OTF, or a ZIP of them), two colors, glow, outline, shadow, box, words that light up as they are said. The mark under the word being said has its own color, corners, size and thickness.
+- **Texts and captions**: 84 ready looks, each with a movement of its own, 27 fonts and your own (TTF, OTF, or a ZIP of them), two colors, glow, outline, shadow, box, words that light up as they are said, in 36 ways: blurred or covered until their moment, circled by hand, with letters that spin like reels. The mark under the word being said has its own color, corners, size and thickness.
   Captions show as many words at a time as you like, from one to a whole phrase, and can be cut again later. SRT and WebVTT files go in and
   out.
 - **3D scenes**: every clip has a depth, and eight forms or your own GLB, glTF, OBJ and STL files stand among them, in a color or with a

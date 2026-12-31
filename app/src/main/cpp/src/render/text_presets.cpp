@@ -266,6 +266,55 @@ constexpr TextPresetEntry kPresets[] = {
          m.loop = "words-beat";
          moves(m, "letters-depth", 80);
      }},
+    {"jackpot", "Jackpot", [](TextContent& t, Motion& m) {
+         base(t, m, "luckiest", true, Color::fromHex(0xFFE14A), 0.12f, 0.07f);
+         t.style.second = Color::fromHex(0xFF8A1F);
+         t.style.outlineColor = Color::fromHex(0x6B0F2B);
+         moves(m, "letters-reels", 110);
+     }},
+    {"hyperspace", "Hyperspace", [](TextContent& t, Motion& m) {
+         base(t, m, "orbitron", true, kWhite, 0, 0);
+         t.style.italic = t.style.uppercase = true;
+         shines(t, 0.22f, Color::fromHex(0x3D7BFF));
+         moves(m, "words-light-speed", 60);
+     }},
+    {"old-screen", "Old screen", [](TextContent& t, Motion& m) {
+         base(t, m, "pixel", true, Color::fromHex(0xD8FFE4), 0, 0);
+         shines(t, 0.25f, Color::fromHex(0x2BE07A));
+         t.style.highlight = kWhite;
+         m.out = "words-screen-on";
+         m.loop = "words-interference";
+         moves(m, "words-screen-on", 70);
+     }},
+    {"three-hits", "Three hits", [](TextContent& t, Motion& m) {
+         base(t, m, "anton", true, kWhite, 0.05f, 0.08f);
+         t.style.uppercase = true;
+         t.style.shadowColor = t.style.highlight = kRed;
+         moves(m, "words-three-hits", 80);
+     }},
+    {"timber", "Timber", [](TextContent& t, Motion& m) {
+         base(t, m, "bungee", true, Color::fromHex(0xFFF3DC), 0, 0.08f);
+         t.style.shadowColor = Color::fromHex(0xB5482A);
+         moves(m, "letters-topple", 90);
+     }},
+    {"treasure", "Treasure", [](TextContent& t, Motion& m) {
+         base(t, m, "abril", true, Color::fromHex(0xF2C24E), 0.03f, 0.05f);
+         t.style.second = Color::fromHex(0xA8691A);
+         t.style.highlight = Color::fromHex(0xFFF9DC);
+         m.loop = "letters-shine";
+         moves(m, "letters-coin", 100);
+     }},
+    {"catapult", "Catapult", [](TextContent& t, Motion& m) {
+         base(t, m, "bangers", true, kWhite, 0.12f, 0.08f);
+         t.style.shadowColor = Color::fromHex(0x2F7FF0);
+         moves(m, "words-slingshot", 90);
+     }},
+    {"playground", "Playground", [](TextContent& t, Motion& m) {
+         base(t, m, "fredoka", true, Color::fromHex(0x7CF3FF), 0.12f, 0);
+         t.style.outlineColor = Color::fromHex(0x3A1A7A);
+         m.loop = "words-rock";
+         moves(m, "words-jelly", 50);
+     }},
 };
 
 }  // namespace

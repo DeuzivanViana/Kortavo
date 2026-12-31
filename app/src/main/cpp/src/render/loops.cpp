@@ -28,6 +28,28 @@ constexpr LoopEntry kLoops[] = {
          p.y += 0.03f * std::sin(tick * 78.2f);
          p.rotation += 5 * std::sin(tick * 37.7f);
      }, Unit::Letters},
+    // Light that runs over the letters, again and again.
+    {"letters-shine", "Running light", [](float s, int n, Pose& p) {
+         constexpr float kSpeed = 16, kEvery = 26;  // letters a second, and from one light to the next
+         const float along = s * kSpeed - static_cast<float>(n), past = along - std::floor(along / kEvery) * kEvery - 4;
+         const float light = std::exp(-past * past / 4);
+         p.flash = std::max(p.flash, light);
+         p.y -= 0.06f * light;
+     }, Unit::Letters},
+    // Some words lose the signal for a moment, others the next time.
+    {"words-interference", "Interference", [](float s, int n, Pose& p) {
+         constexpr float kEvery = 1.1f, kLasts = 0.24f;
+         const int turn = static_cast<int>(s / kEvery), tick = static_cast<int>(s * 24);
+         if (s - static_cast<float>(turn) * kEvery > kLasts || Place{n}.chance(turn) < 0.5f) return;
+         p.split += 0.12f;
+         p.x += 0.16f * (Place{n}.chance(tick) - 0.5f);
+         p.lean += 0.6f * (Place{n}.chance(tick + 7) - 0.5f);
+     }, Unit::Words},
+    {"words-rock", "Rocking words", [](float s, int n, Pose& p) {
+         const float side = std::sin(s * kTurn * 0.9f) * (n % 2 == 1 ? 1.0f : -1.0f);
+         p.rotation += 6 * side;
+         p.y -= 0.08f * std::fabs(side);
+     }, Unit::Words},
 };
 
 }  // namespace

@@ -27,6 +27,15 @@ struct Look {
 
 // One for each way: the colors, corners and sizes are for the user to change. render_test.cpp checks that no two share one.
 constexpr Look kLooks[] = {
+    {.id = "secret", .label = "Wait for it", .font = "montserrat", .color = 0xFFFFFF, .outline = 0.08f, .shadow = 0.04f, .uppercase = true, .highlight = 0xFFE14A, .way = Karaoke::Secret, .in = "", .hundredths = 0},
+    {.id = "redacted", .label = "Top secret", .font = "mono", .color = 0xFFFFFF, .outline = 0, .shadow = 0.05f, .uppercase = true, .highlight = 0xE0322B, .way = Karaoke::Redacted, .in = "", .hundredths = 0},
+    {.id = "circled", .label = "Circled", .font = "marker", .color = 0xFFFFFF, .outline = 0.05f, .shadow = 0.04f, .uppercase = false, .highlight = 0xFF4B3E, .way = Karaoke::Circled, .in = "", .hundredths = 0},
+    {.id = "squiggle", .label = "Squiggle", .font = "caveat", .color = 0xFFFFFF, .outline = 0.05f, .shadow = 0.04f, .uppercase = false, .highlight = 0xFFC234, .way = Karaoke::Squiggle, .in = "", .hundredths = 0},
+    {.id = "slots", .label = "Lucky", .font = "luckiest", .color = 0xFFFFFF, .outline = 0.12f, .shadow = 0.05f, .uppercase = true, .highlight = 0xFFD21F, .way = Karaoke::Slots, .in = "", .hundredths = 0, .outlineColor = 0x5A1240},
+    {.id = "magnet", .label = "Magnet", .font = "archivo", .color = 0xFFFFFF, .outline = 0.06f, .shadow = 0.05f, .uppercase = true, .highlight = 0xFF5C9E, .way = Karaoke::Magnet, .in = "", .hundredths = 0},
+    {.id = "shine", .label = "Polished", .font = "anton", .color = 0xD9DEE8, .outline = 0, .shadow = 0.06f, .uppercase = true, .highlight = 0xFFD84A, .way = Karaoke::Shine, .in = "", .hundredths = 0},
+    {.id = "magnifier", .label = "Magnifier", .font = "poppins", .color = 0xFFFFFF, .outline = 0.08f, .shadow = 0, .uppercase = false, .highlight = 0x7CF3FF, .way = Karaoke::Magnifier, .in = "", .hundredths = 0},
+    {.id = "rubber", .label = "Rubber", .font = "fredoka", .color = 0xFFFFFF, .outline = 0.12f, .shadow = 0, .uppercase = false, .highlight = 0xFF8A3D, .way = Karaoke::Rubber, .in = "", .hundredths = 0, .outlineColor = 0x3A1140},
     {.id = "slide", .label = "Block slide", .font = "poppins", .color = 0xFFFFFF, .outline = 0, .shadow = 0.05f, .uppercase = false, .highlight = 0xFFE14A, .way = Karaoke::Slide, .in = "", .hundredths = 0, .corner = 0.15f},
     {.id = "impact-hit", .label = "Impact", .font = "anton", .color = 0xFFFFFF, .outline = 0.08f, .shadow = 0.06f, .uppercase = true, .highlight = 0xFF4B3E, .way = Karaoke::Impact, .in = "", .hundredths = 0},
     {.id = "torn", .label = "Torn", .font = "archivo", .color = 0xFFFFFF, .outline = 0, .shadow = 0.04f, .uppercase = true, .highlight = 0x7CF3FF, .way = Karaoke::Glitch, .in = "", .hundredths = 0},

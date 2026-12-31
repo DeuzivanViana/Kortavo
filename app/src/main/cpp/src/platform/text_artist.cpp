@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <numbers>
 #include <optional>
 
 #include "base/text.h"
@@ -17,6 +18,7 @@ constexpr size_t kMostRecent = 64;
 constexpr int kLargestSide = 4096;
 constexpr float kSpokenGlow = 0.32f;  // around the word being said, as a part of the size
 constexpr float kDimmed = 0.38f;      // the opacity of the words beside it
+constexpr float kMarkRoom = 0.14f, kMostMarkRoom = kMarkRoom * 1.6f;  // around the word, as parts of the size
 
 SDL_Color toSdl(Color color) { return {color.r, color.g, color.b, color.a}; }
 
@@ -58,10 +60,56 @@ void fillBox(Pixels& picture, float left, float top, float width, float height, 
     }
 }
 
+struct Spot {
+    float x = 0, y = 0;
+};
+
+// A round pen along `path`.
+void drawLine(Pixels& picture, const std::vector<Spot>& path, float width, Color color) {
+    // Where two pieces of the path meet, neither covers more than one alone.
+    std::vector<uint8_t> cover(static_cast<size_t>(picture.width) * static_cast<size_t>(picture.height));
+    const float reach = width / 2 + 1;
+    const auto within = [](float value, int most) { return static_cast<int>(std::clamp(value, 0.0f, static_cast<float>(most))); };
+    for (size_t i = 1; i < path.size(); i++) {
+        const Spot a = path[i - 1], b = path[i];
+        const float alongX = b.x - a.x, alongY = b.y - a.y, squared = std::max(alongX * alongX + alongY * alongY, 1e-6f);
+        const int right = within(std::max(a.x, b.x) + reach, picture.width), bottom = within(std::max(a.y, b.y) + reach, picture.height);
+        for (int y = within(std::min(a.y, b.y) - reach, picture.height); y < bottom; y++) {
+            for (int x = within(std::min(a.x, b.x) - reach, picture.width); x < right; x++) {
+                const float fromX = static_cast<float>(x) + 0.5f - a.x, fromY = static_cast<float>(y) + 0.5f - a.y;
+                const float part = std::clamp((fromX * alongX + fromY * alongY) / squared, 0.0f, 1.0f);
+                const float covered = std::clamp(width / 2 + 0.5f - std::hypot(fromX - alongX * part, fromY - alongY * part), 0.0f, 1.0f);
+                uint8_t& known = cover[static_cast<size_t>(y) * static_cast<size_t>(picture.width) + static_cast<size_t>(x)];
+                known = std::max(known, static_cast<uint8_t>(covered * 255));
+            }
+        }
+    }
+    const uint8_t paint[3] = {color.r, color.g, color.b};
+    for (size_t i = 0; i < cover.size(); i++) blend(picture.rgba.data() + i * 4, paint, cover[i] * color.a / 255u);
+}
+
+// The part of the line by hand around or under a word, `drawn` from 0 to 1.
+std::vector<Spot> lineByHand(Karaoke karaoke, float left, float top, float width, float height, float size, float markSize, float drawn) {
+    constexpr int kSpots = 60;
+    constexpr float kTurn = 2 * std::numbers::pi_v<float>;
+    const float room = size * kMarkRoom * markSize;
+    std::vector<Spot> path;
+    if (drawn <= 0) return path;
+    for (int i = 0; i <= kSpots; i++) {
+        const float part = drawn * static_cast<float>(i) / kSpots;
+        if (karaoke == Karaoke::Squiggle) {
+            path.push_back({left + width * part, top + height * 0.93f + size * 0.045f * std::sin(part * width / (size * 0.32f) * kTurn)});
+            continue;
+        }
+        // A little more than once around, and wider at the end, as a hand does.
+        const float angle = kTurn * (part * 1.08f - 0.32f), wider = room * (0.7f + 0.5f * part);
+        path.push_back({left + width / 2 + std::cos(angle) * (width / 2 + wider), top + height / 2 + std::sin(angle) * (height / 2 + wider * 0.35f)});
+    }
+    return path;
+}
+
 // Those whose letters take a color that is read on what lies under them.
 bool changesInk(Karaoke karaoke) { return karaoke == Karaoke::Pill || karaoke == Karaoke::PillJump || karaoke == Karaoke::Slide; }
-
-constexpr float kMarkRoom = 0.14f, kMostMarkRoom = kMarkRoom * 1.6f;  // around the word, as parts of the size
 
 struct Mark {
     float left = 0, top = 0, width = 0, height = 0;
@@ -126,7 +174,12 @@ std::optional<Color> colorOf(int after, const render::TextSource& source) {
         case Karaoke::Typing:
         case Karaoke::Flip:
         case Karaoke::Heartbeat:
-        case Karaoke::RiseFall: return highlight;
+        case Karaoke::RiseFall:
+        case Karaoke::Secret:
+        case Karaoke::Slots:
+        case Karaoke::Magnet:
+        case Karaoke::Magnifier:
+        case Karaoke::Rubber: return highlight;
         case Karaoke::Pill:
         case Karaoke::PillJump: return inkOn(highlight);
         default: return std::nullopt;
@@ -304,13 +357,26 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
     }
     if (source.part == Part::Box) return picture;
 
+    // Words that nobody may read yet.
+    const auto isHidden = [&](const Word& word) { return source.karaoke == Karaoke::Redacted && word.number > source.spokenWord; };
+    if (source.karaoke == Karaoke::Redacted) {
+        for (size_t i = 0; i < page.lines.size(); i++) {
+            const float left = page.left(page.lines[i], style.align);
+            for (const Word& word : page.lines[i].words) {
+                if (!isHidden(word) || word.firstCharacter >= source.characters) continue;
+                const float room = size * 0.05f * style.markSize, high = letters * 0.62f + room * 2;
+                fillBox(picture, left + word.x - room, page.top(i) + (letters - high) / 2, word.width + room * 2, high, std::max(style.markCorner, style.markCorner < 0 ? 0.1f : 0.0f) * high / 2, style.highlight);
+            }
+        }
+    }
+
     // Calls `each(word, left, top)` for the words that are seen.
     const auto forEachWord = [&](auto each) {
         for (size_t i = 0; i < page.lines.size(); i++) {
             const float left = page.left(page.lines[i], style.align);
             for (const Word& word : page.lines[i].words) {
                 if ((source.karaoke == Karaoke::OneByOne || source.karaoke == Karaoke::Typing) && word.number > source.spokenWord) continue;
-                if (word.firstCharacter >= source.characters) continue;
+                if (word.firstCharacter >= source.characters || isHidden(word)) continue;
                 Word seen = word;
                 size_t written = source.characters - word.firstCharacter;
                 if (source.karaoke == Karaoke::Typing && word.number == source.spokenWord) written = std::min(written, source.spokenLetters);
@@ -333,6 +399,13 @@ Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
         else if (word.number + 1 == source.spokenWord) from = markUnder(source.karaoke, left, top, word.width, letters, size, style);
     });
     if (under) paintMark(picture, from && source.step < render::TextSource::kSteps ? between(*from, *under, static_cast<float>(source.step) / render::TextSource::kSteps) : *under, source.karaoke, style);
+    if (source.karaoke == Karaoke::Circled || source.karaoke == Karaoke::Squiggle) {
+        forEachWord([&](const Word& word, float left, float top) {
+            if (!isSpoken(word)) return;
+            const float drawn = static_cast<float>(source.step) / render::TextSource::kSteps;
+            drawLine(picture, lineByHand(source.karaoke, left, top, word.width, letters, size, style.markSize, drawn), size * 0.065f * style.markLine, style.highlight);
+        });
+    }
     // Letters that took the color for what lies under them need no other help to be read.
     const auto stands = [&](const Word& word) { return !(changesInk(source.karaoke) && word.number == markedWord(source)); };
     FontBook::Face around = face;

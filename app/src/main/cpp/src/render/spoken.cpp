@@ -76,6 +76,52 @@ void ripple(const Saying& now, const Place& inWord, Pose& p) {
     if (part > 0 && part < 1) p.y -= 0.26f * std::sin(part * kPi);
 }
 
+// Too blurred to be read until it is said.
+void secret(const Saying& now, const Place&, Pose& p) {
+    const float left = now.since < 0 ? 1.0f : std::max(0.0f, 1 - now.since / 0.2f);
+    p.blur = std::max(p.blur, 0.75f * left);
+    p.opacity *= 1 - 0.35f * left;
+    p.scale *= 1 + 0.5f * left * (1 - left);
+}
+
+void rubber(const Saying& now, const Place&, Pose& p) {
+    if (now.since < 0) return;
+    const float pull = std::exp(-now.since * 6) * std::sin(now.since * 24);
+    p.stretchX *= 1 + 1.5f * now.room * pull;
+    p.stretchY *= 1 - 0.4f * pull;
+}
+
+// Each letter turns twice like the reel of a slot machine, one after another.
+void slots(const Saying& now, const Place& inWord, Pose& p) {
+    const float left = 1 - (now.since - 0.04f * static_cast<float>(inWord.number)) / 0.3f;
+    if (now.since < 0 || left <= 0 || left >= 1) return;
+    const float turns = left * left * 2 + 0.5f;
+    p.slipY += 2 * (turns - std::floor(turns)) - 1;
+}
+
+// Thrown apart, and back together.
+void magnet(const Saying& now, const Place& inWord, Pose& p) {
+    const float part = now.since / 0.4f;
+    if (part <= 0 || part >= 1) return;
+    const float strength = (1 - part) * (1 - part) * std::min(1.0f, part * 8), angle = static_cast<float>(inWord.number) * 2.4f;
+    p.x += 0.4f * strength * std::cos(angle);
+    p.y += 0.4f * strength * std::sin(angle);
+    p.rotation += 70 * strength * std::sin(angle * 3);
+}
+
+// From 0 to 1 where something that passes over the word is, `time` seconds long.
+float passing(const Saying& now, const Place& inWord, float time) {
+    if (now.since <= 0 || now.since >= time) return 0;
+    const float away = now.since / time * 1.6f - 0.3f - (static_cast<float>(inWord.number) + 0.5f) / static_cast<float>(std::max(inWord.of, 1));
+    return std::exp(-away * away * 30);
+}
+void shine(const Saying& now, const Place& inWord, Pose& p) {
+    const float light = passing(now, inWord, 0.5f);
+    p.flash = std::max(p.flash, light);
+    p.y -= 0.07f * light;
+}
+void magnify(const Saying& now, const Place& inWord, Pose& p) { p.scale *= 1 + 0.4f * passing(now, inWord, 0.55f); }
+
 constexpr SpokenMark kBox{.corner = 0.24f, .hasRoom = true}, kPill{.corner = 1, .hasRoom = true};
 
 // In the order of the enum.
@@ -108,8 +154,17 @@ constexpr SpokenEntry kSpoken[] = {
     {"flip", "Flip", Karaoke::Flip, flip},
     {"heartbeat", "Heartbeat", Karaoke::Heartbeat, heartbeat},
     {"rise-fall", "Rise & fall", Karaoke::RiseFall, riseFall},
+    {"secret", "Unblur", Karaoke::Secret, secret},
+    {"redacted", "Redacted", Karaoke::Redacted, nullptr, SpokenMark{.corner = 0.1f, .hasRoom = true}},
+    {"circled", "Circled", Karaoke::Circled, nullptr, SpokenMark{.hasRoom = true, .hasLine = true}},
+    {"squiggle", "Squiggle", Karaoke::Squiggle, nullptr, SpokenMark{.hasLine = true}},
+    {"slots", "Slot machine", Karaoke::Slots, nullptr, {}, slots},
+    {"magnet", "Magnet", Karaoke::Magnet, nullptr, {}, magnet},
+    {"shine", "Shine", Karaoke::Shine, nullptr, {}, shine},
+    {"magnifier", "Magnifier", Karaoke::Magnifier, nullptr, {}, magnify},
+    {"rubber", "Rubber", Karaoke::Rubber, rubber},
 };
-static_assert(std::size(kSpoken) == static_cast<size_t>(Karaoke::RiseFall) + 1);
+static_assert(std::size(kSpoken) == static_cast<size_t>(Karaoke::Rubber) + 1);
 
 }  // namespace
 

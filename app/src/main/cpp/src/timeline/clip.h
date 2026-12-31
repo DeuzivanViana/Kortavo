@@ -68,7 +68,8 @@ struct TextStyle {
 // render/spoken.cpp says what each is.
 enum class Karaoke {
     None, Color, Box, OneByOne, Grow, Underline, Frame, Glow, Trail, Spotlight, Sweep, Swipe, Pill, Jump, Tilt, Turn, Stamp, Stretch, PillJump, BoxTilt,
-    Slide, Impact, Glitch, Ripple, Typing, Flip, Heartbeat, RiseFall
+    Slide, Impact, Glitch, Ripple, Typing, Flip, Heartbeat, RiseFall,
+    Secret, Redacted, Circled, Squiggle, Slots, Magnet, Shine, Magnifier, Rubber
 };
 
 struct TimedWord {

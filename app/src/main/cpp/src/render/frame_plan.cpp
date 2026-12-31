@@ -94,7 +94,10 @@ float swelling(const timeline::TimedWord& word, Micros local) {
     return in * (2 - in) * (1 - out);
 }
 
-// How far the mark has come from the word before, fast at first.
+// A line that a pen draws while the word begins.
+bool isDrawn(timeline::Karaoke karaoke) { return karaoke == timeline::Karaoke::Circled || karaoke == timeline::Karaoke::Squiggle; }
+
+// How far the mark has come, from the word before or along its line, fast at first.
 int stepOf(const timeline::TimedWord& word, Micros local) {
     const float left = 1 - part(local - word.start, std::min(kSlideTime, std::max<Micros>(word.end - word.start, 1)));
     return static_cast<int>(std::lround((1 - left * left) * TextSource::kSteps));
@@ -201,7 +204,7 @@ TextSource textOf(const timeline::TextContent& text, const Clip& clip, Micros lo
         if (source.spokenWord >= 0) {
             const timeline::TimedWord& word = times[static_cast<size_t>(source.spokenWord)];
             if (text.karaoke == timeline::Karaoke::Sweep || text.karaoke == timeline::Karaoke::Typing) source.spokenLetters = lettersSaid(word, local);
-            if (text.karaoke == timeline::Karaoke::Slide && source.spokenWord > 0) source.step = stepOf(word, local);
+            if (isDrawn(text.karaoke) || (text.karaoke == timeline::Karaoke::Slide && source.spokenWord > 0)) source.step = stepOf(word, local);
         }
     }
     if (pose.letters < 1) source.characters = static_cast<size_t>(pose.letters * static_cast<float>(characterCount(text.text)));
