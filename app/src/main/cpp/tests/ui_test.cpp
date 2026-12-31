@@ -219,7 +219,7 @@ TEST(a_background_that_was_edited_is_kept_for_all_projects) {
     User user;
     user.beginProject();
     user.tap("Add media");
-    user.tap("Create");
+    user.tap("Backgrounds");
     user.tap("Saved");
     CHECK(!user.sees("Save this one"));
     user.tap("Ready");
@@ -243,7 +243,7 @@ TEST(a_background_that_was_edited_is_kept_for_all_projects) {
         user.look();
     }
     user.tap("Media");
-    user.tap("Create");
+    user.tap("Backgrounds");
     user.tap("Saved");
     user.tap("Rings");
     CHECK(user.sees("Settings"));
