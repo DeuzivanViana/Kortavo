@@ -18,6 +18,7 @@ using timeline::Blend;
 constexpr float kRadians = std::numbers::pi_v<float> / 180;
 constexpr float kZoomRoom = 1.5f;    // frames are kept this much larger than the canvas, for zooming in
 constexpr float kBlurReach = 0.08f;  // of the strongest blur, in canvas heights
+constexpr float kKeyEdge = 0.015f;   // how far the edge of a green screen can be moved, in heights of the picture
 constexpr int kBackdropShare = 8;    // the blurred backdrop is drawn this much smaller
 constexpr size_t kFramesInFlight = 3;
 constexpr int kLargestPicture = 2048;  // of a shape or a text whose letters move
@@ -54,6 +55,20 @@ Layer asCanvas(const Layer& layer) {
     all.mask = {};
     all.chroma = {};
     return all;
+}
+
+void setKey(const Program& p, const timeline::ChromaKey& key) {
+    static constexpr const char* kKeys[] = {"keys[0]", "keys[1]", "keys[2]", "keys[3]"};
+    static_assert(std::size(kKeys) == timeline::kMostKeyColors);
+    const size_t count = key.on ? std::min(key.more.size() + 1, timeline::kMostKeyColors) : 0;
+    p.setInt("keyCount", static_cast<int>(count));
+    if (count == 0) return;
+    for (size_t i = 0; i < count; i++) {
+        const Color color = i == 0 ? key.color : key.more[i - 1];
+        p.set(kKeys[i], unit(color.r), unit(color.g), unit(color.b));
+    }
+    p.set("keyMatch", key.method == timeline::KeyMethod::Exact ? 1 : 0, key.reach, key.softness, key.light);
+    p.set("keyMatte", key.black, key.white, key.shrink * kKeyEdge, std::max(key.feather, 0.0f) * kKeyEdge).set("keySpill", key.spill, key.keep);
 }
 
 // The body of a layer that needs nothing done to its picture, so that others can be in the same one.
@@ -252,8 +267,8 @@ void Compositor::drawPicture(const Layer& layer, const Picture& picture, float o
     const timeline::Mask& mask = layer.mask;
     p.setInt("maskShape", static_cast<int>(mask.shape)).set("maskPlace", mask.x, mask.y, mask.size, mask.rotation * kRadians);
     p.set("maskFeather", mask.feather).set("maskInverted", mask.inverted ? 1 : 0);
-    const Color key = layer.chroma.color;
-    p.set("key", unit(key.r), unit(key.g), unit(key.b)).set("keyReach", layer.chroma.on ? layer.chroma.reach : 0, layer.chroma.softness);
+    setKey(p, layer.chroma);
+    p.set("showsMatte", layer.showsMatte ? 1 : 0);
     p.set("ground", groundOf(blend)).draw();
 }
 

@@ -150,6 +150,16 @@ The first one gets the picture of the layer and each other what the one before i
 at the moment, and the compositor goes from one texture to another. Dials belong to their entry, so panel, keyframes and file need
 nothing for a new effect.
 
+## Green screens and colors
+
+`Look::chroma` has the colors that go and its numbers; `edit/keying.h` changes the colors and gives each way its beginning. The layer
+shader does it in three steps: `stays` compares a pixel, `matte` looks around it to move and soften the edge, `withoutSpill` takes the
+light of the wall off. `render::inspected` leaves only that clip in a plan, as its file has it or as a matte. A panel asks for it with
+`Panel::inspection`, so it is never part of the project or the movie.
+
+Every row of colors is `drawColors`, whose wheel opens `ui/color_panel.cpp` over the panel. Its changes go through the same function as
+a tap on a dot, inside `Session::inOneStep`, so a finger that moves is one step to undo.
+
 ## Backgrounds
 
 A `timeline::BackdropContent` is a formula, not a file: a pattern, what bends it, three colors and some numbers. `render::patternAt`

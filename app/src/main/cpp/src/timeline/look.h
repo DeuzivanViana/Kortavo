@@ -96,14 +96,34 @@ inline Mask at(const MaskOf<Animated>& m, Micros time) {
     return {m.shape, m.x.at(time), m.y.at(time), m.size.at(time), m.rotation.at(time), m.feather.at(time), m.inverted};
 }
 
-// Makes a color see-through: a green screen.
-struct ChromaKey {
-    bool on = false;
-    Color color{0, 200, 60};
-    float reach = 0.35f, softness = 0.1f;
+// How a pixel is compared with the color that goes. Screen: how much of it is in the pixel, light or dark, which keeps hair
+// and shadows soft. Exact: how far the pixel is from it, for any color.
+enum class KeyMethod { Screen, Exact };
 
-    bool operator==(const ChromaKey&) const = default;
+constexpr size_t kMostKeyColors = 4;
+
+// Makes colors see-through: a green screen. In three steps: which pixels go, what is made of that matte, and the light of
+// the wall that is taken off what stays. edit/keying.h changes the colors.
+template <typename Number>
+struct ChromaKeyOf {
+    bool on = false;
+    KeyMethod method = KeyMethod::Screen;
+    Color color{70, 170, 85};  // as a lit wall comes out of a camera, paler than its paint
+    std::vector<Color> more;  // others that go too, such as the same wall in the shade
+    Number reach = 0.45f, softness = 0.3f;
+    Number light = 0;             // how much brightness counts when colors are compared exactly
+    Number black = 0, white = 1;  // what of the matte becomes all see-through, and all solid
+    Number shrink = 0, feather = 0;
+    Number spill = 1, keep = 0.5f;  // keep: how far other hues are left alone
+
+    bool operator==(const ChromaKeyOf&) const = default;
 };
+using ChromaKey = ChromaKeyOf<float>;
+
+inline ChromaKey at(const ChromaKeyOf<Animated>& k, Micros time) {
+    return {k.on, k.method, k.color, k.more, k.reach.at(time), k.softness.at(time), k.light.at(time), k.black.at(time), k.white.at(time),
+            k.shrink.at(time), k.feather.at(time), k.spill.at(time), k.keep.at(time)};
+}
 
 enum class Blend { Normal, Screen, Multiply, Add, Darken, Lighten };
 
@@ -122,7 +142,7 @@ struct Look {
     StyledOf<Animated> filter;
     std::vector<EffectUse> effects;  // the first one works on the picture, each other on what the one before made
     MaskOf<Animated> mask;
-    ChromaKey chroma;
+    ChromaKeyOf<Animated> chroma;
     Blend blend = Blend::Normal;
     Motion motion;
 

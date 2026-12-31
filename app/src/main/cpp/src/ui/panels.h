@@ -24,8 +24,13 @@ PanelPtr filter(Desk& desk);
 PanelPtr adjust(Desk& desk);
 PanelPtr crop(Desk& desk);
 PanelPtr mask(Desk& desk);
-PanelPtr chromaKey(Desk& desk);
+PanelPtr chromaKey(Desk& desk);  // chroma_panel.cpp
 PanelPtr transition(Desk& desk);  // to the clip after it
+
+// ---------------------------------------------------------------- any color: color_panel.cpp
+// Each choice goes to `pick`, which belongs to the panel this one lies over. When the color is that of a green screen, the
+// pipette takes it from the file of `source`, not from the movie.
+PanelPtr color(Desk& desk, Color now, std::function<void(Color)> pick, timeline::ClipId source = timeline::ClipId::None);
 
 // ---------------------------------------------------------------- its stack of effects: effect_panel.cpp
 PanelPtr effect(Desk& desk);

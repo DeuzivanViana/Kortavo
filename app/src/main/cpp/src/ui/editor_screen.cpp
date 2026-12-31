@@ -47,7 +47,7 @@ void EditorScreen::update() {
     session_.update();
     host_.samples().setGentle(session_.playing());
     if (export_) export_->update();
-    if (panel_ && !panel_->stillFits()) closePanel();
+    if (panel_ && !panel_->stillFits()) goBack();
     if (panel_) panel_->update();
     if (std::string message = session_.takeMessage(); !message.empty()) host_.say(std::move(message));
 }
@@ -237,6 +237,7 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     if (wide_) {
         Rect rest = p.view.screen;
         const Rect transport = safe.inset(0, (safe.h - p.u(kTransport)) / 2).movedBy(0, (safe.h - p.u(kTransport)) / 2);
+        session_.stage().inspect({});
         preview_.draw(p, rest, PreviewView::Use::Watch);
         drawTransport(p, transport);
         return;
@@ -249,6 +250,7 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
     const float below = panel_ ? std::max(p.u(panel_->height()), typing ? 0.0f : p.u(kTimeline + size::toolbar)) : p.u(kTimeline + size::toolbar);
     Rect work = landscape ? rest.cutRight(rest.w * 0.5f) : rest.cutBottom(std::min(below, rest.h * 0.62f));
     drawTransport(p, rest.cutBottom(p.u(kTransport)));
+    session_.stage().inspect(panel_ && !session_.showsWhole() ? panel_->inspection() : render::Inspection{});
     preview_.draw(p, rest, session_.showsWhole() ? PreviewView::Use::Watch : panel_ && panel_->looksClosely() ? PreviewView::Use::CloseUp : PreviewView::Use::Arrange);
     if (panel_ && !session_.playing() && !session_.showsWhole()) {
         const Painter::Clipped clipped = p.clip(rest);

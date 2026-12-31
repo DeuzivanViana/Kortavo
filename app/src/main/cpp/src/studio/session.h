@@ -84,6 +84,8 @@ public:
     // A change that ends at once. What went wrong is told to the user.
     bool change(const edit::Editor::Change& change);
     bool change(const std::function<void(timeline::Project&)>& change);
+    // While `work` runs, all its changes belong to one step to undo, which goes on until release().
+    void inOneStep(const std::string& what, const std::function<void()>& work);
     // Something of the selected clip that a slider moves: many calls, one step to undo.
     void tweak(const std::string& what, const std::function<void(timeline::Clip&, Micros local)>& change);
     void tweakProject(const std::string& what, const std::function<void(timeline::Project&)>& change);
@@ -138,6 +140,7 @@ private:
     uint64_t visits_ = 0;
     bool showsWhole_ = false;
     std::string message_;
+    std::string step_;  // of inOneStep()
     std::vector<timeline::EffectUse> copiedEffects_;
     // Puts it on its way to the disk, when there is something new.
     void saveChanges();

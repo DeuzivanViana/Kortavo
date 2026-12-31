@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace kortavo::storage {
 
@@ -15,6 +17,9 @@ struct Preferences {
     bool sixtyFrames = true;  // the program draws itself no more often; movies have their own number
     bool transformPad = false;  // moving, sizing and turning by dragging in an area instead of on sliders
     bool pointLens = true, pointSnapping = false, pointLock = false;  // while points are edited
+
+    static constexpr size_t kMostColors = 24;
+    std::vector<uint32_t> colors;  // those the user has kept, as 0xRRGGBB, the last one first
 
     // What new projects begin with: the last choice.
     int ratioWidth = 9, ratioHeight = 16;

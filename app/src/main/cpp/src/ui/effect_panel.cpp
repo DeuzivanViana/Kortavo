@@ -175,7 +175,7 @@ private:
         animate(p, rows, timeline::effectAmount(open_).id);
         for (size_t i = 0; i < use.dials.size(); i++) animate(p, rows, timeline::effectDial(open_, i).id);
         if (entry != nullptr && entry->ink) {
-            drawColors(p, rows.row(44), use.color, colors_, [this](Color to) { apply([to, at = open_](Clip& c) { c.look.effects[at].color = to; }); });
+            drawColors(p, desk_, rows.row(44), use.color, colors_, [this](Color to) { apply([to, at = open_](Clip& c) { c.look.effects[at].color = to; }); });
         }
         drawStretch(p, rows.row(48));
         Rect buttons = rows.row(40).inset(0, p.u(3));

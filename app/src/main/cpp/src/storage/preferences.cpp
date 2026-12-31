@@ -17,7 +17,7 @@ void describe(P& p, Visit visit) {
     visit("theme", p.theme); visit("previewSpeed", p.preview); visit("vibration", p.vibration); visit("snapping", p.snapping);
     visit("thirds", p.thirds); visit("safeAreas", p.safeAreas); visit("scopes", p.scopes); visit("health", p.health); visit("ratioWidth", p.ratioWidth); visit("ratioHeight", p.ratioHeight);
     visit("formatOfFirst", p.formatOfFirst); visit("shortSide", p.shortSide); visit("framesPerSecond", p.framesPerSecond); visit("codec", p.codec); visit("quality", p.quality);
-    visit("frameLimit", p.sixtyFrames); visit("transformPad", p.transformPad); visit("pointLens", p.pointLens); visit("pointSnapping", p.pointSnapping); visit("pointLock", p.pointLock);
+    visit("frameLimit", p.sixtyFrames); visit("transformPad", p.transformPad); visit("pointLens", p.pointLens); visit("pointSnapping", p.pointSnapping); visit("pointLock", p.pointLock); visit("colors", p.colors);
     visit("speechModel", p.speechModel); visit("speechLanguage", p.speechLanguage); visit("speechToEnglish", p.speechToEnglish); visit("captionWords", p.captionWords);
 }
 
@@ -29,6 +29,10 @@ void read(const Json& json, T& value) {
         if (json.is_boolean()) value = json.get<bool>();
     } else if constexpr (std::is_arithmetic_v<T>) {
         if (json.is_number()) value = json.get<T>();
+    } else if constexpr (std::is_same_v<T, std::vector<uint32_t>>) {
+        for (const Json& item : json) {
+            if (item.is_number_unsigned() && item.get<uint64_t>() <= 0xFFFFFF && value.size() < Preferences::kMostColors) value.push_back(item.get<uint32_t>());
+        }
     } else {
         if (json.is_string()) value = json.get<std::string>();
     }

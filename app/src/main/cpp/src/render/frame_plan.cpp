@@ -254,7 +254,7 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
     layer.filter = at(look.filter, inside);
     layer.effects = effectsAt(clip, inside);
     layer.mask = at(look.mask, inside);
-    layer.chroma = look.chroma;
+    layer.chroma = at(look.chroma, inside);
     layer.blend = look.blend;
     layer.seconds = static_cast<float>(toSeconds(inside));
 
@@ -276,7 +276,7 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
             layer.width *= larger;
             layer.height *= larger;
         }
-        if (isMain) layer.backdrop = project.canvas.blur;
+        if (isMain && !look.chroma.on) layer.backdrop = project.canvas.blur;  // its blur would bring the wall back
     } else if (const auto* text = clip.as<timeline::TextContent>()) {
         layer.source = textOf(*text, clip, inside, pose, transform.scale.at(inside), canvas * kTextRoom);
         moveUnits(*text, clip, comings, inside, layer);
@@ -489,6 +489,36 @@ std::optional<FramePlan> planWithRoom(const FramePlan& plan, float canvasAspect,
         layer.blur /= times;
     }
     return sticksOut ? std::optional(std::move(small)) : std::nullopt;
+}
+
+FramePlan inspected(FramePlan plan, const Inspection& inspection) {
+    if (inspection.kind == Inspection::Kind::None) return plan;
+    std::optional<Layer> found;
+    const auto look = [&](Layer& layer) {
+        if (layer.clip == inspection.clip) found = std::move(layer);
+    };
+    for (Step& step : plan.steps) {
+        if (auto* draw = std::get_if<DrawLayer>(&step)) look(draw->layer);
+        if (auto* transition = std::get_if<DrawTransition>(&step)) {
+            look(transition->from);
+            look(transition->to);
+        }
+        if (found) break;
+    }
+    if (!found) return plan;
+    found->adjust = {};
+    found->filter = {};
+    found->mask = {};
+    found->effects.clear();
+    found->opacity = found->shown = 1;
+    found->blur = found->backdrop = 0;
+    found->blend = timeline::Blend::Normal;
+    found->showsMatte = inspection.kind == Inspection::Kind::Matte;
+    if (!found->showsMatte) found->chroma = {};
+    plan.steps.clear();
+    plan.steps.push_back(DrawLayer{std::move(*found)});
+    plan.background = {};
+    return plan;
 }
 
 bool hasBodies(const FramePlan& plan) {

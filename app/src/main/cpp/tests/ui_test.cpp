@@ -895,6 +895,64 @@ TEST(nothing_is_chosen_for_the_user) {
     CHECK_EQ(2, layers);
 }
 
+TEST(any_color_is_found_in_a_panel_of_its_own) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("16:9");
+    CHECK(user.sees("Blurred"));
+    const Point wheel{30, user.placeOf("Blurred").y + 44};
+    user.tap(wheel);
+    CHECK(user.sees("Color") && user.sees("#000000") && user.sees("RGB"));
+    // A finger that goes on is one step to undo, and undo leads back to where the color belongs.
+    user.swipe({60, user.placeOf("Color").y + 160}, {380, user.placeOf("Color").y + 80});
+    CHECK(!user.sees("#000000"));
+    user.app.onKey(Key::Undo);
+    user.look();
+    CHECK(user.sees("Blurred") && !user.sees("RGB"));
+    user.tap(wheel);
+    CHECK(user.sees("#000000"));
+    user.tap("RGB");
+    CHECK(user.sees("HSV"));
+    // The pipette goes with the first way back, the panel with the second.
+    user.tap("Pipette");
+    CHECK(user.sees("Touch a color in the picture") && user.sees("Cancel"));
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(user.sees("Pipette"));
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(user.sees("Blurred"));
+}
+
+TEST(a_green_screen_takes_its_colors_from_the_picture) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Edit");
+    for (int i = 0; i < 20 && !(user.sees("Mask") && user.sees("Blend")); i++) user.swipe({300, 800}, {220, 800});
+    const Point mask = user.placeOf("Mask"), blend = user.placeOf("Blend");
+    user.tap(Point{(mask.x + blend.x) / 2, mask.y});  // between them; its name is cut short
+    CHECK(user.sees("Green screen"));
+    user.tap("Take it from the picture");
+    CHECK(user.sees("Touch a color in the picture"));
+    user.tap(Point{196, 230});
+    CHECK(!user.sees("Touch a color in the picture"));
+    CHECK(user.sees("Matte") && user.sees("Reach") && user.sees("Light counts"));  // the picture of the test is black: no hue
+    user.tap("Edges");
+    CHECK(user.sees("Clip black") && user.sees("Feather"));
+    user.tap("Spill");
+    CHECK(user.sees("Keep hues"));
+    user.tap("Matte");
+    user.app.onKey(Key::Undo);  // also of the switch: it came with the color
+    user.look();
+    CHECK(user.sees("Take it from the picture"));
+}
+
 TEST(filters_are_found_by_their_group) {
     User user;
     user.beginProject();

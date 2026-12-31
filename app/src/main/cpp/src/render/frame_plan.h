@@ -104,6 +104,7 @@ struct Layer {
     std::vector<EffectNow> effects;
     timeline::Mask mask;
     timeline::ChromaKey chroma;
+    bool showsMatte = false;  // in white what stays, in black what the key takes away
     timeline::Blend blend = timeline::Blend::Normal;
     float seconds = 0;    // since the clip began, for effects that move
     float backdrop = 0;   // over 0: the same picture, this blurred, fills the canvas behind it
@@ -135,6 +136,18 @@ struct FramePlan {
 };
 
 FramePlan planFrame(const timeline::Project& project, Micros time);
+
+// One clip alone, to work on its green screen: as its file has it, or only what stays of it. Never in the movie.
+struct Inspection {
+    enum class Kind { None, Source, Matte };
+
+    timeline::ClipId clip = timeline::ClipId::None;
+    Kind kind = Kind::None;
+
+    bool operator==(const Inspection&) const = default;
+};
+// The same plan when the clip is not in it.
+FramePlan inspected(FramePlan plan, const Inspection& inspection);
 
 // Where a layer stands in the scene, for who looks at the scene from outside.
 struct Stand {

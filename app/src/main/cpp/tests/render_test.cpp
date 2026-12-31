@@ -574,3 +574,27 @@ TEST(a_scene_has_the_camera_and_the_layers_that_stand_in_it) {
     CHECK_EQ(size_t{2}, scene.stands.size());
     CHECK(scene.stands.size() == 2 && scene.stands[1].clip == star && near(scene.stands[1].body.place({}), {0, 0, 2}));
 }
+
+TEST(a_green_screen_is_looked_at_without_the_rest) {
+    samples::ThreeClips s;
+    s.project.canvas.blur = 0.5f;
+    CHECK(layerAt(planFrame(s.project, 0), 0).backdrop > 0);
+    timeline::Look& look = s.project.clip(s.a)->look;
+    look.chroma.on = true;
+    look.filter.id = "noir";
+    look.transform.opacity = 0.3f;
+    edit::addClip(s.project, timeline::TextContent{.text = "Over it"}, 0, kSecond);
+    const FramePlan plan = planFrame(s.project, 0);
+    CHECK_EQ(0.0f, layerAt(plan, 0).backdrop);  // the wall would come back in it
+    CHECK_EQ(size_t{2}, plan.steps.size());
+    CHECK_EQ(size_t{2}, inspected(plan, {}).steps.size());
+
+    const FramePlan matte = inspected(plan, {s.a, Inspection::Kind::Matte}), source = inspected(plan, {s.a, Inspection::Kind::Source});
+    CHECK_EQ(size_t{1}, matte.steps.size());
+    CHECK(layerAt(matte, 0).showsMatte && layerAt(matte, 0).chroma.on && layerAt(matte, 0).opacity == 1);
+    CHECK(!layerAt(source, 0).showsMatte && !layerAt(source, 0).chroma.on && layerAt(source, 0).filter.id.empty());
+    CHECK_EQ(size_t{2}, inspected(plan, {s.c, Inspection::Kind::Source}).steps.size());  // not to be seen now
+
+    edit::setTransition(s.project, s.a, "dissolve", kSecond);
+    CHECK(layerAt(inspected(planFrame(s.project, 10 * kSecond), {s.b, Inspection::Kind::Source}), 0).clip == s.b);
+}
