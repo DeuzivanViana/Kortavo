@@ -17,7 +17,7 @@ struct PickedFile {
     std::string source, name;
 };
 
-enum class PickKind { Visuals, Sounds, Subtitles, Models, Projects, Bodies, Luts };
+enum class PickKind { Visuals, Sounds, Subtitles, Models, Projects, Bodies, Luts, Fonts };
 
 // What the program asks of the phone around it. platform/ implements it.
 class Phone {

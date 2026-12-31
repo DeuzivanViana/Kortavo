@@ -43,6 +43,7 @@ public:
 
     // ---------------------------------------------------------------- Host
     void openProject(const std::string& id) override;
+    void openFromTemplate(const std::string& id) override;
     void goHome() override;
     void ask(Dialog dialog) override;
     void say(std::string message) override;

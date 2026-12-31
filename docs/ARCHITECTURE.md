@@ -206,6 +206,18 @@ projects on a worker and clears only what can be made again or is a copy, and on
 
 Backgrounds the user saves are kept by `storage::BackdropStyles` for all projects, in `backgrounds.json` beside the preferences.
 
+## Fonts of the user
+
+`storage::UserFonts` keeps them for all projects, in `fonts/`. The id is made of what is in the file, so a text finds its font on another
+phone, and a packed project takes the files along. `platform::FontBook` asks for the file by the id; where it is missing, the standard
+font takes its place.
+
+## Templates
+
+A template is a project in a second `storage::ProjectStore`, `Tools::templates`, and `storage::copyProject` goes from one to the other.
+`edit/places.h` finds what can be exchanged in any project: stretches of videos, photos, and texts. What is locked is none, and no
+clip changes its length when its place is filled. `ui/swap_panel.cpp` shows them, and `ui/media_panel.cpp` finds the files.
+
 ## Points
 
 `studio::toPath` turns a shape or a text into a `timeline::Path`. A shape gives its corners; letters are painted large, and
@@ -283,4 +295,3 @@ project and checks after each that it still makes sense. Add a test there for a 
 1. Curves of speed: `MediaContent::speed` becomes an `Animated`, and `sourceTimeAt` its integral.
 2. Several clips selected at once: `Session::selection()` becomes a set.
 3. Filters from .cube files: another kind of entry in `render/catalog.h` with a 3D texture.
-4. Templates: a project whose media are exchanged is one already, `edit::replaceMedia` does the work.

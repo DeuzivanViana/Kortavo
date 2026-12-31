@@ -1093,6 +1093,94 @@ TEST(a_project_is_taken_along_and_opened_again) {
     CHECK_EQ(size_t{2}, user.device.store.list().size());
 }
 
+TEST(a_template_begins_a_movie_with_other_videos_and_texts) {
+    User user;
+    for (const std::string name : {"other.mp4", "mine.mp4", "yours.mp4"}) user.device.library.files[name] = samples::video(name);
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}, {"content://2", "other.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:20"));
+    user.tap("Text");
+    user.app.onText("Hello");
+    user.look();
+    for (int i = 0; i < 6 && !user.sees("Continue"); i++) {
+        user.app.onKey(Key::Back);
+        user.look();
+    }
+    const std::string first = user.device.store.list().front().id;
+    timeline::Project before;
+    CHECK(user.device.store.load(first, before).ok());
+
+    user.tap(Icon::More);
+    user.tap("Save template");
+    user.tap("Save");
+    for (int i = 0; i < 3000 && user.device.templates.list().empty(); i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        user.look();
+    }
+    fakes::finish(user.app.worker());
+    CHECK_EQ(size_t{1}, user.device.templates.list().size());
+    user.look();
+    user.openStarts();
+    user.tap("From a template");
+    CHECK(user.sees("Templates"));
+    user.tap("Project 1");
+    CHECK(user.waitsFor("Swap media"));
+    CHECK(user.sees("Hello") && user.sees("10.0 s"));
+    CHECK_EQ(size_t{2}, user.device.store.list().size());
+
+    user.device.phone.choice = {{"content://3", "mine.mp4"}, {"content://4", "yours.mp4"}, {"content://5", "too many.mp4"}};
+    user.tap("Choose all");
+    CHECK(user.sees("Choose in order"));
+    user.tap("Choose files");
+    fakes::finish(user.app.worker());
+    user.look();
+    CHECK(user.waitsFor("Swap media"));  // back again, without a tap
+    user.tap("Hello");
+    CHECK(user.app.wantsKeyboard());
+    user.app.onText(" you");
+    user.look();
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(user.sees("Hello you") && !user.app.wantsKeyboard());
+    user.app.onPause();
+
+    timeline::Project after, untouched;
+    const std::vector<storage::ProjectSummary> all = user.device.store.list();
+    const std::string made = all[0].id == first ? all[1].id : all[0].id;
+    CHECK(user.device.store.load(made, after).ok() && user.device.store.load(first, untouched).ok());
+    CHECK(untouched == before);
+    CHECK_EQ(before.duration(), after.duration());
+    CHECK_EQ(std::string("mine.mp4"), after.asset(after.main().clips[0].as<timeline::MediaContent>()->asset)->name);
+    CHECK_EQ(std::string("yours.mp4"), after.asset(after.main().clips[1].as<timeline::MediaContent>()->asset)->name);
+}
+
+TEST(a_font_is_imported_for_every_project) {
+    User user;
+    user.beginProject();
+    user.tap("Text");
+    user.tap("Font");
+    user.tap("Imported");
+    CHECK(!user.sees("Lobster"));
+    user.device.phone.choice = {{files::read(KORTAVO_SOURCES "/../fonts/Lobster.ttf").value_or(""), "file.ttf"}};  // a copy brings the contents
+    user.tap("Import");
+    fakes::finish(user.app.worker());
+    CHECK(user.waitsFor("Lobster"));
+    const std::string id = user.device.fonts.all().front().id;
+    user.app.onPause();
+    timeline::Project project;
+    CHECK(user.device.store.load(user.device.store.list().front().id, project).ok());
+    CHECK(storage::userFontsOf(project).contains(id));
+
+    user.device.phone.choice = {{"no font", "notes.txt"}};
+    user.tap("Import");
+    CHECK(user.waitsFor("notes.txt: This is not a TTF or OTF font"));
+    user.tap(Icon::More);
+    user.tap("Delete");
+    user.look();
+    CHECK(!user.sees("Lobster") && user.device.fonts.all().empty());
+}
+
 TEST(a_scene_is_made_with_a_body_and_a_camera) {
     User user;
     user.beginProject();

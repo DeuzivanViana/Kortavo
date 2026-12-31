@@ -171,6 +171,10 @@ EditorScreen* App::openEditor(const std::string& id) {
 
 void App::openProject(const std::string& id) { openEditor(id); }
 
+void App::openFromTemplate(const std::string& id) {
+    if (EditorScreen* const editor = openEditor(id)) editor->swapMedia();
+}
+
 // What another app shares begins a new project, once nothing is in the way.
 void App::takeHandedOver() {
     if (std::vector<studio::PickedFile> files = tools_.phone.handedOver(); !files.empty()) {

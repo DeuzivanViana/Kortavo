@@ -1,0 +1,111 @@
+#include "check.h"
+#include "edit/groups.h"
+#include "edit/operations.h"
+#include "edit/places.h"
+#include "samples.h"
+
+using namespace kortavo;
+using timeline::AssetId;
+using timeline::ClipId;
+using timeline::MediaContent;
+
+namespace {
+
+const MediaContent& mediaOf(const timeline::Project& project, ClipId id) { return *project.clip(id)->as<MediaContent>(); }
+
+timeline::Asset photo() { return {AssetId::None, timeline::AssetKind::Image, "photo.jpg", "photo.jpg", 0, 1000, 1000, false}; }
+
+}  // namespace
+
+TEST(pieces_of_one_stretch_are_one_place) {
+    timeline::Project project;
+    const AssetId one = edit::addAsset(project, samples::video("one.mp4")), two = edit::addAsset(project, samples::video("two.mp4"));
+    const ClipId a = edit::insertIntoMain(project, one, 0);
+    const ClipId b = edit::insertIntoMain(project, two, 100 * kSecond);
+    CHECK(edit::split(project, a, 4 * kSecond).ok());
+    std::vector<edit::Place> places = edit::placesOf(project);
+    CHECK_EQ(size_t{2}, places.size());
+    CHECK_EQ(size_t{2}, places[0].clips.size());
+    CHECK_EQ(10 * kSecond, places[0].length());
+    CHECK_EQ(10 * kSecond, places[1].start);
+    // Another part of the same file is another place.
+    ClipId right = ClipId::None;
+    CHECK(edit::split(project, b, 13 * kSecond, &right).ok());
+    edit::trimStart(project, right, 15 * kSecond);
+    CHECK_EQ(size_t{3}, edit::placesOf(project).size());
+    // What is locked stays as it is.
+    project.clip(b)->locked = true;
+    CHECK_EQ(size_t{2}, edit::placesOf(project).size());
+}
+
+TEST(a_place_is_filled_without_moving_a_cut) {
+    timeline::Project project;
+    const ClipId a = edit::insertIntoMain(project, edit::addAsset(project, samples::video("one.mp4")), 0);
+    ClipId right = ClipId::None;
+    CHECK(edit::split(project, a, 4 * kSecond, &right).ok());
+    const std::vector<timeline::Track> before = project.tracks;
+    const edit::Place place = edit::placesOf(project).front();
+
+    const AssetId longer = edit::addAsset(project, samples::video("long.mp4", 60 * kSecond));
+    CHECK(edit::fillPlace(project, place, longer).ok());
+    CHECK(mediaOf(project, a).asset == longer && mediaOf(project, right).asset == longer);
+    CHECK_EQ(4 * kSecond, mediaOf(project, right).sourceStart);
+    CHECK_EQ(1.0, mediaOf(project, right).speed);
+
+    // A short one is slowed down until it is long enough.
+    const AssetId brief = edit::addAsset(project, samples::video("short.mp4", 5 * kSecond));
+    CHECK(edit::fillPlace(project, edit::placesOf(project).front(), brief).ok());
+    CHECK_EQ(0.5, mediaOf(project, a).speed);
+    CHECK_EQ(2 * kSecond, mediaOf(project, right).sourceStart);
+    for (size_t i = 0; i < 2; i++) {
+        const timeline::Clip& clip = project.main().clips[i];
+        CHECK(clip.start == before[0].clips[i].start && clip.duration == before[0].clips[i].duration);
+        CHECK(*timeline::longestFor(project, clip) >= clip.duration);
+    }
+
+    // One that is much too short changes nothing, and neither does a sound.
+    const std::vector<timeline::Track> filled = project.tracks;
+    CHECK(!edit::fillPlace(project, edit::placesOf(project).front(), edit::addAsset(project, samples::video("blink.mp4", kSecond / 5))).ok());
+    CHECK(!edit::fillPlace(project, edit::placesOf(project).front(), edit::addAsset(project, samples::music())).ok());
+    CHECK(project.tracks == filled);
+
+    // Over a photo to a video again.
+    CHECK(edit::fillPlace(project, edit::placesOf(project).front(), edit::addAsset(project, photo())).ok());
+    CHECK_EQ(size_t{1}, edit::placesOf(project).size());
+    CHECK(edit::fillPlace(project, edit::placesOf(project).front(), longer).ok());
+    CHECK_EQ(before[0].clips[1].duration, project.clip(right)->duration);
+}
+
+TEST(sound_taken_out_of_a_video_goes_with_it) {
+    timeline::Project project;
+    const ClipId a = edit::insertIntoMain(project, edit::addAsset(project, samples::video("one.mp4")), 0);
+    ClipId sound = ClipId::None;
+    CHECK(edit::detachAudio(project, a, &sound).ok());
+    std::vector<edit::Place> places = edit::placesOf(project);
+    CHECK_EQ(size_t{1}, places.size());
+    const AssetId next = edit::addAsset(project, samples::video("two.mp4"));
+    CHECK(edit::fillPlace(project, places[0], next).ok());
+    CHECK(mediaOf(project, sound).asset == next && !project.clip(sound)->sound.muted);
+    CHECK(edit::fillPlace(project, edit::placesOf(project)[0], edit::addAsset(project, samples::video("mute.mp4", 10 * kSecond, false))).ok());
+    CHECK(project.clip(sound)->sound.muted);
+}
+
+TEST(texts_that_say_the_same_are_written_together_also_in_groups) {
+    timeline::Project project;
+    const ClipId a = edit::insertIntoMain(project, edit::addAsset(project, samples::video("one.mp4", 20 * kSecond)), 0);
+    (void)a;
+    const ClipId one = edit::addClip(project, timeline::TextContent{.text = "Title"}, 2 * kSecond, kSecond);
+    const ClipId two = edit::addClip(project, timeline::TextContent{.text = "Title"}, 5 * kSecond, kSecond);
+    const ClipId other = edit::addClip(project, timeline::TextContent{.text = "End"}, kSecond, kSecond / 2);
+    ClipId group = ClipId::None;
+    CHECK(edit::makeGroup(project, {two, other}, "Group", &group).ok());
+    const std::vector<edit::TextPlace> texts = edit::textPlacesOf(project);
+    CHECK_EQ(size_t{2}, texts.size());
+    CHECK_EQ(std::string("End"), texts[0].text);
+    CHECK_EQ(kSecond, texts[0].start);
+    CHECK_EQ(size_t{2}, texts[1].clips.size());
+    edit::writePlace(project, texts[1].clips, "Holiday");
+    CHECK_EQ(std::string("Holiday"), project.clip(one)->as<timeline::TextContent>()->text);
+    CHECK_EQ(size_t{2}, edit::textPlacesOf(project)[1].clips.size());
+    CHECK_EQ(std::string("Holiday"), edit::textPlacesOf(project)[1].text);
+}

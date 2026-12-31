@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "platform/sdl_handles.h"
+#include "storage/user_fonts.h"
 
 namespace kortavo::platform {
 
@@ -22,7 +23,8 @@ public:
         auto operator<=>(const Face&) const = default;
     };
 
-    FontBook() = default;
+    // With the fonts of the user, if any.
+    explicit FontBook(const storage::UserFonts* own = nullptr) : own_(own) {}
     ~FontBook();
     FontBook(const FontBook&) = delete;
     FontBook& operator=(const FontBook&) = delete;
@@ -42,6 +44,7 @@ private:
         std::vector<FontHandle> fallbacks;
         FontHandle font;  // goes first
     };
+    const storage::UserFonts* own_;
     std::map<Face, Opened> fonts_;
 };
 

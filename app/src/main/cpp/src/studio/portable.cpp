@@ -25,7 +25,7 @@ void packProject(Tools& tools, Worker& worker, const std::string& id, const std:
     forgetPackages(folder);
     const std::string path = files::join(folder, files::safeName((name.empty() ? "Project" : name) + storage::kPackageExtension));
     worker.run(
-        "Packing the project", [&store = tools.store, id, path](Progress& progress) { return storage::packProject(store, id, path, progress); },
+        "Packing the project", [&store = tools.store, &fonts = tools.fonts, id, path](Progress& progress) { return storage::packProject(store, fonts, id, path, progress); },
         [path, done = std::move(done)](const Status& status) { done(status, path); });
 }
 
@@ -34,11 +34,11 @@ void openPackage(Tools& tools, Worker& worker, const PickedFile& file, std::func
     auto id = std::make_shared<std::string>();
     worker.run(
         "Opening the project",
-        [&store = tools.store, &phone = tools.phone, source = file.source, path, id](Progress& progress) {
+        [&store = tools.store, &fonts = tools.fonts, &phone = tools.phone, source = file.source, path, id](Progress& progress) {
             progress.beginPart(0, 0.5, "1 of 2: copying the file");
             Status status = phone.copy(source, path, progress);
             progress.beginPart(0.5, 1, "2 of 2: taking the project out");
-            if (status.ok()) status = storage::unpackProject(store, path, progress, *id);
+            if (status.ok()) status = storage::unpackProject(store, fonts, path, progress, *id);
             std::remove(path.c_str());
             return status;
         },

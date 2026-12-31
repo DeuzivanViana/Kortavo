@@ -25,6 +25,8 @@ EGLDisplay openDisplay() {
 // A compositor with the text painter it needs.
 class Painter final : public render::FramePainter {
 public:
+    explicit Painter(const storage::UserFonts& fonts) : text_(fonts) {}
+
     void paint(const render::FramePlan& plan, media::FrameProvider& frames, int width, int height) override { compositor_.paint(plan, frames, width, height); }
     unsigned texture() const override { return compositor_.texture(); }
     void copyTo(unsigned framebuffer, int width, int height) override { compositor_.copyTo(framebuffer, width, height); }
@@ -38,7 +40,7 @@ private:
 
 class Offscreen final : public engine::OffscreenPainter {
 public:
-    explicit Offscreen(std::unique_ptr<EglContext> context) : context_(std::move(context)) {}
+    Offscreen(std::unique_ptr<EglContext> context, const storage::UserFonts& fonts) : context_(std::move(context)), painter_(fonts) {}
 
     Pixels paint(const render::FramePlan& plan, media::FrameProvider& frames, int width, int height) override {
         painter_.paint(plan, frames, width, height);
@@ -91,12 +93,12 @@ bool EglContext::present(int64_t nanoseconds) const {
     return eglSwapBuffers(display_, surface_) == EGL_TRUE;
 }
 
-std::unique_ptr<render::FramePainter> EglGraphics::makePainter() { return std::make_unique<Painter>(); }
+std::unique_ptr<render::FramePainter> EglGraphics::makePainter() { return std::make_unique<Painter>(fonts_); }
 
 std::unique_ptr<engine::OffscreenPainter> EglGraphics::makeOffscreen() {
     std::unique_ptr<EglContext> context = EglContext::create();
     if (!context) return nullptr;
-    return std::make_unique<Offscreen>(std::move(context));
+    return std::make_unique<Offscreen>(std::move(context), fonts_);
 }
 
 std::string EglGraphics::name() const {

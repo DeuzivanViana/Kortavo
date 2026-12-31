@@ -43,6 +43,8 @@ EditorScreen::EditorScreen(Host& host, std::string id, timeline::Project project
                                }}),
       tools_(*this) {}
 
+void EditorScreen::swapMedia() { open(panels::swapMedia(*this)); }
+
 // ---------------------------------------------------------------- life
 
 void EditorScreen::update() {

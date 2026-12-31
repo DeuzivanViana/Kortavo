@@ -8,7 +8,9 @@
 #include "studio/new_project.h"
 #include "studio/cover.h"
 #include "studio/portable.h"
+#include "studio/templates.h"
 #include "ui/formats.h"
+#include "ui/template_dialogs.h"
 
 namespace kortavo::ui {
 namespace {
@@ -51,6 +53,7 @@ void HomeScreen::makeMissingCovers() {
 
 void HomeScreen::reload() {
     projects_ = host_.tools().store.list();
+    templates_ = host_.tools().templates.list();
     covers_.clear();
     storage_.measure();
 }
@@ -103,10 +106,31 @@ void HomeScreen::showMenu(const storage::ProjectSummary& project) {
                                  host_.ask(Dialog::prompt("Rename project", project.name, "Rename", [this, id = project.id](const std::string& name) { run(host_.tools().store.rename(id, name)); }));
                              }},
                             {"Duplicate", Icon::Duplicate, [this, id = project.id] { run(host_.tools().store.duplicate(id)); }},
+                            {"Save template", Icon::Bookmark, [this, project] {
+                                 if (project.duration == 0) return host_.say("There is nothing in this project yet");
+                                 askForTemplate(host_, project.name, [this, id = project.id](const std::string& name) { keepTemplate(host_, id, name, [this] { reload(); }); });
+                             }},
                             {"Export project", Icon::Package, [this, project] { pack(project); }},
                             {"Delete", Icon::Delete, [this, project] {
                                  host_.ask(Dialog::confirm("Delete \"" + project.name + "\"?", "The project and the files imported into it go for good. Your gallery keeps its own.", "Delete",
                                                            [this, id = project.id] { run(host_.tools().store.remove(id)); }));
+                             }, true}}));
+}
+
+void HomeScreen::beginWith(const storage::ProjectSummary& project) {
+    studio::beginWithTemplate(host_.tools(), host_.worker(), project.id, project.name, [&host = host_](const Status& status, const std::string& id) {
+        if (status.ok()) host.openFromTemplate(id);
+        else if (!status.wasCancelled()) host.say(status.message());
+    });
+}
+
+void HomeScreen::showTemplateMenu(const storage::ProjectSummary& project) {
+    host_.ask(Dialog::menu(project.name,
+                           {{"Rename", Icon::Edit, [this, project] {
+                                 host_.ask(Dialog::prompt("Rename template", project.name, "Rename", [this, id = project.id](const std::string& name) { run(host_.tools().templates.rename(id, name)); }));
+                             }},
+                            {"Delete", Icon::Delete, [this, project] {
+                                 host_.ask(Dialog::confirm("Delete \"" + project.name + "\"?", "Projects made with this template stay.", "Delete", [this, id = project.id] { run(host_.tools().templates.remove(id)); }));
                              }, true}}));
 }
 
@@ -125,6 +149,7 @@ void HomeScreen::draw(Painter& p, const Rect& safe) {
     rest = rest.inset(p.u(size::gutter), 0);
     drawBar(p, rest.cutTop(p.u(kBar)));
     if (page_ == Page::Projects) drawProjects(p, rest);
+    else if (page_ == Page::Templates) drawTemplates(p, rest);
     else settings_.draw(p, rest);
     if (starting_) drawStarts(p, above);
     drawTabs(p, tabs);  // last: its button lies over the list
@@ -139,7 +164,8 @@ bool HomeScreen::onKey(Key key) {
 
 void HomeScreen::drawBar(Painter& p, Rect rect) {
     if (page_ == Page::Projects) p.iconButton(rect.cutRight(p.u(40)).movedBy(p.u(8), 0), Icon::Import, [this] { unpack(); }, color::muted);
-    p.label(rect, page_ == Page::Projects ? "Kortavo" : "Settings", Font::Title);
+    if (page_ == Page::Templates) p.iconButton(rect.cutLeft(p.u(40)).movedBy(-p.u(8), 0), Icon::Back, [this] { page_ = Page::Projects; });
+    p.label(rect, page_ == Page::Projects ? "Kortavo" : page_ == Page::Templates ? "Templates" : "Settings", Font::Title);
 }
 
 void HomeScreen::drawTabs(Painter& p, Rect rect) {
@@ -150,7 +176,7 @@ void HomeScreen::drawTabs(Painter& p, Rect rect) {
     const auto draw = [&](Page page, Icon icon, std::string_view label) {
         const Rect place = rect.cutLeft(width);
         Rect inner = place.inset(0, p.u(6));
-        const Color ink = page == page_ ? color::accent : color::muted;
+        const Color ink = page == page_ || (page == Page::Projects && page_ == Page::Templates) ? color::accent : color::muted;
         p.icon(inner.cutTop(p.u(22)), icon, ink);
         p.label(inner, label, Font::Small, ink, Side::Center);
         p.onTap(place, [this, page] {
@@ -184,7 +210,7 @@ void HomeScreen::drawStarts(Painter& p, const Rect& above) {
 
     const float gap = p.u(8), pad = p.u(14);
     const auto rows = static_cast<float>((kFormats.size() + kInRow - 1) / kInRow);
-    const float height = pad * 2 + p.u(kHeading) + p.u(kFirst) + rows * (p.u(kFormat) + gap);
+    const float height = pad * 2 + p.u(kHeading) + 2 * p.u(kFirst) + gap + rows * (p.u(kFormat) + gap);
     const float width = std::min(above.w - p.u(size::gutter) * 2, p.u(440));
     const Rect card{above.center().x - width / 2, above.bottom() - p.u(kPlusAbove + 14) - height, width, height};
     p.canvas.fill(card, color::surface, p.u(radius::large));
@@ -200,6 +226,14 @@ void HomeScreen::drawStarts(Painter& p, const Rect& above) {
     };
     const Rect first = rest.cutTop(p.u(kFirst));
     p.label(first, "As the first video", Font::Body, choice(first, last.formatOfFirst, last.ratioWidth, last.ratioHeight, true), Side::Center);
+    rest.cutTop(gap);
+    const Rect ready = rest.cutTop(p.u(kFirst));
+    p.canvas.fill(ready, color::raised, p.u(radius::medium));
+    p.label(ready, "From a template", Font::Body, color::text, Side::Center);
+    p.onTap(ready, [this] {
+        page_ = Page::Templates;
+        starting_ = false;
+    });
     const float each = (rest.w - gap * static_cast<float>(kInRow - 1)) / static_cast<float>(kInRow);
     Rect row;
     for (size_t i = 0; i < kFormats.size(); i++) {
@@ -220,28 +254,52 @@ void HomeScreen::drawStarts(Painter& p, const Rect& above) {
 }
 
 void HomeScreen::drawProjects(Painter& p, const Rect& rest) {
-    const float gap = p.u(kGap);
-    const auto columns = static_cast<size_t>(std::max(2, static_cast<int>(rest.w / p.u(kCard))));
-    const float width = (rest.w - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns), height = width * kPicture + p.u(kName);
+    const Grid grid = gridFor(p, rest);
     const size_t others = projects_.empty() ? 0 : projects_.size() - 1;  // without the latest, which has a place of its own
-    const auto rows = static_cast<float>((others + columns - 1) / columns);
     const float latest = std::min(rest.w * kLatest, p.u(kLatestMost)) + p.u(kName);
     const float top = (projects_.empty() ? 0 : p.u(kHeading) + latest) + (others == 0 ? 0 : p.u(kHeading));
 
     const Painter::Clipped clipped = p.clip(rest);
-    p.scroll(rest, scroll_, top + rows * (height + gap) + p.u(kPlusAbove + 12), Axis::Down);
+    p.scroll(rest, scroll_, top + grid.length(others) + p.u(kPlusAbove + 12), Axis::Down);
     Rect head{rest.x, rest.y - scroll_.at, rest.w, top};
     if (projects_.empty()) return drawNothing(p, {rest.x, head.y, rest.w, rest.bottom() - head.y});
     p.label(head.cutTop(p.u(kHeading)), "Continue", Font::Small, color::muted);
-    drawCard(p, head.cutTop(latest), projects_.front());
+    drawProject(p, head.cutTop(latest), projects_.front());
     if (others == 0) return;
     Rect heading = head.cutTop(p.u(kHeading));
     p.label(heading.cutRight(p.u(60)), std::to_string(others), Font::Small, color::faint, Side::Right);
     p.label(heading, "Other projects", Font::Small, color::muted);
     for (size_t i = 0; i < others; i++) {
-        const auto column = static_cast<float>(i % columns), row = static_cast<float>(i / columns);
-        const Rect card{rest.x + column * (width + gap), head.y + row * (height + gap), width, height};
-        if (p.visible(card)) drawCard(p, card, projects_[i + 1]);
+        const Rect card = grid.place(rest, head.y, i);
+        if (p.visible(card)) drawProject(p, card, projects_[i + 1]);
+    }
+}
+
+HomeScreen::Grid HomeScreen::gridFor(const Painter& p, const Rect& rest) {
+    const float gap = p.u(kGap);
+    const auto columns = static_cast<size_t>(std::max(2, static_cast<int>(rest.w / p.u(kCard))));
+    const float width = (rest.w - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    return {columns, width, width * kPicture + p.u(kName), gap};
+}
+
+Rect HomeScreen::Grid::place(const Rect& rest, float top, size_t i) const {
+    return {rest.x + static_cast<float>(i % columns) * (width + gap), top + static_cast<float>(i / columns) * (height + gap), width, height};
+}
+
+void HomeScreen::drawTemplates(Painter& p, const Rect& rest) {
+    if (templates_.empty()) {
+        const Rect box{rest.x, rest.y + rest.h * 0.25f, rest.w, p.u(110)};
+        p.icon({box.x, box.y, box.w, p.u(50)}, Icon::Bookmark, color::faint, 40);
+        p.label({box.x, box.y + p.u(56), box.w, p.u(22)}, "No templates yet", Font::Body, color::muted, Side::Center);
+        p.label({box.x, box.y + p.u(78), box.w, p.u(20)}, "\"Save template\" is in the menu of each project", Font::Small, color::faint, Side::Center);
+        return;
+    }
+    const Grid grid = gridFor(p, rest);
+    const Painter::Clipped clipped = p.clip(rest);
+    p.scroll(rest, templateScroll_, grid.length(templates_.size()) + p.u(kPlusAbove + 12), Axis::Down);
+    for (size_t i = 0; i < templates_.size(); i++) {
+        const Rect card = grid.place(rest, rest.y - templateScroll_.at, i);
+        if (p.visible(card)) drawCard(p, card, templates_[i], [this, project = templates_[i]] { beginWith(project); }, [this, project = templates_[i]] { showTemplateMenu(project); });
     }
 }
 
@@ -264,11 +322,15 @@ void HomeScreen::drawPicture(Painter& p, const Rect& rect, const storage::Projec
     p.label(tag, length, Font::Small, color::onPicture, Side::Center);
 }
 
-void HomeScreen::drawCard(Painter& p, const Rect& rect, const storage::ProjectSummary& project) {
+void HomeScreen::drawProject(Painter& p, const Rect& rect, const storage::ProjectSummary& project) {
+    drawCard(p, rect, project, [this, id = project.id] { host_.openProject(id); }, [this, project] { showMenu(project); });
+}
+
+void HomeScreen::drawCard(Painter& p, const Rect& rect, const storage::ProjectSummary& project, Painter::Action open, Painter::Action menu) {
     Rect below = rect;
     drawPicture(p, below.cutTop(rect.h - p.u(kName)), project);
-    p.onTap(rect, [this, id = project.id] { host_.openProject(id); });
-    p.iconButton(below.cutRight(p.u(30)), Icon::More, [this, project] { showMenu(project); }, color::muted);
+    p.onTap(rect, std::move(open));
+    p.iconButton(below.cutRight(p.u(30)), Icon::More, std::move(menu), color::muted);
     below.cutLeft(p.u(2));
     below.cutTop(p.u(5));
     p.label(below.cutTop(p.u(18)), project.name);

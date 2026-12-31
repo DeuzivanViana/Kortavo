@@ -15,15 +15,15 @@ constexpr Micros kCoverAt = kSecond;  // first pictures are often black
 
 }  // namespace
 
+Status paintCover(Tools& tools, const timeline::Project& project, const std::string& path) {
+    const Pixels pixels = engine::paintStill(project, std::min(kCoverAt, project.duration() / 2), kCoverHeight, tools.library, tools.graphics);
+    return pixels.empty() ? Status::failure("The picture could not be made") : tools.phone.savePicture(pixels, path);
+}
+
 void makeCover(Tools& tools, Worker& worker, const std::string& id, const timeline::Project& project) {
     if (project.duration() == 0) return;
     worker.run(
-        "Cover",
-        [&tools, id, project](Progress&) {
-            const Pixels pixels = engine::paintStill(project, std::min(kCoverAt, project.duration() / 2), kCoverHeight, tools.library, tools.graphics);
-            return pixels.empty() ? Status::failure("The picture could not be made") : tools.phone.savePicture(pixels, tools.store.coverPath(id));
-        },
-        [](const Status&) {});
+        "Cover", [&tools, id, project](Progress&) { return paintCover(tools, project, tools.store.coverPath(id)); }, [](const Status&) {});
 }
 
 void saveStill(Tools& tools, Worker& worker, const timeline::Project& project, Micros time, std::function<void(const Status&, const std::string&)> done) {

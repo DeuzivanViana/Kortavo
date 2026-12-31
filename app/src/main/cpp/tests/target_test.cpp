@@ -144,7 +144,7 @@ TEST(a_bare_wall_cannot_be_followed) {
 TEST(a_video_is_followed_from_its_middle_both_ways_and_the_layer_is_pinned) {
     fakes::Device device;
     BallGraphics graphics;
-    studio::Tools tools{device.library, device.writers, graphics, device.output, device.recorder, device.store, device.phone, device.preferences, device.shelf, device.backdropStyles, {}, [] {}};
+    studio::Tools tools{device.library, device.writers, graphics, device.output, device.recorder, device.store, device.templates, device.phone, device.preferences, device.shelf, device.backdropStyles, device.fonts, {}, [] {}};
     studio::Worker worker(tools.wake);
     Pinned movie;
     edit::removeTarget(movie.project, movie.target);

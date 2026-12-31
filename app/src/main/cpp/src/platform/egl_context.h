@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "engine/devices.h"
+#include "storage/user_fonts.h"
 
 namespace kortavo::platform {
 
@@ -30,9 +31,14 @@ private:
 
 class EglGraphics final : public engine::Graphics {
 public:
+    // The fonts of the user, for texts that are painted.
+    explicit EglGraphics(const storage::UserFonts& fonts) : fonts_(fonts) {}
     std::unique_ptr<render::FramePainter> makePainter() override;
     std::unique_ptr<engine::OffscreenPainter> makeOffscreen() override;
     std::string name() const override;
+
+private:
+    const storage::UserFonts& fonts_;
 };
 
 }  // namespace kortavo::platform

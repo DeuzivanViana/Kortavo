@@ -47,11 +47,12 @@ void runProgram() {
     const std::unique_ptr<platform::SdlPhone> phone = platform::makePhone(window.handle(), mailbox);
     const std::unique_ptr<media::MediaLibrary> library = platform::makeMediaLibrary();
     const std::unique_ptr<media::MovieWriterFactory> writers = platform::makeMovieWriters();
-    platform::EglGraphics graphics;
     const std::unique_ptr<engine::AudioOutput> speaker = platform::makeSpeaker();
     platform::SdlRecorder recorder(mailbox);
     const std::string folder = dataFolder();
-    storage::ProjectStore store(files::join(folder, "projects"));
+    storage::ProjectStore store(files::join(folder, "projects")), templates(files::join(folder, "templates"));
+    storage::UserFonts fonts(files::join(folder, "fonts"));
+    platform::EglGraphics graphics(fonts);
     storage::PreferencesFile preferences(files::join(folder, "preferences.json"));
     storage::Shelf shelf(files::join(folder, "shelf.json"));
     storage::BackdropStyles backdropStyles(preferences.beside("backgrounds.json"));
@@ -62,10 +63,12 @@ void runProgram() {
                  .output = *speaker,
                  .recorder = recorder,
                  .store = store,
+                 .templates = templates,
                  .phone = *phone,
                  .preferences = preferences,
                  .shelf = shelf,
                  .backdropStyles = backdropStyles,
+                 .fonts = fonts,
                  .transcribers = transcribers(preferences),
                  .wake = platform::SdlWindow::wake});
     window.run(app, *phone, mailbox);

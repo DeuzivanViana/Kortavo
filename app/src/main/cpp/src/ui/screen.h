@@ -21,6 +21,8 @@ public:
     virtual ~Host() = default;
 
     virtual void openProject(const std::string& id) = 0;
+    // The same for one that was just made of a template: with the panel to swap what is in it.
+    virtual void openFromTemplate(const std::string& id) = 0;
     virtual void goHome() = 0;
     virtual void ask(Dialog dialog) = 0;
     virtual void say(std::string message) = 0;

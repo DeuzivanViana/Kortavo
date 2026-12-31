@@ -2,6 +2,7 @@
 
 #include "captions/caption_track.h"
 #include "render/catalog.h"
+#include "studio/font_import.h"
 #include "ui/panels.h"
 
 namespace kortavo::ui::panels {
@@ -51,9 +52,7 @@ public:
                 break;
             case Tab::Style: drawStyle(p, rect); break;
             case Tab::Font:
-                fonts_.draw(p, rect, tilesOf(render::fonts()), style().font, false, true, scroll_, [this](const std::string& id) {
-                    set([&](TextContent& text) { text.style.font = id; });
-                });
+                drawFonts(p, rect);
                 break;
             case Tab::Color: drawColorRows(p, rect); break;
             case Tab::Words: drawKaraoke(p, rect); break;
@@ -131,6 +130,58 @@ private:
         tuneStyle(p, rows.row(), "Lines", s.lineSpacing, {0.8f, 2, 1.15f}, &TextStyle::lineSpacing);
     }
 
+    // Those of the user first, which can be deleted where they stand alone.
+    void drawFonts(Painter& p, Rect rect) {
+        static constexpr std::array<std::string_view, 2> kWhich{"All", "Imported"};
+        Rect bar = rect.cutTop(p.u(34));
+        p.button(bar.cutRight(p.u(92)), "Import", [this] { importFonts(); }, ButtonStyle::Plain, Icon::Import);
+        bar.cutRight(p.u(8));
+        p.chips(bar, kWhich, onlyImported_ ? 1 : 0, which_, [this](int i) {
+            onlyImported_ = i == 1;
+            scroll_ = {};
+        });
+        rect.cutTop(p.u(6));
+        const std::vector<storage::UserFont> imported = session().tools().fonts.all();
+        std::vector<Tile> tiles;
+        for (const storage::UserFont& font : imported) tiles.push_back({font.id, font.name});
+        const auto use = [this](const std::string& id) { set([&](TextContent& text) { text.style.font = id; }); };
+        if (!onlyImported_) {
+            const std::vector<Tile> ready = tilesOf(render::fonts());
+            tiles.insert(tiles.end(), ready.begin(), ready.end());
+            fonts_.draw(p, rect, tiles, style().font, false, true, scroll_, use);
+        } else if (tiles.empty()) {
+            p.paragraph(rect.inset(p.u(12), p.u(16)), "Import a TTF or OTF file, or a ZIP of them. They are here in every project.", Font::Small, color::muted);
+        } else {
+            drawTiles(p, rect, host().samples(), engine::SampleKind::Font, tiles, style().font, false, scroll_, use, false, [this](const std::string& id) { askToDelete(id); });
+        }
+    }
+
+    void importFonts() const {
+        Host& host = this->host();
+        host.tools().phone.pick(studio::PickKind::Fonts, true, [&host, &session = session(), life = session().life(), id = clip().id](std::vector<studio::PickedFile> files) {
+            if (life.expired()) return;
+            studio::importFonts(host.tools(), host.worker(), std::move(files), [&host, &session, id](const studio::ImportedFonts& imported) {
+                if (!imported.problem.empty()) host.say(imported.problem);
+                else if (imported.ids.size() > 1) host.say(std::to_string(imported.ids.size()) + " fonts imported");
+                const Clip* clip = session.project().clip(id);
+                if (imported.ids.size() != 1 || clip == nullptr || clip->as<TextContent>() == nullptr) return;
+                session.change([&](timeline::Project& project) {
+                    project.clip(id)->as<TextContent>()->style.font = imported.ids.front();
+                    captions::shareStyle(project, id);
+                });
+            });
+        });
+    }
+
+    void askToDelete(const std::string& id) const {
+        for (const storage::UserFont& font : session().tools().fonts.all()) {
+            if (font.id != id) continue;
+            host().ask(Dialog::confirm("Delete \"" + font.name + "\"?", "Texts that use it, in any project, are shown in the standard font.", "Delete", [&host = host(), id] {
+                if (const Status status = host.tools().fonts.remove(id); !status.ok()) host.say(status.message());
+            }));
+        }
+    }
+
     void drawColorRows(Painter& p, const Rect& rect) {
         Column rows(p, rect, scroll_, length_);
         colorRow(p, rows, "Text", style().color, letters_, [](TextStyle& s, Color c) { s.color = c; });
@@ -190,7 +241,8 @@ private:
     TextField field_;
     Tab tab_;
     Front ready_{host(), engine::SampleKind::TextPreset}, fonts_{host(), engine::SampleKind::Font}, spoken_{host(), engine::SampleKind::Spoken};
-    Scroll tabs_, scroll_, letters_, second_, outline_, glow_, shadow_, box_;
+    bool onlyImported_ = false;
+    Scroll which_, tabs_, scroll_, letters_, second_, outline_, glow_, shadow_, box_;
     float length_ = 0;
 };
 

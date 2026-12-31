@@ -7,6 +7,7 @@
 #include "studio/portable.h"
 #include "studio/silence.h"
 #include "ui/panels.h"
+#include "ui/template_dialogs.h"
 
 namespace kortavo::ui::panels {
 namespace {
@@ -55,6 +56,18 @@ void exportProject(Desk& desk) {
     session.save();
     Host& host = desk.host();
     studio::packProject(host.tools(), host.worker(), session.id(), session.project().name, [&host](const Status& status, const std::string& path) { offerPackage(host, status, path); });
+}
+
+// To begin others with.
+void saveTemplate(Desk& desk) {
+    Session& session = desk.session();
+    if (session.whole().duration() == 0) return session.say("Add a video or a photo first");
+    session.pause();
+    Host& host = desk.host();
+    askForTemplate(host, session.whole().name, [&host, &session](const std::string& name) {
+        session.save();
+        keepTemplate(host, session.id(), name);
+    });
 }
 
 bool anyVideo(const Project& project, bool (*is)(const Project&, const timeline::Clip&)) {
@@ -137,6 +150,8 @@ constexpr Utility kUtilities[] = {
     {Icon::Edit, "Rename", rename},
     {Icon::Duplicate, "Copy", duplicate},
     {Icon::Package, "Export project", exportProject},
+    {Icon::Replace, "Swap media", [](Desk& desk) { desk.open(swapMedia(desk)); }},
+    {Icon::Bookmark, "Save template", saveTemplate},
     {Icon::Film, "Details", showDetails},
     {Icon::Speed, "Player stats", toggle<&storage::Preferences::health>, isOn<&storage::Preferences::health>},
 };
@@ -146,7 +161,7 @@ public:
     using Panel::Panel;
 
     std::string_view title() const override { return "Utilities"; }
-    float height() const override { return 290; }
+    float height() const override { return 350; }
 
     void draw(Painter& p, Rect rect) override {
         constexpr size_t kColumns = 4;

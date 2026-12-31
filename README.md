@@ -79,7 +79,9 @@ More of it, from the computer build:
   their handles, round single corners, cut holes with more contours, and let the form change from keyframe to keyframe.
   Ready shapes get their points where one would put them by hand, the same on both sides. Points can stick to a grid, the middle and each other, and be locked against slips.
   A new shape can be made point by point, with the finger or with a cursor moved on a pad, or drawn freely.
-- **Texts and captions**: 67 ready looks, each with a movement of its own, 27 fonts, two colors, glow, outline, shadow, box, words that light up as they are said. The mark under the word being said has its own color, corners, size and thickness.
+- **Templates**: save an edit as a template and begin others with it. One panel shows every place for a video or a photo and every text; what
+  you put there keeps the cuts, the effects and the rhythm. A locked layer, such as a logo, stays. It works in any project: "Swap media".
+- **Texts and captions**: 67 ready looks, each with a movement of its own, 27 fonts and your own (TTF, OTF, or a ZIP of them), two colors, glow, outline, shadow, box, words that light up as they are said. The mark under the word being said has its own color, corners, size and thickness.
   Captions show as many words at a time as you like, from one to a whole phrase, and can be cut again later. SRT and WebVTT files go in and
   out.
 - **3D scenes**: every clip has a depth, and eight forms or your own GLB, glTF, OBJ and STL files stand among them, in a color or with a

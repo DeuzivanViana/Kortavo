@@ -124,7 +124,8 @@ TEST(colors_and_their_lut_are_saved_and_travel) {
     Progress progress;
     std::string arrived;
     const std::string package = (temp.path / "p.kortavo").string();
-    CHECK(storage::packProject(here, id, package, progress).ok() && storage::unpackProject(there, package, progress, arrived).ok());
+    storage::UserFonts fonts((temp.path / "fonts").string());
+    CHECK(storage::packProject(here, fonts, id, package, progress).ok() && storage::unpackProject(there, fonts, package, progress, arrived).ok());
     CHECK(there.load(arrived, read).ok());
     const timeline::Asset* lut = read.asset(read.clip(s.a)->look.grading.lut);
     CHECK(lut != nullptr && files::exists(lut->path));

@@ -4,11 +4,13 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <iterator>
 #include <memory>
 
 #include "base/files.h"
 #include "edit/operations.h"
+#include "edit/places.h"
 #include "media/lut.h"
 #include "media/model.h"
 #include "model/bundle.h"
@@ -139,16 +141,16 @@ Status place(timeline::Project& project, const std::vector<Asset>& assets, Impor
     return Status::success();
 }
 
-}  // namespace
+struct Imported {
+    std::vector<Asset> assets;
+    std::string problem;
+};
 
-void importFiles(Session& session, Worker& worker, std::vector<PickedFile> files, ImportAs as) {
+// Brings the files into the project's folder and looks what they are; `then` runs on the thread of the screen.
+void bringAll(Session& session, Worker& worker, std::vector<PickedFile> files, ImportAs as, std::function<void(Imported&)> then) {
     if (files.empty()) return;
     session.pause();
-    struct Result {
-        std::vector<Asset> assets;
-        std::string problem;
-    };
-    auto result = std::make_shared<Result>();
+    auto result = std::make_shared<Imported>();
     Tools& tools = session.tools();
     const std::string folder = tools.store.mediaFolder(session.id());
 
@@ -180,14 +182,35 @@ void importFiles(Session& session, Worker& worker, std::vector<PickedFile> files
         }
         return Status::success();
     };
-    worker.run("Importing", std::move(work), [&session, as, result](const Status&) {
+    worker.run("Importing", std::move(work), [result, then = std::move(then)](const Status&) { then(*result); });
+}
+
+}  // namespace
+
+void importFiles(Session& session, Worker& worker, std::vector<PickedFile> files, ImportAs as) {
+    bringAll(session, worker, std::move(files), as, [&session, as](const Imported& result) {
         ClipId last = ClipId::None;
         const Micros at = session.playhead();
         const ClipId replaced = session.selection();
-        if (!result->assets.empty() && session.change(edit::Editor::Change([&](timeline::Project& project) { return place(project, result->assets, as, at, replaced, last); }))) {
+        if (!result.assets.empty() && session.change(edit::Editor::Change([&](timeline::Project& project) { return place(project, result.assets, as, at, replaced, last); }))) {
             if (as != ImportAs::Main) session.select(last);
         }
-        if (!result->problem.empty()) session.say(result->problem);
+        if (!result.problem.empty()) session.say(result.problem);
+    });
+}
+
+void fillPlaces(Session& session, Worker& worker, std::vector<PickedFile> files, std::vector<edit::Place> places) {
+    if (files.size() > places.size()) files.resize(places.size());
+    bringAll(session, worker, std::move(files), ImportAs::Replacement, [&session, places = std::move(places)](Imported& result) {
+        if (!result.assets.empty()) {
+            session.change([&](timeline::Project& project) {
+                for (size_t i = 0; i < result.assets.size(); i++) {
+                    const Status status = edit::fillPlace(project, places[i], edit::addAsset(project, result.assets[i]));
+                    if (!status.ok()) result.problem = result.assets[i].name + ": " + status.message();
+                }
+            });
+        }
+        if (!result.problem.empty()) session.say(result.problem);
     });
 }
 

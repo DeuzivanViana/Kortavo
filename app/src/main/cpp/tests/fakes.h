@@ -232,13 +232,15 @@ struct Device {
     SilentOutput output;
     NoRecorder recorder;
     storage::ProjectStore store{folder.path()};
+    storage::ProjectStore templates{files::join(folder.path(), "templates")};
     FakePhone phone;
     storage::PreferencesFile preferences{files::join(folder.path(), "preferences.json")};
     storage::Shelf shelf{files::join(folder.path(), "shelf.json")};
     storage::BackdropStyles backdropStyles{files::join(folder.path(), "backgrounds.json")};
+    storage::UserFonts fonts{files::join(folder.path(), "fonts")};
 
     studio::Tools tools(captions::Transcribers transcribers = {}) {
-        return {library, writers, graphics, output, recorder, store, phone, preferences, shelf, backdropStyles, std::move(transcribers), [] {}};
+        return {library, writers, graphics, output, recorder, store, templates, phone, preferences, shelf, backdropStyles, fonts, std::move(transcribers), [] {}};
     }
 };
 

@@ -10,6 +10,8 @@ namespace kortavo::platform {
 // Titles and captions as pictures: lines, outline, shadow, box, and the word being said.
 class TextArtist final : public render::TextPainter {
 public:
+    explicit TextArtist(const storage::UserFonts& fonts) : book_(&fonts) {}
+
     std::shared_ptr<const Pixels> paint(const render::TextSource& source, int canvasHeight) override;
     std::vector<render::TextPiece> pieces(const render::TextSource& source, int canvasHeight, bool letters) override;
 

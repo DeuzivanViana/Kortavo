@@ -21,6 +21,9 @@ public:
     // As if they were chosen with "Add media".
     void addMedia(std::vector<studio::PickedFile> files) { studio::importFiles(session_, host_.worker(), std::move(files), studio::ImportAs::Main); }
 
+    // Opens the panel for that.
+    void swapMedia();
+
     void update() override;
     void draw(Painter& p, const Rect& safe) override;
     bool onKey(Key key) override;

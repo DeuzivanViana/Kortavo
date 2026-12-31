@@ -16,7 +16,7 @@ public:
     // Looks at the files again, away from the screen.
     void measure();
     void draw(Painter& p, const Rect& rect);
-    // "240 MB"; empty as long as nobody knows.
+    // "240 MB"; empty as long as nobody knows. Of a template too.
     std::string sizeOf(const std::string& project) const;
 
 private:
@@ -25,7 +25,7 @@ private:
         storage::ProjectSize size;
     };
     struct Use {
-        std::vector<Entry> projects;  // the largest first
+        std::vector<Entry> projects, templates;  // the largest first
         int64_t exports = 0, free = 0;
     };
 

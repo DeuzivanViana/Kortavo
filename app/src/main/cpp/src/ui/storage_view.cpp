@@ -16,12 +16,15 @@ void StorageView::measure() {
     const storage::ProjectStore& store = host_.tools().store;
     host_.background().run(
         "Measuring",
-        [found, &store](Progress& progress) {
+        [found, &store, &templates = host_.tools().templates](Progress& progress) {
+            const auto isLarger = [](const Entry& a, const Entry& b) { return a.size.total() > b.size.total(); };
             for (const storage::ProjectSummary& project : store.list()) {
                 if (progress.cancelled()) return Status::cancelled();
                 found->projects.push_back({project.id, project.name, store.sizeOf(project.id)});
             }
-            std::stable_sort(found->projects.begin(), found->projects.end(), [](const Entry& a, const Entry& b) { return a.size.total() > b.size.total(); });
+            for (const storage::ProjectSummary& project : templates.list()) found->templates.push_back({project.id, project.name, templates.sizeOf(project.id)});
+            std::stable_sort(found->projects.begin(), found->projects.end(), isLarger);
+            std::stable_sort(found->templates.begin(), found->templates.end(), isLarger);
             found->exports = store.sizeOfExports();
             found->free = store.freeSpace();
             return Status::success();
@@ -33,8 +36,11 @@ void StorageView::measure() {
 
 std::string StorageView::sizeOf(const std::string& project) const {
     if (!use_) return {};
-    const auto entry = std::find_if(use_->projects.begin(), use_->projects.end(), [&](const Entry& one) { return one.id == project; });
-    return entry == use_->projects.end() ? "" : sizeText(entry->size.total());
+    for (const std::vector<Entry>* entries : {&use_->projects, &use_->templates}) {
+        const auto entry = std::find_if(entries->begin(), entries->end(), [&](const Entry& one) { return one.id == project; });
+        if (entry != entries->end()) return sizeText(entry->size.total());
+    }
+    return {};
 }
 
 void StorageView::draw(Painter& p, const Rect& rect) {
@@ -45,6 +51,7 @@ void StorageView::draw(Painter& p, const Rect& rect) {
         all += project.size.total();
         previews += project.size.previews;
     }
+    for (const Entry& one : use->templates) all += one.size.total();
     Column rows(p, rect, scroll_, length_);
     Rect line = rows.row(34);
     p.label(line.cutRight(line.w / 2), sizeText(use->free) + " free", Font::Body, color::muted, Side::Right);
@@ -68,6 +75,15 @@ void StorageView::draw(Painter& p, const Rect& rect) {
         p.icon(row.cutRight(p.u(24)), Icon::More, color::faint, 18);
         p.label(row.cutRight(p.u(84)), sizeText(project.size.total()), Font::Body, color::muted, Side::Right);
         p.label(row, project.name);
+    }
+    if (!use->templates.empty()) p.label(rows.row(kHeading), "Templates", Font::Small, color::muted);
+    for (const Entry& one : use->templates) {
+        Rect row = rows.row(kProject);
+        if (!p.visible(row)) continue;
+        p.canvas.fill({row.x, row.bottom() - p.u(0.8f), row.w, p.u(0.8f)}, color::line, 0);
+        row.cutRight(p.u(24));
+        p.label(row.cutRight(p.u(84)), sizeText(one.size.total()), Font::Body, color::muted, Side::Right);
+        p.label(row, one.name);
     }
     rows.row(kEnd);
 }

@@ -10,6 +10,7 @@
 #include "storage/preferences.h"
 #include "storage/project_store.h"
 #include "storage/shelf.h"
+#include "storage/user_fonts.h"
 #include "studio/phone.h"
 
 namespace kortavo::studio {
@@ -22,10 +23,12 @@ struct Tools {
     engine::AudioOutput& output;
     engine::SoundRecorder& recorder;
     storage::ProjectStore& store;
+    storage::ProjectStore& templates;  // projects to begin others with
     Phone& phone;
     storage::PreferencesFile& preferences;
     storage::Shelf& shelf;
     storage::BackdropStyles& backdropStyles;
+    storage::UserFonts& fonts;
     captions::Transcribers transcribers;
     std::function<void()> wake;  // makes the screen look again; from any thread
 

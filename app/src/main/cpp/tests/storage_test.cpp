@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include "base/files.h"
+#include "base/font_file.h"
 #include "base/tar.h"
 #include "captions/caption_track.h"
 #include "check.h"
@@ -11,6 +12,7 @@
 #include "fakes.h"
 #include "samples.h"
 #include "storage/preferences.h"
+#include "storage/project_copy.h"
 #include "storage/project_json.h"
 #include "storage/project_package.h"
 #include "storage/project_store.h"
@@ -372,12 +374,13 @@ std::string makeTrip(ProjectStore& store) {
 TEST(a_project_travels_in_one_file) {
     TempFolder temp;
     ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    storage::UserFonts fonts((temp.path / "fonts").string());
     const std::string id = makeTrip(here), package = (temp.path / "trip.kortavo").string();
     Progress progress;
-    CHECK(storage::packProject(here, id, package, progress).ok());
+    CHECK(storage::packProject(here, fonts, id, package, progress).ok());
 
     std::string arrived;
-    CHECK(storage::unpackProject(there, package, progress, arrived).ok());
+    CHECK(storage::unpackProject(there, fonts, package, progress, arrived).ok());
     timeline::Project before, after;
     CHECK(here.load(id, before).ok());
     CHECK(there.load(arrived, after).ok());
@@ -388,36 +391,110 @@ TEST(a_project_travels_in_one_file) {
     CHECK_EQ(std::string(3000, 'v'), files::read(after.assets[0].path).value_or(""));
     CHECK_EQ(std::string("cover"), files::read(there.coverPath(arrived)).value_or(""));
     // The same file twice makes two projects.
-    CHECK(storage::unpackProject(there, package, progress, arrived).ok());
+    CHECK(storage::unpackProject(there, fonts, package, progress, arrived).ok());
     CHECK_EQ(size_t{2}, there.list().size());
+}
+
+TEST(fonts_of_the_user_are_known_by_what_is_in_them) {
+    TempFolder temp;
+    const std::string folder = (temp.path / "fonts").string(), file = files::read(KORTAVO_SOURCES "/../fonts/Lobster.ttf").value_or("");
+    std::string id, again;
+    {
+        storage::UserFonts fonts(folder);
+        CHECK(fonts.add(file, "x.ttf", id).ok() && fonts.add(file, "y.ttf", again).ok());
+        CHECK_EQ(id, again);
+        CHECK(storage::isUserFont(id));
+        for (const std::string& bad : {std::string("text"), std::string("wOF2 and so on"), file.substr(0, 200), file.substr(0, file.size() / 2)}) CHECK(!fonts.add(bad, "x.ttf", again).ok());
+    }
+    storage::UserFonts fonts(folder);
+    CHECK_EQ(size_t{1}, fonts.all().size());
+    CHECK_EQ(std::string("Lobster"), fonts.all().front().name);
+    CHECK_EQ(file, files::read(fonts.pathOf(id)).value_or(""));
+    for (const std::string& strange : {"user-../../../etc/pass", "user-", "sans", "fonts.json"}) CHECK(fonts.pathOf(strange).empty());
+    CHECK(fonts.remove(id).ok());
+    CHECK(fonts.all().empty() && fonts.pathOf(id).empty());
+}
+
+TEST(every_font_of_the_program_tells_its_name) {
+    int count = 0;
+    for (const std::string& path : files::entriesOf(KORTAVO_SOURCES "/../fonts")) {
+        if (!path.ends_with(".ttf")) continue;
+        std::string name;
+        CHECK(readFontName(files::read(path).value_or(""), name).ok());
+        CHECK(!name.empty());
+        count++;
+    }
+    CHECK(count > 10);
+}
+
+TEST(a_font_travels_with_its_project) {
+    TempFolder temp;
+    ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    storage::UserFonts mine((temp.path / "mine").string()), yours((temp.path / "yours").string());
+    std::string font, other, id, arrived;
+    CHECK(mine.add(files::read(KORTAVO_SOURCES "/../fonts/Lobster.ttf").value_or(""), "", font).ok());
+    CHECK(mine.add(files::read(KORTAVO_SOURCES "/../fonts/Anton.ttf").value_or(""), "", other).ok());
+    timeline::Project project;
+    timeline::TextContent text{.text = "Hi"};
+    text.style.font = font;
+    edit::addClip(project, text, 0, kSecond);
+    CHECK(here.create(project, id).ok());
+    Progress progress;
+    const std::string package = (temp.path / "p.kortavo").string();
+    CHECK(storage::packProject(here, mine, id, package, progress).ok() && storage::unpackProject(there, yours, package, progress, arrived).ok());
+    CHECK_EQ(size_t{1}, yours.all().size());  // only what is used
+    CHECK_EQ(font, yours.all().front().id);
+    CHECK_EQ(std::string("Lobster"), yours.all().front().name);
+}
+
+TEST(a_copy_for_another_store_has_only_what_is_used) {
+    TempFolder temp;
+    ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    const std::string id = makeTrip(here);
+    CHECK(files::write(files::join(here.mediaFolder(id), "unused.mp4"), "unused").ok());
+    Progress progress;
+    std::string copy;
+    CHECK(storage::copyProject(here, id, there, "Style", progress, copy).ok());
+    timeline::Project before, after;
+    CHECK(here.load(id, before).ok() && there.load(copy, after).ok());
+    CHECK_EQ(std::string("Style"), after.name);
+    CHECK(before.tracks == after.tracks);
+    CHECK(after.assets[0].path.starts_with(there.mediaFolder(copy)));
+    CHECK_EQ(files::read(before.assets[0].path).value_or("-"), files::read(after.assets[0].path).value_or(""));
+    CHECK_EQ(size_t{1}, files::entriesOf(there.mediaFolder(copy)).size());
+    progress.cancel();
+    CHECK(storage::copyProject(here, id, there, "Style", progress, copy).wasCancelled());
+    CHECK_EQ(size_t{1}, there.list().size());
 }
 
 TEST(a_cut_or_strange_package_leaves_nothing) {
     TempFolder temp;
     ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    storage::UserFonts fonts((temp.path / "fonts").string());
     const std::string package = (temp.path / "trip.kortavo").string(), cut = (temp.path / "cut").string();
     Progress progress;
-    CHECK(storage::packProject(here, makeTrip(here), package, progress).ok());
+    CHECK(storage::packProject(here, fonts, makeTrip(here), package, progress).ok());
     const std::string whole = files::read(package).value_or("");
     std::string id;
     for (const size_t length : {size_t{0}, size_t{100}, size_t{600}, whole.size() / 2, whole.size() - 1024}) {
         CHECK(files::write(cut, whole.substr(0, length)).ok());
-        CHECK(!storage::unpackProject(there, cut, progress, id).ok());
+        CHECK(!storage::unpackProject(there, fonts, cut, progress, id).ok());
     }
     CHECK(files::write(cut, "PK a zip of something else" + std::string(2000, 'x')).ok());
-    CHECK(!storage::unpackProject(there, cut, progress, id).ok());
+    CHECK(!storage::unpackProject(there, fonts, cut, progress, id).ok());
     CHECK(there.list().empty());
 
     progress.cancel();
-    CHECK(storage::unpackProject(there, package, progress, id).wasCancelled());
+    CHECK(storage::unpackProject(there, fonts, package, progress, id).wasCancelled());
     CHECK(there.list().empty());
-    CHECK(storage::packProject(here, here.list()[0].id, package, progress).wasCancelled());
+    CHECK(storage::packProject(here, fonts, here.list()[0].id, package, progress).wasCancelled());
     CHECK(!files::exists(package));
 }
 
 TEST(a_package_cannot_write_outside_of_its_project) {
     TempFolder temp;
     ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    storage::UserFonts fonts((temp.path / "fonts").string());
     timeline::Project project;
     CHECK(here.load(makeTrip(here), project).ok());
     const std::string bad = (temp.path / "bad").string();
@@ -429,7 +506,7 @@ TEST(a_package_cannot_write_outside_of_its_project) {
         CHECK(tar.finish().ok());
         Progress progress;
         std::string id;
-        CHECK(storage::unpackProject(there, bad, progress, id).ok());  // the project opens, without that file
+        CHECK(storage::unpackProject(there, fonts, bad, progress, id).ok());  // the project opens, without that file
         CHECK(std::filesystem::is_empty(there.mediaFolder(id)));
     }
     for (const auto& entry : std::filesystem::recursive_directory_iterator(temp.path)) CHECK(entry.path().filename().string().find("evil") == std::string::npos);
@@ -438,6 +515,7 @@ TEST(a_package_cannot_write_outside_of_its_project) {
 TEST(bodies_and_cameras_are_saved_with_their_files) {
     TempFolder temp;
     ProjectStore here((temp.path / "here").string()), there((temp.path / "there").string());
+    storage::UserFonts fonts((temp.path / "fonts").string());
     timeline::Project project;
     std::string id;
     CHECK(here.create(project, id).ok());
@@ -462,7 +540,7 @@ TEST(bodies_and_cameras_are_saved_with_their_files) {
     Progress progress;
     const std::string package = (temp.path / "p.kortavo").string();
     std::string arrived;
-    CHECK(storage::packProject(here, id, package, progress).ok() && storage::unpackProject(there, package, progress, arrived).ok());
+    CHECK(storage::packProject(here, fonts, id, package, progress).ok() && storage::unpackProject(there, fonts, package, progress, arrived).ok());
     CHECK(there.load(arrived, read).ok());
     CHECK_EQ(size_t{2}, read.assets.size());
     CHECK(files::exists(read.assets[0].path));

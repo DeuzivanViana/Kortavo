@@ -73,22 +73,27 @@ TTF_Font* FontBook::font(const Face& face) {
     const char* bold = face.bold ? firstThatExists(family->bold) : nullptr;
     const char* path = bold != nullptr ? bold : firstThatExists(family->regular);
     if (path == nullptr) path = firstThatExists(files().front().regular);
+    // So has one of the user. Without its file, or when it is damaged, another takes its place.
+    const std::string imported = own_ == nullptr ? std::string() : own_->pathOf(face.id);
+    FontHandle ofUser(imported.empty() ? nullptr : TTF_OpenFont(imported.c_str(), static_cast<float>(face.pixels)));
+    const bool hasOneWeight = !own.empty() || ofUser != nullptr;
 
     // Animated sizes would fill the memory with fonts.
     constexpr size_t kMostFonts = 40;
     if (fonts_.size() >= kMostFonts) fonts_.clear();
     Opened& opened = fonts_[face];
-    if (path == nullptr && own.empty()) return nullptr;
-    opened.font.reset(own.empty() ? TTF_OpenFont(path, static_cast<float>(face.pixels)) : openOwn(own, face.pixels));
+    if (path == nullptr && !hasOneWeight) return nullptr;
+    if (ofUser) opened.font = std::move(ofUser);
+    else opened.font.reset(own.empty() ? TTF_OpenFont(path, static_cast<float>(face.pixels)) : openOwn(own, face.pixels));
     if (!opened.font) return nullptr;
     int style = TTF_STYLE_NORMAL;
-    if (face.bold && bold == nullptr && own.empty()) style |= TTF_STYLE_BOLD;
+    if (face.bold && bold == nullptr && !hasOneWeight) style |= TTF_STYLE_BOLD;
     if (face.italic) style |= TTF_STYLE_ITALIC;
     TTF_SetFontStyle(opened.font.get(), static_cast<TTF_FontStyleFlags>(style));
     TTF_SetFontHinting(opened.font.get(), TTF_HINTING_LIGHT);
     if (face.outline > 0) TTF_SetFontOutline(opened.font.get(), face.outline);
     for (const char* fallback : kFallbacks) {
-        if ((own.empty() && fallback == path) || ::access(fallback, R_OK) != 0) continue;
+        if ((!hasOneWeight && fallback == path) || ::access(fallback, R_OK) != 0) continue;
         FontHandle font(TTF_OpenFont(fallback, static_cast<float>(face.pixels)));
         if (!font) continue;
         if (face.outline > 0) TTF_SetFontOutline(font.get(), face.outline);

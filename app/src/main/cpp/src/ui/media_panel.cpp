@@ -25,10 +25,12 @@ public:
         if (as != ImportAs::Replacement) backdrops_ = as == ImportAs::Overlay ? backdropsOver(desk) : backdrops(desk);
         host().gallery().refresh();
     }
+    // To show in these places of the movie.
+    MediaPanel(Desk& desk, std::vector<edit::Place> places) : Panel(desk), as_(ImportAs::Replacement), replaced_(timeline::ClipId::None), places_(std::move(places)) { host().gallery().refresh(); }
 
-    std::string_view title() const override { return as_ == ImportAs::Main ? "Add to the movie" : as_ == ImportAs::Overlay ? "Add over the movie" : "Replace with"; }
+    std::string_view title() const override { return places_.size() > 1 ? "Choose in order" : as_ == ImportAs::Main ? "Add to the movie" : as_ == ImportAs::Overlay ? "Add over the movie" : "Replace with"; }
     float height() const override { return 450; }
-    bool stillFits() const override { return as_ != ImportAs::Replacement || (session().selection() == replaced_ && session().selected() != nullptr); }
+    bool stillFits() const override { return !places_.empty() ? !done_ : as_ != ImportAs::Replacement || (session().selection() == replaced_ && session().selected() != nullptr); }
 
     void draw(Painter& p, Rect rect) override {
         if (backdrops_) {
@@ -55,18 +57,31 @@ private:
     void import(std::vector<GalleryItem> items) {
         std::vector<studio::PickedFile> files;
         for (GalleryItem& item : items) files.push_back({std::move(item.source), std::move(item.name)});
+        if (!places_.empty()) return fill(std::move(files));
         desk_.closePanel();
         studio::importFiles(session(), host().worker(), std::move(files), as_);
     }
+    // And back to the panel this one lies over.
+    void fill(std::vector<studio::PickedFile> files) {
+        done_ = true;
+        studio::fillPlaces(session(), host().worker(), std::move(files), places_);
+    }
     void browse() {
+        if (!places_.empty()) {
+            session().tools().phone.pick(studio::PickKind::Visuals, places_.size() > 1, [this, alive = std::weak_ptr<const int>(alive_), life = session().life()](std::vector<studio::PickedFile> files) {
+                if (!life.expired() && !alive.expired() && !done_) fill(std::move(files));
+            });
+            return;
+        }
         desk_.closePanel();
         importFiles(desk_, as_);
     }
 
     void tap(const GalleryItem& item) {
-        if (as_ == ImportAs::Replacement) return import({item});
+        if (as_ == ImportAs::Replacement && places_.size() < 2) return import({item});
         const auto found = std::find(chosen_.begin(), chosen_.end(), item);
-        if (found == chosen_.end()) chosen_.push_back(item);
+        if (found == chosen_.end() && !places_.empty() && chosen_.size() == places_.size()) host().say("There are only " + std::to_string(places_.size()) + " places");
+        else if (found == chosen_.end()) chosen_.push_back(item);
         else chosen_.erase(found);
     }
 
@@ -94,7 +109,7 @@ private:
             Rect buttons = rect.cutBottom(p.u(size::button));
             p.button(buttons.cutLeft(p.u(84)), "Clear", [this] { chosen_.clear(); });
             buttons.cutLeft(p.u(8));
-            p.button(buttons, "Add " + count, [this] { import(std::exchange(chosen_, {})); }, ButtonStyle::Accent, Icon::Add);
+            p.button(buttons, places_.empty() ? "Add " + count : "Use " + count + " of " + std::to_string(places_.size()), [this] { import(std::exchange(chosen_, {})); }, ButtonStyle::Accent, places_.empty() ? Icon::Add : Icon::Check);
             rect.cutBottom(p.u(8));
         }
         drawGrid(p, rect);
@@ -189,6 +204,9 @@ private:
 
     const ImportAs as_;
     const timeline::ClipId replaced_;
+    const std::vector<edit::Place> places_;  // to fill; empty: something is added, or one clip replaced
+    bool done_ = false;
+    std::shared_ptr<const int> alive_ = std::make_shared<const int>(0);
     PanelPtr backdrops_;  // null where there is no place for one
     bool showsBackdrops_ = false;
 
@@ -206,5 +224,6 @@ private:
 PanelPtr addMedia(Desk& desk) { return std::make_unique<MediaPanel>(desk, ImportAs::Main); }
 PanelPtr addOverlay(Desk& desk) { return std::make_unique<MediaPanel>(desk, ImportAs::Overlay); }
 PanelPtr replaceMedia(Desk& desk) { return std::make_unique<MediaPanel>(desk, ImportAs::Replacement); }
+PanelPtr fillPlaces(Desk& desk, std::vector<edit::Place> places) { return std::make_unique<MediaPanel>(desk, std::move(places)); }
 
 }  // namespace kortavo::ui::panels

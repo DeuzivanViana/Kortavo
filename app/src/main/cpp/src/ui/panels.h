@@ -3,6 +3,7 @@
 
 #include <memory>
 
+#include "edit/places.h"
 #include "ui/panel.h"
 
 namespace kortavo::ui::panels {
@@ -83,6 +84,10 @@ PanelPtr backdrop(Desk& desk);       // the selected one
 PanelPtr addMedia(Desk& desk);
 PanelPtr addOverlay(Desk& desk);    // over the main track
 PanelPtr replaceMedia(Desk& desk);  // of the selected clip
+PanelPtr fillPlaces(Desk& desk, std::vector<edit::Place> places);  // one after the other
+
+// ---------------------------------------------------------------- another movie out of this edit: swap_panel.cpp
+PanelPtr swapMedia(Desk& desk);
 
 // ---------------------------------------------------------------- the project: project_panels.cpp
 PanelPtr canvas(Desk& desk);

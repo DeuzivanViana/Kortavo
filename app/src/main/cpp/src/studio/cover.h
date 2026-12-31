@@ -5,7 +5,9 @@
 
 namespace kortavo::studio {
 
-// The picture of a project for the list, made on the worker.
+// The picture of a project for the list. On the thread that calls it.
+Status paintCover(Tools& tools, const timeline::Project& project, const std::string& path);
+// The same, made on the worker.
 void makeCover(Tools& tools, Worker& worker, const std::string& id, const timeline::Project& project);
 
 // The picture at `time` as large as an export, saved for the gallery. `done` gets where it is.

@@ -11,7 +11,7 @@
 namespace kortavo::storage {
 namespace {
 
-constexpr char kProject[] = "project.json", kMedia[] = "media/", kCover[] = "cover.png";
+constexpr char kProject[] = "project.json", kMedia[] = "media/", kCover[] = "cover.png", kFonts[] = "fonts/";
 constexpr int64_t kLargestProject = 64 << 20, kLargestCover = 16 << 20;  // bytes
 constexpr size_t kLongestExtension = 8;
 
@@ -20,7 +20,7 @@ std::string numbered(size_t number, const std::string& path) {
     return kMedia + std::to_string(number) + (extension.size() <= kLongestExtension ? extension : "");
 }
 
-Status write(const ProjectStore& store, const std::string& id, const std::string& path, Progress& progress) {
+Status write(const ProjectStore& store, const UserFonts& fonts, const std::string& id, const std::string& path, Progress& progress) {
     timeline::Project project;
     if (Status status = store.load(id, project); !status.ok()) return status;
     const std::set<timeline::AssetId> used = timeline::usedAssets(project);
@@ -36,6 +36,13 @@ Status write(const ProjectStore& store, const std::string& id, const std::string
         }
         asset.path = name;
     }
+    std::vector<std::pair<std::string, std::string>> letters;
+    for (const std::string& font : userFontsOf(project)) {
+        const std::string file = fonts.pathOf(font);
+        if (file.empty()) continue;
+        all += files::sizeOf(file);
+        letters.emplace_back(kFonts + font, file);
+    }
     std::error_code error;
     const auto room = std::filesystem::space(std::filesystem::path(path).parent_path(), error);
     if (!error && room.available < static_cast<std::uintmax_t>(all)) return Status::failure("There is not enough room for a copy of the files: " + std::to_string(all / 1'000'000) + " MB");
@@ -44,6 +51,9 @@ Status write(const ProjectStore& store, const std::string& id, const std::string
     if (Status status = tar.add(kProject, toJson(project)); !status.ok()) return status;
     if (const std::string cover = store.coverPath(id); files::exists(cover) && files::sizeOf(cover) <= kLargestCover) {
         if (Status status = tar.addFile(kCover, cover, [](int64_t) { return true; }); !status.ok()) return status;
+    }
+    for (const auto& [name, from] : letters) {
+        if (Status status = tar.addFile(name, from, [&progress](int64_t) { return !progress.cancelled(); }); !status.ok()) return status;
     }
     for (const auto& [name, from] : media) {
         progress.enter("Packing " + files::nameOf(from));
@@ -57,12 +67,20 @@ Status write(const ProjectStore& store, const std::string& id, const std::string
     return tar.finish();
 }
 
-Status readInto(ProjectStore& store, const std::string& id, TarReader& tar, const timeline::Project& project, int64_t all, Progress& progress) {
+Status readInto(ProjectStore& store, UserFonts& fonts, const std::string& id, TarReader& tar, const timeline::Project& project, int64_t all, Progress& progress) {
     std::set<std::string> wanted;
     for (const timeline::Asset& asset : project.assets) wanted.insert(asset.path);
+    std::set<std::string> wantedFonts;
+    for (const std::string& font : userFontsOf(project)) wantedFonts.insert(kFonts + font);
     int64_t done = 0;
     while (const auto entry = tar.next()) {
         done += entry->size;
+        if (entry->isFile && wantedFonts.erase(entry->name) == 1) {
+            // One that cannot be used is no reason to lose the project.
+            std::string font;
+            if (const auto letters = tar.read(static_cast<int64_t>(kLargestFont))) (void)fonts.add(*letters, "Font", font);
+            continue;
+        }
         const std::string file = files::nameOf(entry->name);
         const bool isCover = entry->name == kCover && entry->size <= kLargestCover;
         // Exactly as this program names them. Each is taken once.
@@ -81,13 +99,13 @@ Status readInto(ProjectStore& store, const std::string& id, TarReader& tar, cons
 
 }  // namespace
 
-Status packProject(const ProjectStore& store, const std::string& id, const std::string& path, Progress& progress) {
-    Status status = write(store, id, path, progress);
+Status packProject(const ProjectStore& store, const UserFonts& fonts, const std::string& id, const std::string& path, Progress& progress) {
+    Status status = write(store, fonts, id, path, progress);
     if (!status.ok()) std::remove(path.c_str());
     return status;
 }
 
-Status unpackProject(ProjectStore& store, const std::string& path, Progress& progress, std::string& id) {
+Status unpackProject(ProjectStore& store, UserFonts& fonts, const std::string& path, Progress& progress, std::string& id) {
     TarReader tar(path);
     const auto first = tar.next();
     const std::optional<std::string> json = first && first->isFile && first->name == kProject ? tar.read(kLargestProject) : std::nullopt;
@@ -95,7 +113,7 @@ Status unpackProject(ProjectStore& store, const std::string& path, Progress& pro
     timeline::Project project;
     if (Status status = fromJson(*json, project); !status.ok()) return status;
     if (Status status = store.create(project, id); !status.ok()) return status;
-    Status status = readInto(store, id, tar, project, std::max<int64_t>(files::sizeOf(path), 1), progress);
+    Status status = readInto(store, fonts, id, tar, project, std::max<int64_t>(files::sizeOf(path), 1), progress);
     if (!status.ok()) (void)store.remove(id);
     return status;
 }
