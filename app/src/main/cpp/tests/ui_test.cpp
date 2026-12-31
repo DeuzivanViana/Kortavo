@@ -311,6 +311,29 @@ TEST(the_look_is_chosen_in_the_settings) {
     CHECK(theme::now.background == kDark.background);
 }
 
+TEST(the_room_projects_take_is_shown_and_cleared) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.app.onKey(Key::Back);
+    user.look();
+    const std::string copy = files::join(user.device.store.exportFolder(), "movie.mp4");
+    CHECK(files::write(copy, std::string(3'000'000, 'x')).ok());
+    user.app.goHome();
+    user.look();
+    user.tap("Settings");
+    user.tap("Storage");
+    CHECK(user.waitsFor("3.0 MB") && user.sees("Project 1"));
+    user.tap("Clear");
+    CHECK(user.sees("Clear the exported copies?"));
+    CHECK(files::exists(copy));
+    user.tap("Clear");
+    CHECK(!files::exists(copy));
+    CHECK_EQ(size_t{1}, user.device.store.list().size());
+}
+
 TEST(the_utilities_are_at_hand_in_the_editor) {
     User user;
     user.beginProject();

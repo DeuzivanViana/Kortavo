@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -15,6 +16,13 @@ struct ProjectSummary {
     Micros duration = 0;
     std::time_t changed = 0;
     std::string cover;  // path of a picture, which may not exist
+};
+
+// In bytes.
+struct ProjectSize {
+    int64_t media = 0, previews = 0, rest = 0;
+
+    int64_t total() const { return media + previews + rest; }
 };
 
 // The projects of the program, each in a folder of its own with everything it uses:
@@ -36,6 +44,13 @@ public:
     Status rename(const std::string& id, const std::string& name) const;
     // Deletes imported files that no part of the project uses any more. Only for when there is nothing to undo.
     void removeUnusedMedia(const std::string& id, const timeline::Project& project) const;
+
+    // Room on the phone. What is cleared can be made again, or is a copy; not for a project that is open.
+    ProjectSize sizeOf(const std::string& id) const;
+    int64_t sizeOfExports() const;
+    int64_t freeSpace() const;
+    Status clearPreviews(const std::string& id) const;
+    Status clearExports() const;
 
     std::string mediaFolder(const std::string& id) const;
     // Small pictures of the imported files, which can always be made again.

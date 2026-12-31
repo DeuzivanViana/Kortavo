@@ -213,6 +213,25 @@ TEST(preferences_stay_and_damaged_ones_do_not_matter) {
     CHECK(!PreferencesFile(path).get().sixtyFrames);
 }
 
+TEST(what_can_be_made_again_can_be_cleared) {
+    TempFolder temp;
+    ProjectStore store(temp.path.string());
+    std::string id;
+    CHECK(store.create({}, id).ok());
+    std::filesystem::create_directories(store.previewFolder(id));
+    CHECK(files::write(files::join(store.mediaFolder(id), "a.mp4"), std::string(1000, 'x')).ok());
+    CHECK(files::write(files::join(store.previewFolder(id), "a.mp4.png"), std::string(300, 'x')).ok());
+    CHECK(files::write(files::join(store.exportFolder(), "movie.mp4"), std::string(50, 'x')).ok());
+    const ProjectSize size = store.sizeOf(id);
+    CHECK_EQ(int64_t{1000}, size.media);
+    CHECK_EQ(int64_t{300}, size.previews);
+    CHECK(size.rest > 0);  // the project itself
+    CHECK_EQ(int64_t{50}, store.sizeOfExports());
+    CHECK(store.clearPreviews(id).ok() && store.clearExports().ok());
+    CHECK(store.sizeOf(id).previews == 0 && store.sizeOf(id).media == 1000 && store.sizeOfExports() == 0);
+    CHECK_EQ(int64_t{0}, store.sizeOf("nobody").total());
+}
+
 TEST(favorites_and_what_was_used_last_are_kept) {
     TempFolder temp;
     std::filesystem::create_directories(temp.path);

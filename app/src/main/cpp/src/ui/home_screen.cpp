@@ -31,7 +31,7 @@ std::string dateOf(std::time_t time) {
 
 }  // namespace
 
-HomeScreen::HomeScreen(Host& host) : host_(host), settings_(host) {
+HomeScreen::HomeScreen(Host& host) : host_(host), storage_(host), settings_(host, &storage_) {
     reload();
     makeMissingCovers();
 }
@@ -51,6 +51,7 @@ void HomeScreen::makeMissingCovers() {
 void HomeScreen::reload() {
     projects_ = host_.tools().store.list();
     covers_.clear();
+    storage_.measure();
 }
 
 void HomeScreen::update() {
@@ -271,7 +272,8 @@ void HomeScreen::drawCard(Painter& p, const Rect& rect, const storage::ProjectSu
     below.cutLeft(p.u(2));
     below.cutTop(p.u(5));
     p.label(below.cutTop(p.u(18)), project.name);
-    p.label(below.cutTop(p.u(15)), dateOf(project.changed), Font::Small, color::faint);
+    const std::string size = storage_.sizeOf(project.id);
+    p.label(below.cutTop(p.u(15)), dateOf(project.changed) + (size.empty() ? "" : "  \u00B7  " + size), Font::Small, color::faint);
 }
 
 }  // namespace kortavo::ui

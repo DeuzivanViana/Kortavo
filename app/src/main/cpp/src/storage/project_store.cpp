@@ -29,6 +29,29 @@ std::string insideProject(const std::string& path) {
     return (leadsOut ? fs::path(kMedia) / plain.filename() : plain).string();
 }
 
+// Of all files in a folder and the folders in it. What goes away meanwhile does not count.
+int64_t sizeOfFolder(const std::string& path) {
+    int64_t size = 0;
+    std::error_code error;
+    for (fs::recursive_directory_iterator at(path, fs::directory_options::skip_permission_denied, error), end; !error && at != end; at.increment(error)) {
+        std::error_code unknown;
+        if (!at->is_regular_file(unknown)) continue;
+        const auto bytes = at->file_size(unknown);
+        if (!unknown) size += static_cast<int64_t>(bytes);
+    }
+    return size;
+}
+
+Status emptyFolder(const std::string& path) {
+    bool failed = false;
+    for (const std::string& entry : files::entriesOf(path)) {
+        std::error_code error;
+        fs::remove_all(entry, error);
+        failed |= static_cast<bool>(error);
+    }
+    return failed ? Status::failure("Some files could not be deleted") : Status::success();
+}
+
 }  // namespace
 
 ProjectStore::ProjectStore(std::string root) : root_(std::move(root)) {
@@ -47,6 +70,24 @@ std::string ProjectStore::exportFolder() const {
     fs::create_directories(path, error);
     return path;
 }
+
+ProjectSize ProjectStore::sizeOf(const std::string& id) const {
+    const int64_t all = sizeOfFolder(folder(id));
+    ProjectSize size{sizeOfFolder(mediaFolder(id)), sizeOfFolder(previewFolder(id)), 0};
+    size.rest = std::max<int64_t>(all - size.media - size.previews, 0);
+    return size;
+}
+
+int64_t ProjectStore::sizeOfExports() const { return sizeOfFolder(files::join(root_, kExports)); }
+
+int64_t ProjectStore::freeSpace() const {
+    std::error_code error;
+    const fs::space_info space = fs::space(root_, error);
+    return error ? 0 : static_cast<int64_t>(space.available);
+}
+
+Status ProjectStore::clearPreviews(const std::string& id) const { return emptyFolder(previewFolder(id)); }
+Status ProjectStore::clearExports() const { return emptyFolder(files::join(root_, kExports)); }
 
 std::vector<ProjectSummary> ProjectStore::list() const {
     std::vector<ProjectSummary> projects;

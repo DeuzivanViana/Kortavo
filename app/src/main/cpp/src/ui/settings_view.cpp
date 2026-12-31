@@ -4,6 +4,7 @@
 
 #include "base/version.h"
 #include "ui/export_choices.h"
+#include "ui/storage_view.h"
 
 namespace kortavo::ui {
 
@@ -16,9 +17,9 @@ constexpr float kThemeHeight = 104, kEnd = 36;  // the round button of the first
 }  // namespace
 
 void SettingsView::draw(Painter& p, const Rect& rect) {
-    static constexpr std::array<std::string_view, 4> kTabs{"Themes", "Editing", "Export", "This phone"};  // as Tab
+    static constexpr std::array<std::string_view, 5> kTabs{"Themes", "Editing", "Export", "This phone", "Storage"};  // as Tab
     Rect rest = rect;
-    p.chips(rest.cutTop(p.u(36)), kTabs, static_cast<int>(tab_), tabs_, [this](int i) {
+    p.chips(rest.cutTop(p.u(36)), std::span(kTabs).first(storage_ == nullptr ? 4 : 5), static_cast<int>(tab_), tabs_, [this](int i) {
         tab_ = static_cast<Tab>(i);
         scroll_ = {};
     });
@@ -28,6 +29,7 @@ void SettingsView::draw(Painter& p, const Rect& rect) {
         case Tab::Editing: return drawEditing(p, rest);
         case Tab::Export: return drawExport(p, rest);
         case Tab::Phone: return drawPhone(p, rest);
+        case Tab::Storage: return storage_->draw(p, rest);
     }
 }
 
