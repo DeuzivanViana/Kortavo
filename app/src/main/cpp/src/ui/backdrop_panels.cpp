@@ -4,7 +4,6 @@
 #include "edit/operations.h"
 #include "render/catalog.h"
 #include "ui/panels.h"
-#include "ui/tool_bar.h"
 
 namespace kortavo::ui::panels {
 namespace {
@@ -85,32 +84,6 @@ private:
     Where where_;
     int group_ = 0;
     Scroll groups_, tiles_;
-};
-
-// ---------------------------------------------------------------- from the phone, or made here
-
-class SourcePanel final : public Panel {
-public:
-    SourcePanel(Desk& desk, Where where) : Panel(desk), where_(where) {}
-
-    std::string_view title() const override { return where_ == Where::Main ? "Add to the movie" : "Add over the movie"; }
-    float height() const override { return 190; }
-
-    void draw(Painter& p, Rect rect) override {
-        drawEntry(p, rect.cutTop(p.u(kEntry)), Icon::Import, "Import", "Videos and photos from this phone", [this] {
-            desk_.closePanel();
-            if (where_ == Where::Main) importMedia(desk_);
-            else importOverlay(desk_);
-        }, true);
-        rect.cutTop(p.u(8));
-        drawEntry(p, rect.cutTop(p.u(kEntry)), Icon::Background, "Create", kinds_, [this] { desk_.open(std::make_unique<GalleryPanel>(desk_, where_)); }, true);
-    }
-
-private:
-    static constexpr float kEntry = 60;
-
-    const std::string kinds_ = "Moving backgrounds  \u00B7  " + std::to_string(render::backdropPresets().size()) + " ready, " + std::to_string(render::patterns().size()) + " patterns";
-    Where where_;
 };
 
 // ---------------------------------------------------------------- everything about one
@@ -251,9 +224,8 @@ private:
 
 }  // namespace
 
-PanelPtr addMedia(Desk& desk) { return std::make_unique<SourcePanel>(desk, Where::Main); }
-PanelPtr addOverlay(Desk& desk) { return std::make_unique<SourcePanel>(desk, Where::Over); }
 PanelPtr backdrops(Desk& desk) { return std::make_unique<GalleryPanel>(desk, Where::Main); }
+PanelPtr backdropsOver(Desk& desk) { return std::make_unique<GalleryPanel>(desk, Where::Over); }
 PanelPtr backdrop(Desk& desk) { return std::make_unique<BackdropPanel>(desk); }
 
 }  // namespace kortavo::ui::panels

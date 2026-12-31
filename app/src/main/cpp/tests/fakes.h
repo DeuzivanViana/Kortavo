@@ -134,6 +134,22 @@ public:
     float level() const override { return 0; }
 };
 
+class FakeGallery final : public studio::Gallery {
+public:
+    std::atomic<studio::GalleryAccess> allowed = studio::GalleryAccess::None;
+    std::vector<studio::GalleryItem> items;
+    studio::GalleryAccess answer = studio::GalleryAccess::All;  // of the user, when asked
+    std::atomic<int> pictures = 0;
+
+    studio::GalleryAccess access() const override { return allowed; }
+    void ask() override { allowed = answer; }
+    std::vector<studio::GalleryItem> list() override { return items; }
+    Pixels picture(const studio::GalleryItem&, int side) override {
+        pictures++;
+        return Pixels::blank(side, side);
+    }
+};
+
 class FakePhone final : public studio::Phone {
 public:
     std::vector<studio::PickedFile> choice;  // what the user picks
@@ -144,6 +160,10 @@ public:
     std::vector<float> copying;              // how far the work was in the middle of each copy
     float publishing = -1;                   // and when the gallery got something
     std::function<void(Progress&)> onCopy;   // in the middle of a copy
+    FakeGallery pictures;
+    bool hasGallery = false;
+
+    studio::Gallery* gallery() override { return hasGallery ? &pictures : nullptr; }
 
     void pick(studio::PickKind, bool, std::function<void(std::vector<studio::PickedFile>)> picked) override {
         if (!choice.empty()) picked(choice);

@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "engine/samples.h"
+#include "studio/gallery_shelf.h"
 #include "studio/tools.h"
 #include "studio/worker.h"
 #include "ui/dialog.h"
@@ -32,6 +33,7 @@ public:
     // For work nobody waits for.
     virtual studio::Worker& background() = 0;
     virtual engine::Samples& samples() = 0;
+    virtual studio::GalleryShelf& gallery() = 0;
     // While a finger is down, handlers that point at something closed may still be called.
     virtual bool isTouched() const = 0;
 };

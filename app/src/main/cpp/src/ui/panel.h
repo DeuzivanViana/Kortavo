@@ -118,8 +118,8 @@ std::vector<Tile> tilesOf(const Entries& entries) {
     return tiles;
 }
 
-// One of a few ways to go on: an icon, a name and a line about it. An arrow at the end when more is chosen after it.
-void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action, bool leadsOn = false);
+// One of a few ways to go on: an icon, a name and a line about it.
+void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action);
 
 // Round colors to choose from, in a row that scrolls.
 void drawColors(Painter& p, const Rect& rect, Color current, Scroll& scroll, const std::function<void(Color)>& pick);

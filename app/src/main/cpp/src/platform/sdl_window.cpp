@@ -145,6 +145,9 @@ void SdlWindow::handle(const SDL_Event& event, ui::App& app) {
             app.onGraphicsLost();
             fitToWindow(app);
             break;
+        // The window of a permission takes only the focus away.
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        case SDL_EVENT_DID_ENTER_FOREGROUND: app.onReturn(); break;
         case SDL_EVENT_LOW_MEMORY: app.onLowMemory(); break;
         case SDL_EVENT_KEY_DOWN:
             if (const auto key = keyOf(event.key)) app.onKey(*key);

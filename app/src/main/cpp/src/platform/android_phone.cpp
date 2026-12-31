@@ -3,10 +3,13 @@
 
 #include <nf/android.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <filesystem>
 
 #include "base/files.h"
+#include "platform/android_gallery.h"
 #include "platform/sdl_phone.h"
 
 namespace kortavo::platform {
@@ -14,6 +17,13 @@ namespace {
 
 constexpr int kSaveRequest = 1;
 constexpr char kGallery[] = "Kortavo";
+
+// Photos that Android can read, and the program cannot.
+bool isForThePhoneOnly(const std::string& path) {
+    std::string ending = path.substr(std::min(path.find_last_of('.'), path.size()));
+    std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ending == ".heic" || ending == ".heif" || ending == ".avif";
+}
 
 const char* typeOf(const std::string& path) {
     if (path.ends_with(".mp4")) return "video/mp4";
@@ -28,6 +38,12 @@ Status statusOf(nf_result result, const char* problem) { return result == NF_OK 
 class AndroidPhone final : public SdlPhone {
 public:
     using SdlPhone::SdlPhone;
+
+    studio::Gallery* gallery() override { return gallery_.get(); }
+    Status copy(const std::string& source, const std::string& path, Progress& progress) override {
+        if (gallery_ && isForThePhoneOnly(path) && gallery_->convert(source, path)) return Status::success();
+        return SdlPhone::copy(source, path, progress);
+    }
 
     Status publish(const std::string& path, Progress& progress, std::string& place) override {
         const std::vector<nf::storage::Volume> volumes = nf::storage::volumes();
@@ -65,6 +81,9 @@ public:
         while (nf::poll()) {}
     }
     int keyboardHeight() const override { return nf::device::keyboardHeight(); }
+
+private:
+    std::unique_ptr<AndroidGallery> gallery_ = AndroidGallery::create();
 };
 
 }  // namespace

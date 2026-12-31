@@ -297,7 +297,7 @@ constexpr Tool kClipTools[] = {
     {Icon::Mask, "Mask", [](const Selected& s) { return s.isPicture() && !s.isText() && !s.isBody(); }, openPanel<panels::mask>},
     {Icon::Key, "Green screen", [](const Selected& s) { return (s.isMedia() || s.isGroup()) && s.isPicture(); }, openPanel<panels::chromaKey>},
     {Icon::Blend, "Blend", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::blend>},
-    {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, [](Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Replacement); }},
+    {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::replaceMedia>},
     {Icon::Freeze, "Freeze", [](const Selected& s) { return s.isVideo(); }, freeze},
     {Icon::Detach, "Take sound", [](const Selected& s) { return s.isVideo() && timeline::makesSound(s.project, s.clip); }, detach},
     {Icon::Lift, "To overlay", [](const Selected& s) { return s.track == TrackKind::Main && s.isPicture(); }, displace<edit::liftToOverlay>},
@@ -316,8 +316,7 @@ constexpr Tool kChoiceTools[] = {
 
 }  // namespace
 
-void importMedia(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Main); }
-void importOverlay(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Overlay); }
+void importFiles(Desk& desk, ImportAs as) { pickInto(desk, PickKind::Visuals, as); }
 void addBodies(Desk& desk) { pickInto(desk, PickKind::Bodies, ImportAs::Body); }
 void dressBody(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Skin); }
 

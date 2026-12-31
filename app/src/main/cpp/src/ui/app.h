@@ -25,6 +25,7 @@ public:
     void onKey(Key key);
     void onText(std::string_view text);
     void onPause();
+    void onReturn() { gallery_.refresh(); }
     void onGraphicsLost();
     void onLowMemory();
 
@@ -49,6 +50,7 @@ public:
     }
     studio::Worker& background() override { return background_; }
     engine::Samples& samples() override { return samples_; }
+    studio::GalleryShelf& gallery() override { return gallery_; }
     bool isTouched() const override { return gestures_.isActive(); }
 
 private:
@@ -60,6 +62,7 @@ private:
 
     studio::Tools tools_;
     engine::Samples samples_;
+    studio::GalleryShelf gallery_;
     TouchMap touch_;
     Gestures gestures_{touch_};
     Viewport view_;

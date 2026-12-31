@@ -60,10 +60,14 @@ PanelPtr writeCaptions(Desk& desk);  // by a recognizer
 PanelPtr translate(Desk& desk, const std::string& from);
 
 // ---------------------------------------------------------------- pictures: backdrop_panels.cpp
-PanelPtr addMedia(Desk& desk);    // from the phone, or made here
-PanelPtr addOverlay(Desk& desk);  // the same, over the main track
-PanelPtr backdrops(Desk& desk);   // to choose from
-PanelPtr backdrop(Desk& desk);    // the selected one
+PanelPtr backdrops(Desk& desk);      // to choose from
+PanelPtr backdropsOver(Desk& desk);  // the same, over the main track
+PanelPtr backdrop(Desk& desk);       // the selected one
+
+// ---------------------------------------------------------------- videos, photos and backgrounds to add: media_panel.cpp
+PanelPtr addMedia(Desk& desk);
+PanelPtr addOverlay(Desk& desk);    // over the main track
+PanelPtr replaceMedia(Desk& desk);  // of the selected clip
 
 // ---------------------------------------------------------------- the project: project_panels.cpp
 PanelPtr canvas(Desk& desk);

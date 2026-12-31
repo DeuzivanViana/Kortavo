@@ -55,13 +55,16 @@ class LauncherActivity : Activity() {
         }
     }
 
+    /** Asked for by [PhoneGallery] when the user wants to add something, not at the start. */
+    private fun isAskedLater(permission: String) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && permission in PhoneGallery.permissions
+
     /** Declared permissions not granted yet. Normal ones are granted at install, so these are the runtime ones. */
     private fun missingPermissions(): Array<String> {
         val declared = runCatching {
             packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
         }.getOrNull() ?: emptyArray<String>()
         return declared.filter {
-            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED && isRuntime(it) &&
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED && isRuntime(it) && !isAskedLater(it) &&
                 !AppPermission.isObsoleteOn(it, Build.VERSION.SDK_INT, applicationInfo.targetSdkVersion)
         }.toTypedArray()
     }
