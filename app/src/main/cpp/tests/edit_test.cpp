@@ -571,6 +571,26 @@ TEST(the_stretch_of_an_effect_stays_on_its_pictures) {
     CHECK(s.project.clip(s.a)->look.effects.size() == 1 && s.project.clip(s.a)->look.effects[0].from == 0);
 }
 
+TEST(the_points_of_an_effect_stay_on_its_pictures) {
+    samples::ThreeClips s;
+    s.project.clip(s.a)->look.effects = {timeline::EffectUse{.id = "glow", .timing = {.by = timeline::Rhythm::Points, .points = {kSecond, 3 * kSecond + kSecond / 2, 6 * kSecond}}}};
+    ClipId right = ClipId::None;
+    CHECK(split(s.project, s.a, 4 * kSecond, &right).ok());
+    CHECK((s.project.clip(s.a)->look.effects[0].timing.points == std::vector<Micros>{kSecond, 3 * kSecond + kSecond / 2}));
+    // A hit just before the cut has not faded yet.
+    CHECK((s.project.clip(right)->look.effects[0].timing.points == std::vector<Micros>{-kSecond / 2, 2 * kSecond}));
+    setSpeed(s.project, right, 2);
+    CHECK_EQ(kSecond, s.project.clip(right)->look.effects[0].timing.points[1]);
+}
+
+TEST(a_point_is_set_and_taken_away_by_the_same_tap) {
+    timeline::Timing timing;
+    for (const Micros at : {3 * kSecond, kSecond, 2 * kSecond}) timeline::togglePoint(timing, at, 1000);
+    CHECK((timing.points == std::vector<Micros>{kSecond, 2 * kSecond, 3 * kSecond}));
+    timeline::togglePoint(timing, 2 * kSecond + 900, 1000);
+    CHECK((timing.points == std::vector<Micros>{kSecond, 3 * kSecond}));
+}
+
 TEST(clips_are_cut_and_fitted_by_the_marks) {
     samples::ThreeClips cut;
     cut.project.markers = {4 * kSecond, 10 * kSecond, 15 * kSecond, 100 * kSecond};

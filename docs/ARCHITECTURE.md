@@ -70,6 +70,12 @@ the file and the `TimeStretcher`, so noise is found in the sound as it was recor
 `Ducker` hears all the others first. Both know the past, so after a jump the mixer goes through the second and a half before it;
 otherwise a movie exported backwards, which jumps at each block, would sound different.
 
+## Rhythm
+
+Any effect can hit with the music. `timeline::Timing` in an `EffectUse` says by what: a speed, the marks of the project (`Project::markers`, from
+Auto beat or set by hand), or points of its own. `timeline::hitAt` works out how strong it still is, `planFrame` multiplies the strength with that,
+and shaders get `since` and `count` besides. Points are times in the clip, so whoever cuts or retimes a clip moves them (`movePoints`).
+
 ## Groups
 
 A `timeline::GroupContent` is a clip that holds tracks of its own, so everything a clip can do, a group can. `render::planTracks`

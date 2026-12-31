@@ -59,6 +59,7 @@ timeline::Project fullProject() {
     glow.color = {5, 6, 7};
     glow.from = kSecond;
     glow.to = 2 * kSecond;
+    glow.timing = {.by = timeline::Rhythm::Points, .rate = 3, .every = 4, .lasts = 0.5f, .shift = -0.25f, .points = {kSecond, 2 * kSecond}};
     timeline::EffectUse off = glow;
     off.id = "mirror";
     off.on = false;
@@ -309,6 +310,19 @@ TEST(backgrounds_the_user_saves_stay) {
     const BackdropStyles repaired(path);
     CHECK_EQ(size_t{1}, repaired.all().size());
     CHECK(repaired.all().front().content.speed <= timeline::kFastestBackdrop);
+}
+
+TEST(a_strange_rhythm_is_made_a_possible_one) {
+    timeline::Project project;
+    CHECK(fromJson(R"({"version": 1, "tracks": [{"id": 1, "kind": 0, "clips": []}, {"id": 2, "kind": 1, "clips": [{"id": 3, "start": 0, "duration": 2000000, "content": {"kind": "shape", "shape": "star"}, "look": {"effects": [
+        {"id": "glitch", "timing": {"by": 99, "rate": -5, "every": 0, "lasts": 1e30, "shift": 700, "points": [5000000, -9000000000, 1000000, 1000000]}}]}}]}], "nextId": 4})", project).ok());
+    const timeline::Clip* clip = project.clip(timeline::ClipId{3});
+    CHECK(clip != nullptr && clip->look.effects.size() == 1);
+    if (clip == nullptr) return;
+    const timeline::Timing& timing = clip->look.effects[0].timing;
+    CHECK(timing.by == timeline::Rhythm::Always && timing.rate == timeline::kSlowestRate && timing.every == 1);
+    CHECK(timing.lasts == timeline::kLongestHit && timing.shift == timeline::kMostShift);
+    CHECK((timing.points == std::vector<Micros>{kSecond, 5 * kSecond}));
 }
 
 TEST(the_one_effect_of_older_projects_begins_the_stack) {

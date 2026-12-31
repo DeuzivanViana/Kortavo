@@ -40,6 +40,7 @@ void giveEffects(const Clip& from, Clip& to) {
     for (timeline::EffectUse& use : to.look.effects) {
         if (use.from >= to.duration) use.from = use.to = 0;
         if (use.to >= to.duration) use.to = 0;
+        timeline::dropPointsAfter(use.timing, to.duration);
     }
 }
 

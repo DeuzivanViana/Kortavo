@@ -303,7 +303,8 @@ void TimelineView::drawNames(Painter& p, const Rect& rect, const std::vector<Lan
             p.onTap(place, {});
             continue;
         }
-        if (lane.track->locked) p.icon({place.right() - p.u(12), place.bottom() - p.u(13), p.u(11), p.u(11)}, Icon::Lock, color::accent, 10);
+        const bool locked = lane.track->locked;
+        p.icon({place.right() - p.u(12), place.bottom() - p.u(13), p.u(11), p.u(11)}, locked ? Icon::Lock : Icon::Unlock, locked ? color::accent : color::faint, 10);
         // Of the main track there is nothing to hide, so a tap is enough to lock it.
         if (lane.kind == TrackKind::Main) {
             p.onTap(place, [this, id = lane.track->id] { toggleLock(id); });

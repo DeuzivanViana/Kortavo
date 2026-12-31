@@ -216,18 +216,21 @@ ModelSource modelOf(const Project& project, const timeline::ModelContent& model,
     return source;
 }
 
-std::vector<EffectNow> effectsAt(const Clip& clip, Micros local) {
+// `start`: where the clip lies among the marks of the project, also when it is inside of a group.
+std::vector<EffectNow> effectsAt(const Project& project, const Clip& clip, Micros local, Micros start) {
     std::vector<EffectNow> now;
     for (const timeline::EffectUse& use : clip.look.effects) {
         if (!use.on || !use.covers(local) || findEffect(use.id) == nullptr) continue;
         const Micros end = use.to == 0 ? clip.duration : use.to;
-        now.push_back({use.id, use.amount.at(local), {use.dials[0].at(local), use.dials[1].at(local), use.dials[2].at(local)}, use.color,
-                       static_cast<float>(toSeconds(local - use.from)), static_cast<float>(toSeconds(end - local))});
+        const timeline::Hit hit = timeline::hitAt(use.timing, project.markers, local, use.from, start);
+        now.push_back({use.id, use.amount.at(local) * hit.strength, {use.dials[0].at(local), use.dials[1].at(local), use.dials[2].at(local)}, use.color,
+                       static_cast<float>(toSeconds(local - use.from)), static_cast<float>(toSeconds(end - local)), hit.since, hit.count});
     }
     return now;
 }
 
-FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, Micros time);
+// `origin`: which time of the movie is the 0 of these tracks. Only inside of groups it is another.
+FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, Micros time, Micros origin = 0);
 timeline::Carry carryIn(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros time, int links);
 
 // A layer may be pinned to what is seen in another one that is pinned itself. Those that end in a circle stop here.
@@ -285,7 +288,7 @@ Stood stand(const Project& project, const std::vector<Track>& tracks, const Clip
 }
 
 // `local` may lie a little outside of the clip in a transition. `tracks` are those the clip is on.
-Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, bool isMain, int links = kMostLinks) {
+Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, bool isMain, int links = kMostLinks, Micros origin = 0) {
     const timeline::Look& look = clip.look;
     const Micros inside = std::clamp<Micros>(local, 0, clip.duration);
     const std::vector<Coming> comings = comingsOf(clip, inside);
@@ -296,7 +299,7 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
     layer.adjust = at(look.adjust, inside);
     layer.grading = at(look.grading, inside);
     layer.filter = at(look.filter, inside);
-    layer.effects = effectsAt(clip, inside);
+    layer.effects = effectsAt(project, clip, inside, origin + clip.start);
     layer.mask = at(look.mask, inside);
     if (look.mask.shape == timeline::MaskShape::Free) layer.maskArea = maskAreaAt(look.mask.path, inside);
     if (look.mask.shape == timeline::MaskShape::Free && layer.maskArea.empty()) layer.mask.shape = timeline::MaskShape::None;
@@ -341,7 +344,7 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
         layer.height = std::get<ModelSource>(layer.source).size[1];
     } else if (const auto* group = clip.as<timeline::GroupContent>()) {
         const Micros last = std::max<Micros>(timeline::durationOf(group->tracks) - 1, 0);
-        layer.source = GroupSource{std::make_shared<const FramePlan>(planTracks(project, group->tracks, std::clamp<Micros>(group->start + local, 0, last)))};
+        layer.source = GroupSource{std::make_shared<const FramePlan>(planTracks(project, group->tracks, std::clamp<Micros>(group->start + local, 0, last), origin + clip.start - group->start))};
         layer.height = 1;
         layer.width = canvas;
     }
@@ -515,8 +518,8 @@ std::vector<Stance> smearOf(const Project& project, const std::vector<Track>& tr
 }
 
 // A layer as it is seen in the movie.
-Layer seenLayer(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, TrackKind kind, const Space& space) {
-    Layer layer = layerOf(project, tracks, clip, local, kind == TrackKind::Main);
+Layer seenLayer(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, TrackKind kind, const Space& space, Micros origin) {
+    Layer layer = layerOf(project, tracks, clip, local, kind == TrackKind::Main, kMostLinks, origin);
     placeInSpace(clip, local, kind, space, layer);
     auto* text = std::get_if<TextSource>(&layer.source);
     if (text != nullptr && layer.placement) refine(*text, layer.scale * layer.stretched() * std::min(layer.placement->closeness, kMostCloseness));
@@ -544,8 +547,8 @@ void sortByDepth(std::vector<Step>& steps) {
 }
 
 // What the track shows, alone or on its way to the next clip.
-void planPictures(const Project& project, const std::vector<Track>& tracks, const Track& track, Micros time, const Space& space, FramePlan& plan) {
-    const auto seen = [&](const Clip& clip) { return seenLayer(project, tracks, clip, time - clip.start, track.kind, space); };
+void planPictures(const Project& project, const std::vector<Track>& tracks, const Track& track, Micros time, const Space& space, Micros origin, FramePlan& plan) {
+    const auto seen = [&](const Clip& clip) { return seenLayer(project, tracks, clip, time - clip.start, track.kind, space, origin); };
     if (const Change change = changeAt(track, time); change.from != nullptr) {
         const float progress = part(time - (change.from->end() - change.length / 2), change.length);
         plan.steps.push_back(DrawTransition{seen(*change.from), seen(*change.to), change.from->transition.id, progress, track.kind != TrackKind::Main});
@@ -554,11 +557,11 @@ void planPictures(const Project& project, const std::vector<Track>& tracks, cons
     }
 }
 
-ApplyEffect effectOf(const Clip& clip, Micros local) {
-    return {effectsAt(clip, local), at(clip.look.filter, local), at(clip.look.adjust, local), at(clip.look.grading, local), clip.look.transform.opacity.at(local), static_cast<float>(toSeconds(local))};
+ApplyEffect effectOf(const Project& project, const Clip& clip, Micros local, Micros origin) {
+    return {effectsAt(project, clip, local, origin + clip.start), at(clip.look.filter, local), at(clip.look.adjust, local), at(clip.look.grading, local), clip.look.transform.opacity.at(local), static_cast<float>(toSeconds(local))};
 }
 
-FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, Micros time) {
+FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, Micros time, Micros origin) {
     FramePlan plan;
     plan.background = project.canvas.background;
     const Space space = spaceAt(tracks, time);
@@ -566,9 +569,9 @@ FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, M
     for (const Track& track : tracks) {
         if (track.hidden || track.kind == TrackKind::Audio) continue;
         if (track.kind != TrackKind::Effect) {
-            planPictures(project, tracks, track, time, space, plan);
+            planPictures(project, tracks, track, time, space, origin, plan);
         } else if (const Clip* clip = timeline::clipAt(track, time); clip != nullptr && clip->as<timeline::CameraContent>() == nullptr) {
-            plan.steps.push_back(effectOf(*clip, time - clip->start));
+            plan.steps.push_back(effectOf(project, *clip, time - clip->start, origin));
         }
     }
     plan.isScene = !tracks.front().hidden && !plan.steps.empty() && timeline::clipAt(tracks.front(), time) != nullptr;

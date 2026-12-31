@@ -1,4 +1,8 @@
+#include <algorithm>
+#include <vector>
+
 #include "render/catalog.h"
+#include "render/effect_tables.h"
 #include "render/find_entry.h"
 
 namespace kortavo::render {
@@ -34,7 +38,7 @@ vec4 effect(vec2 uv) {
 })"},
     {"beat", "Heartbeat", EffectGroup::Move, {{{"Speed", 0.2f, 6, 1.6f, DialKind::Number}}}, std::nullopt, R"(
 vec4 effect(vec2 uv) {
-    float t = fract(time * dial1);
+    float t = since < 0.0 ? fract(time * dial1) : min(since * dial1, 1.0);
     float pulse = exp(-t * 7.0) + 0.6 * exp(-abs(t - 0.28) * 14.0);
     return at(middle + (uv - middle) * (1.0 - amount * 0.18 * pulse));
 })"},
@@ -44,7 +48,7 @@ vec4 effect(vec2 uv) {
     vec4 middle = at(uv), left = at(uv - shift), right = at(uv + shift);
     return vec4(left.r, middle.g, right.b, max(middle.a, max(left.a, right.a)));
 })"},
-    {"glitch", "Glitch", EffectGroup::Warp, {{{"Speed", 1, 30, 12, DialKind::Number}, {"Stripes", 9, 120, 40, DialKind::Number}, {"Colors", 0, 4, 1}}}, std::nullopt, R"(
+    {"glitch", "Glitch", EffectGroup::Glitch, {{{"Speed", 1, 30, 12, DialKind::Number}, {"Stripes", 9, 120, 40, DialKind::Number}, {"Colors", 0, 4, 1}}}, std::nullopt, R"(
 vec4 effect(vec2 uv) {
     float tick = floor(time * dial1);
     float row = floor(uv.y * mix(8.0, dial2, noise(vec2(tick, 3.0))));
@@ -54,7 +58,7 @@ vec4 effect(vec2 uv) {
     vec4 middle = at(uv + vec2(shift, 0.0));
     return vec4(at(uv + vec2(shift + apart, 0.0)).r, middle.g, at(uv + vec2(shift - apart, 0.0)).b, middle.a);
 })"},
-    {"tape", "Video tape", EffectGroup::Light, {{{"Wobble", 0, 5, 1}, {"Grain", 0, 3, 1}, {"Speed", 0, 4, 1}}}, std::nullopt, R"(
+    {"tape", "Video tape", EffectGroup::Glitch, {{{"Wobble", 0, 5, 1}, {"Grain", 0, 3, 1}, {"Speed", 0, 4, 1}}}, std::nullopt, R"(
 vec4 effect(vec2 uv) {
     float wobble = (noise(vec2(floor(uv.y * 240.0), floor(time * 24.0))) - 0.5) * 0.006 * dial1;
     float band = smoothstep(0.03, 0.0, abs(fract(uv.y - time * 0.12 * dial3) - 0.5)) * 0.03;
@@ -165,7 +169,7 @@ vec4 effect(vec2 uv) {
     {"strobe", "Strobe", EffectGroup::Light, {{{"Speed", 0.5f, 20, 7, DialKind::Number}}}, Color{255, 255, 255}, R"(
 vec4 effect(vec2 uv) {
     vec4 color = at(uv);
-    float flash = step(0.5, fract(time * dial1)) * amount;
+    float flash = (since < 0.0 ? step(0.5, fract(time * dial1)) : step(since * dial1, 0.5)) * amount;
     return vec4(mix(color.rgb, ink * color.a, flash * 0.85), color.a);
 })"},
     {"snow", "Snow", EffectGroup::Pattern, {{{"Size", 0.4f, 3, 1}, {"Speed", 0, 4, 1}, {"Wind", -3, 3, 0}}}, Color{255, 255, 255}, R"(
@@ -274,7 +278,7 @@ vec4 effect(vec2 uv) {
     }
     return vec4(clamp(color.rgb + ink * min(light, 1.0) * amount * color.a, 0.0, color.a), color.a);
 })"},
-    {"screen", "Old screen", EffectGroup::Pattern, {{{"Bend", 0, 5, 1}, {"Lines", 0, 1, 1}}}, std::nullopt, R"(
+    {"screen", "Old screen", EffectGroup::Glitch, {{{"Bend", 0, 5, 1}, {"Lines", 0, 1, 1}}}, std::nullopt, R"(
 vec4 effect(vec2 uv) {
     vec2 p = (uv - 0.5) * 2.0;
     p *= 1.0 + dot(p, p) * 0.06 * amount * dial1;
@@ -558,11 +562,22 @@ vec4 effect(vec2 uv) {
 })"},
 };
 
-constexpr std::string_view kGroups[] = {"Light", "Edge", "Blur", "Warp", "Pattern", "3D", "Move", "Repeat", "Key", "Opacity"};  // as EffectGroup
+constexpr std::string_view kGroups[] = {"Beat", "Aura", "Glitch & CRT", "Light", "Edge", "Blur", "Warp", "Pattern", "3D", "Move", "Repeat", "Key", "Opacity"};  // as EffectGroup
+
+// In the order of the groups.
+std::vector<EffectEntry> allEffects() {
+    std::vector<EffectEntry> all;
+    for (const std::span<const EffectEntry> part : {beatEffects(), auraEffects(), glitchEffects(), std::span<const EffectEntry>(kEffects)}) all.insert(all.end(), part.begin(), part.end());
+    std::stable_sort(all.begin(), all.end(), [](const EffectEntry& a, const EffectEntry& b) { return a.group < b.group; });
+    return all;
+}
 
 }  // namespace
 
-std::span<const EffectEntry> effects() { return kEffects; }
+std::span<const EffectEntry> effects() {
+    static const std::vector<EffectEntry> kAll = allEffects();
+    return kAll;
+}
 const EffectEntry* findEffect(std::string_view id) { return findEntry(effects(), id); }
 std::span<const std::string_view> effectGroups() { return kGroups; }
 
@@ -571,6 +586,7 @@ timeline::EffectUse makeEffect(std::string_view id) {
     use.id = id;
     setStarts(use);
     if (const EffectEntry* entry = findEffect(id); entry != nullptr && entry->ink) use.color = *entry->ink;
+    if (const EffectEntry* entry = findEffect(id)) use.timing.by = entry->rhythm;
     return use;
 }
 

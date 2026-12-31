@@ -71,12 +71,14 @@ void dropEffectsBefore(Clip& clip, Micros local) {
     for (timeline::EffectUse& use : clip.look.effects) {
         if (use.from > 0) use.from = std::max<Micros>(use.from - local, 0);
         if (use.to != 0) use.to -= local;
+        timeline::movePoints(use.timing, local);
     }
 }
 void dropEffectsAfter(Clip& clip, Micros local) {
     std::erase_if(clip.look.effects, [local](const timeline::EffectUse& use) { return use.from >= local; });
     for (timeline::EffectUse& use : clip.look.effects) {
         if (use.to >= local) use.to = 0;
+        timeline::dropPointsAfter(use.timing, local);
     }
 }
 
@@ -398,6 +400,7 @@ void retime(Project& project, ClipId id, const std::function<void(MediaContent&)
         for (timeline::EffectUse& use : clip.look.effects) {
             use.from = moved(use.from);
             if (use.to != 0) use.to = std::max(moved(use.to), use.from + 1);
+            for (Micros& point : use.timing.points) point = moved(point);
         }
         fitFades(clip);
     };
@@ -452,7 +455,10 @@ Status freezeFrame(Project& project, ClipId id, Micros at, Micros duration, Clip
     content->curve.clear();
     timeline::forEachAnimated(frozen, [local = at - frozen.start](timeline::Animated& property) { property = property.at(local); });
     std::erase_if(frozen.look.effects, [local = at - frozen.start](const timeline::EffectUse& use) { return !use.covers(local); });
-    for (timeline::EffectUse& use : frozen.look.effects) use.from = use.to = 0;
+    for (timeline::EffectUse& use : frozen.look.effects) {
+        use.from = use.to = 0;
+        timeline::movePoints(use.timing, at - frozen.start);
+    }
     frozen.look.motion = {};
     frozen.sound = {};
     frozen.transition = {};

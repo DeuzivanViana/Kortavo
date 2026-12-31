@@ -20,6 +20,7 @@ constexpr float kSaidSize = 0.225f;
 constexpr Micros kBackdropFrom = 2 * kSecond, kBackdropStep = kSecond * 11 / 100;
 constexpr const char* kGrid = "mesh";
 constexpr float kCells = 9, kSampleLine = 0.009f;
+constexpr float kSinceHit = 0.08f;  // seconds, for effects with a rhythm
 
 bool needsBase(SampleKind kind) { return kind == SampleKind::Filter || kind == SampleKind::Effect || kind == SampleKind::Transition; }
 
@@ -151,9 +152,10 @@ render::FramePlan planFor(SampleKind kind, const std::string& id, int moment, co
         case SampleKind::Effect: {
             const timeline::EffectUse use = render::makeEffect(id);
             render::EffectNow effect{use.id, use.amount.base(), {use.dials[0].base(), use.dials[1].base(), use.dials[2].base()}, use.color, kMoment, kMoment / 2};
+            if (use.timing.by != timeline::Rhythm::Always) effect.since = kSinceHit;
             render::Layer layer = baseLayer(picture);
             // Those about the edge or the place of a clip need room around it.
-            if (needsRoom(render::findEffect(id)->group)) layer.scale = 0.6f;
+            if (needsRoom(render::findEffect(id)->group) || id.starts_with("aura")) layer.scale = 0.6f;
             // Half of what they take away at full strength.
             if (id == "wipe" || id == "dissolve") effect.amount = 0.5f;
             layer.effects.push_back(std::move(effect));

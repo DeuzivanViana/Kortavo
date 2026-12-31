@@ -11,6 +11,7 @@
 #include "timeline/animated.h"
 #include "timeline/grading.h"
 #include "timeline/path.h"
+#include "timeline/timing.h"
 
 namespace kortavo::timeline {
 
@@ -77,6 +78,7 @@ struct EffectUse {
     std::array<Animated, 3> dials{kNotSet, kNotSet, kNotSet};  // what they are is in its entry
     Color color{255, 255, 255};
     Micros from = 0, to = 0;  // the stretch of the clip that has it; with `to` 0, until the end
+    Timing timing{};          // whether it comes and goes with a rhythm
 
     bool covers(Micros local) const { return local >= from && (to == 0 || local < to); }
     bool operator==(const EffectUse&) const = default;

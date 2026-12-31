@@ -23,13 +23,16 @@ struct Dial {
     DialKind kind = DialKind::Part;
 };
 
-enum class EffectGroup { Light, Edge, Blur, Warp, Pattern, Depth, Move, Repeat, Key, Opacity };
+enum class EffectGroup { Beat, Aura, Glitch, Light, Edge, Blur, Warp, Pattern, Depth, Move, Repeat, Key, Opacity };
 
 // `code` defines `vec4 effect(vec2 uv)`. uv goes from 0 to 1, y down. Colors are multiplied by their alpha. It has:
 //   `vec4 at(vec2 uv)`, the picture, and `vec4 seen(vec2 uv)`, which is empty beyond its edges
 //   `amount`, 0 to 1; `dial1` to `dial3`, as `dials` says; `ink`, a color of the user's
 //   `time` and `left`: seconds since the effect began and until it ends
 //   `middle` and `extent`: where the clip is and half its size, in uv; `size` in pixels; `aspect`
+//   `since`, seconds since the last hit of its rhythm, below 0 without one, and `count`, which hit that was; `amount` is less by then
+//   `kept(rgb, alpha)`; `apart(uv, shift)`, red and blue beside it; `lightAround(uv, reach, least)` of what is bright, and
+//   `lighter(rgb, light)` with it; `bodyAround(uv, reach)`, how much of the picture is near
 //   `noise(vec2)` and `cloud(vec2)`, 0 to 1; `lumaOf(vec3)`; `towards(degrees)`, one canvas height that way, in uv
 //   `turned(uv, radians)` around the middle; `turnedAround(uv, radians, point)`; `inSpace(uv, back, aside)`, at() of the
 //   picture leaning into the depth
@@ -39,6 +42,7 @@ struct EffectEntry {
     std::array<Dial, 3> dials;
     std::optional<Color> ink;  // what it is at first; none: it has no use for one
     std::string_view code;
+    timeline::Rhythm rhythm = timeline::Rhythm::Always;  // what it follows at first
 };
 std::span<const EffectEntry> effects();
 const EffectEntry* findEffect(std::string_view id);

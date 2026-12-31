@@ -311,8 +311,9 @@ constexpr Tool kClipTools[] = {
     {Icon::Ungroup, "Ungroup", [](const Selected& s) { return s.isGroup(); }, apply<edit::ungroup>},
     {Icon::Split, "Split", nullptr, split},
     {Icon::Transform, "Transform", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::transform>},
-    {Icon::Lock, "Lock", [](const Selected& s) { return !s.project.isLocked(s.clip.id); }, toggleLock},
-    {Icon::Unlock, "Unlock", [](const Selected& s) { return s.project.isLocked(s.clip.id); }, toggleLock},
+    // The icon is what it is now, the word what a tap does.
+    {Icon::Unlock, "Lock", [](const Selected& s) { return !s.project.isLocked(s.clip.id); }, toggleLock},
+    {Icon::Lock, "Unlock", [](const Selected& s) { return s.project.isLocked(s.clip.id); }, toggleLock},
     {Icon::Link, "Link", [](const Selected& s) { return s.track != TrackKind::Main && !s.project.follows(s.clip.id); }, toggleFollow},
     {Icon::Unlink, "Unlink", [](const Selected& s) { return s.project.follows(s.clip.id); }, toggleFollow},
     {Icon::Select, "Select", nullptr, choose},
@@ -423,8 +424,9 @@ void ToolBar::draw(Painter& p, const Rect& rect) {
         x += place.w;
         if (!p.visible(place)) continue;
         const bool unlinked = tool->icon == Icon::Link && !session.project().linked;
+        const bool locked = tool->icon == Icon::Lock && clip != nullptr;
         const bool silent = tool->icon == Icon::Volume && clip != nullptr && clip->sound.muted;
-        drawTool(p, place, unlinked ? Icon::Unlink : silent ? Icon::Mute : tool->icon, tool->label, color::text, [this, tool] { tool->run(desk_); });
+        drawTool(p, place, unlinked ? Icon::Unlink : silent ? Icon::Mute : tool->icon, tool->label, locked ? color::accent : color::text, [this, tool] { tool->run(desk_); });
     }
 }
 

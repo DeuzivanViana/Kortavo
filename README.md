@@ -62,8 +62,10 @@ More of it, from the computer build:
   each on its own.
 - **Stabilizer**: finds out how the camera trembled and holds the picture still, as strongly as you like.
 - **Any format**: 9:16, 16:9, 1:1, 4:5 and more. A picture is seen whole, over its own blur or a color, or fills the screen.
-- **A stack of effects**: 70 of them in ten groups with a search, up to eight on a clip, one over the other. Each has its strength,
+- **A stack of effects**: 134 of them in thirteen groups with a search, up to eight on a clip, one over the other. Each has its strength,
   up to three settings that keyframes can move, a color, and the stretch of the clip it works on.
+- **Effects on the beat**: any effect can hit with the marks of Auto beat, with marks or points you set at the playhead, or so many times a second. Fifteen are
+  made for it, from a bloom to an impact frame, beside light and energy for edits and thirty more glitches and old screens.
 - **Looks**: 88 filters in eight groups, from print film and rolls of film to night, portraits and black and white, 11 color adjustments, color curves, eight hues to change by themselves, LUTs from `.cube` files, 107 transitions in ten groups between clips that touch, also overlays and texts, crop, masks, opacity and blend modes.
 - **Masks of any form**: six ready ones, from a split to a star, or a free one whose points you move, curve, add and cut holes with. The form itself changes from keyframe to keyframe, with a soft edge.
 - **Green screen of any color**: a pipette takes it from the picture, up to four tones of the same wall. By hue, which keeps hair and shadows, or by the

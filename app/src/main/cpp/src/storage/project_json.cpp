@@ -112,8 +112,11 @@ template <typename V>
 void describe(V& v, Is<Motion> auto& m) { v("in", m.in); v("out", m.out); v("loop", m.loop); v("inTime", m.inTime); v("outTime", m.outTime); v("blur", m.blur); }
 
 template <typename V>
+void describe(V& v, Is<Timing> auto& t) { v("by", t.by); v("rate", t.rate); v("every", t.every); v("lasts", t.lasts); v("shift", t.shift); v("points", t.points); }
+
+template <typename V>
 void describe(V& v, Is<EffectUse> auto& e) {
-    v("id", e.id); v("on", e.on); v("amount", e.amount); v("dials", e.dials); v("color", e.color); v("from", e.from); v("to", e.to);
+    v("id", e.id); v("on", e.on); v("amount", e.amount); v("dials", e.dials); v("color", e.color); v("from", e.from); v("to", e.to); v("timing", e.timing);
 }
 
 template <typename V>
@@ -238,6 +241,7 @@ constexpr int lastOf(Easing::Kind) { return static_cast<int>(Easing::Kind::Elast
 constexpr int lastOf(Fill) { return static_cast<int>(Fill::Radial); }
 constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Free); }
 constexpr int lastOf(KeyMethod) { return static_cast<int>(KeyMethod::Exact); }
+constexpr int lastOf(Rhythm) { return static_cast<int>(Rhythm::Points); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
 constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::RiseFall); }
@@ -579,6 +583,7 @@ void repair(const Project& project, Clip& clip, Ids& ids) {
     for (EffectUse& use : clip.look.effects) {
         use.from = std::clamp<Micros>(use.from, 0, kLongest);
         use.to = std::clamp<Micros>(use.to, 0, kLongest);
+        timeline::repair(use.timing);
     }
     if (auto* text = clip.as<TextContent>()) {
         text->text = validUtf8(text->text);

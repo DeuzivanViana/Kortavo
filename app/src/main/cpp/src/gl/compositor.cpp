@@ -470,6 +470,7 @@ TargetPool::Lent Compositor::withEffects(const std::vector<render::EffectNow>& e
         const Program& program = programOf("effect", *entry, effectShader);
         setTools(program.use(), effect.seconds, *changed);
         program.setTexture("picture", 0, picture->texture()).set("amount", effect.amount).set("left", effect.left);
+        program.set("since", effect.since).set("count", static_cast<float>(effect.count));
         program.set("dial1", effect.dials[0]).set("dial2", effect.dials[1]).set("dial3", effect.dials[2]);
         program.set("ink", unit(effect.color.r), unit(effect.color.g), unit(effect.color.b));
         program.set("middle", place.x, place.y).set("extent", place.width, place.height).draw();

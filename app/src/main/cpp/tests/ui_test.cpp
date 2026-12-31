@@ -814,13 +814,15 @@ TEST(effects_are_stacked_and_points_moved) {
     user.tap("Effects");
     CHECK(user.sees("No effects yet. Tap Add effect to choose one."));
     user.tap("Add effect");
-    user.tap("Glitch");
-    CHECK(user.sees("Add effect") && user.sees("Glitch"));  // in the list, not in its settings
+    user.tap("Aura");  // the group
+    user.tap("Aura copies");
+    CHECK(user.sees("Add effect") && user.sees("Aura copies"));  // in the list, not in its settings
     user.app.onKey(Key::Back);
     user.look();
     user.tap("Effects");
     CHECK(user.sees("Add effect"));  // a single one too
-    user.tap("Glitch");
+    user.tap("Aura copies");
+    for (int i = 0; i < 8 && !user.sees("Whole clip"); i++) user.swipe({196, 780}, {196, 700});
     CHECK(user.sees("Whole clip"));
     user.app.onKey(Key::Back);
     user.look();
@@ -1051,6 +1053,33 @@ TEST(the_beat_becomes_marks) {
     CHECK(user.seesMessage());  // there are none yet
     user.tap("Find the beat");
     CHECK(user.waitsFor("Every beat"));  // a plain tone has no beat, and nothing breaks
+}
+
+TEST(an_effect_gets_a_rhythm) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.addStar();
+    user.app.onKey(Key::Back);
+    user.look();
+    user.tap("Effects");
+    user.tap("Add effect");
+    user.tap("Zoom punch");
+    user.tap("Zoom punch");
+    const auto lookDown = [&](const std::string& text) {
+        for (int i = 0; i < 8 && !user.sees(text); i++) user.swipe({196, 780}, {196, 700});
+        return user.sees(text);
+    };
+    CHECK(lookDown("My points"));
+    CHECK(lookDown("Find the beat"));
+    user.tap("My points");
+    CHECK(lookDown("Point here"));
+    user.tap("Point here");
+    CHECK(user.sees("Remove this point"));
+    user.tap("Remove this point");
+    CHECK(user.sees("Point here"));
 }
 
 TEST(a_project_is_exported_from_its_menu) {

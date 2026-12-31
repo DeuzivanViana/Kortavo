@@ -595,7 +595,7 @@ void main() {
 std::string effectShader(const render::EffectEntry& effect) {
     return joined({kHeader, kTools, R"(
 uniform sampler2D picture;
-uniform float amount, dial1, dial2, dial3, left;
+uniform float amount, dial1, dial2, dial3, left, since, count;
 uniform vec3 ink;
 uniform vec2 middle, extent;
 vec4 at(vec2 p) { return texture(picture, p); }
@@ -610,6 +610,33 @@ vec2 turnedAround(vec2 p, float angle, vec2 around) {
 }
 vec2 turned(vec2 p, float angle) { return turnedAround(p, angle, middle); }
 )", kCloud, R"(
+// Color without more of it than its alpha allows.
+vec4 kept(vec3 rgb, float a) { return vec4(clamp(rgb, 0.0, a), a); }
+vec4 apart(vec2 p, vec2 shift) {
+    vec4 here = at(p), before = at(p - shift), after = at(p + shift);
+    return vec4(before.r, here.g, after.b, max(here.a, max(before.a, after.a)));
+}
+// The light of what is brighter than `least`, within `reach` canvas heights.
+vec3 lightAround(vec2 p, float reach, float least) {
+    vec3 sum = vec3(0.0);
+    float turn = noise(p * size) * 1.2;
+    for (int i = 0; i < 36; i++) {
+        float r = sqrt((float(i) + 0.5) / 36.0) * reach, angle = float(i) * 2.39996 + turn;
+        vec3 near = at(p + vec2(cos(angle) / aspect, sin(angle)) * r).rgb;
+        sum += near * smoothstep(least, min(least + 0.4, 1.0), lumaOf(near));
+    }
+    return sum / 36.0;
+}
+vec3 lighter(vec3 rgb, vec3 light) { return rgb + light - rgb * light; }
+// How much of the picture lies around a place outside of it.
+float bodyAround(vec2 p, float reach) {
+    float sum = 0.0, turn = noise(p * size) * 6.28319;
+    for (int i = 0; i < 28; i++) {
+        float r = sqrt((float(i) + 0.5) / 28.0) * reach, angle = float(i) * 2.39996 + turn;
+        sum += at(p + vec2(cos(angle) / aspect, sin(angle)) * r).a;
+    }
+    return sum / 28.0;
+}
 // The ray through `p`, from one and a half canvas heights away, meets the leaning picture.
 vec4 inSpace(vec2 p, float back, float aside) {
     vec3 ray = vec3((p - middle) * vec2(aspect, 1.0), 1.5);

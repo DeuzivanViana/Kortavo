@@ -86,6 +86,8 @@ struct EffectNow {
     std::array<float, 3> dials{};
     Color color;
     float seconds = 0, left = 0;  // since it began, and until it ends
+    float since = -1;             // since its last hit; below 0: it has no rhythm
+    int count = 0;                // which hit that was
 };
 
 // Where the matte of a layer's picture is, and what is done with its edge.

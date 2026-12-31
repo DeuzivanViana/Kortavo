@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -13,6 +14,13 @@ namespace {
 
 using timeline::Clip;
 using timeline::EffectUse;
+
+// Two places after the point.
+std::string decimalText(float value) {
+    const long hundredths = std::lround(std::fabs(value) * 100);
+    const std::string rest = std::to_string(hundredths % 100);
+    return (value < 0 && hundredths > 0 ? "-" : "") + std::to_string(hundredths / 100) + (rest.size() < 2 ? ".0" : ".") + rest;
+}
 
 constexpr float kRow = 42;
 constexpr Micros kShortest = kSecond / 20;  // of a stretch
@@ -178,6 +186,7 @@ private:
         if (entry != nullptr && entry->ink) {
             drawColors(p, desk_, rows.row(44), use.color, colors_, [this](Color to) { apply([to, at = open_](Clip& c) { c.look.effects[at].color = to; }); });
         }
+        drawRhythm(p, rows);
         drawStretch(p, rows.row(48));
         Rect buttons = rows.row(40).inset(0, p.u(3));
         const float gap = p.u(8), width = (buttons.w - 2 * gap) / 3;
@@ -186,6 +195,56 @@ private:
         p.button(buttons.cutLeft(width), "Until here", [this] { stretch(stretchOf(stack()[open_]).first, session().playhead() - clip().start); });
         buttons.cutLeft(gap);
         p.button(buttons, "Whole clip", [this] { stretch(0, clip().duration); });
+    }
+
+    // ---------------------------------------------------------------- when it hits
+
+    void changeTiming(const std::function<void(timeline::Timing&)>& change) const {
+        apply([&change, at = open_](Clip& c) { change(c.look.effects[at].timing); });
+    }
+    void tuneTiming(Painter& p, const Rect& row, std::string_view name, float timeline::Timing::* member, const SliderRange& range, std::string_view unit) const {
+        const float now = stack()[open_].timing.*member;
+        tune(p, row, name, now, range, decimalText(now) + std::string(unit), [at = open_, member](Clip& c, Micros, float to) { c.look.effects[at].timing.*member = to; });
+    }
+
+    void drawRhythm(Painter& p, Column& rows) {
+        static constexpr std::array<std::string_view, 4> kWays{"Always", "Speed", "Beat marks", "My points"};  // as timeline::Rhythm
+        static constexpr std::array<int, 4> kEvery{1, 2, 4, 8};
+        static constexpr std::array<std::string_view, 4> kEveryNames{"Every mark", "2nd", "4th", "8th"};
+        const timeline::Timing& timing = stack()[open_].timing;
+        Rect row = rows.row(42).inset(0, p.u(3));
+        p.label(row.cutLeft(p.u(50)), "Hits", Font::Small, color::muted);
+        p.chips(row, kWays, static_cast<int>(timing.by), ways_, [this](int i) { changeTiming([i](timeline::Timing& t) { t.by = static_cast<timeline::Rhythm>(i); }); });
+        if (timing.by == timeline::Rhythm::Always) return;
+
+        const bool noMarks = timing.by == timeline::Rhythm::Marks && session().project().markers.empty();
+        if (noMarks) {
+            p.label(rows.row(22), "No marks yet, so it goes by its speed", Font::Small, color::faint);
+            p.button(rows.row(40).inset(0, p.u(3)), "Find the beat", [this] { desk_.open(rhythm(desk_)); }, ButtonStyle::Plain, Icon::Beat);
+        }
+        if (timing.by == timeline::Rhythm::Speed || noMarks) tuneTiming(p, rows.row(), "Speed", &timeline::Timing::rate, {timeline::kSlowestRate, timeline::kFastestRate, 2}, "/s");
+        if (timing.by == timeline::Rhythm::Marks && !noMarks) {
+            const auto now = std::find(kEvery.begin(), kEvery.end(), timing.every);
+            p.chips(rows.row(40).inset(0, p.u(3)), kEveryNames, now == kEvery.end() ? -1 : static_cast<int>(now - kEvery.begin()), every_,
+                    [this](int i) { changeTiming([i](timeline::Timing& t) { t.every = kEvery[static_cast<size_t>(i)]; }); });
+        }
+        if (timing.by == timeline::Rhythm::Points) drawPoints(p, rows.row(40).inset(0, p.u(3)), timing);
+        tuneTiming(p, rows.row(), "Lasts", &timeline::Timing::lasts, {timeline::kShortestHit, timeline::kLongestHit, 0.4f}, " s");
+        tuneTiming(p, rows.row(), "Later", &timeline::Timing::shift, {-timeline::kMostShift, timeline::kMostShift, 0}, " s");
+    }
+
+    // Those of this effect alone, set where the playhead is.
+    void drawPoints(Painter& p, Rect row, const timeline::Timing& timing) {
+        constexpr Micros kReach = kSecond / 20;
+        const bool there = std::any_of(timing.points.begin(), timing.points.end(), [at = local()](Micros point) { return std::abs(point - at) <= kReach; });
+        const Rect clear = row.cutRight(p.u(44));
+        row.cutRight(p.u(8));
+        p.button(row, there ? "Remove this point" : "Point here", [this] {
+            if (!clip().covers(session().playhead())) return session().say("Move the playhead over the clip first");
+            if (stack()[open_].timing.points.size() >= timeline::kMostPoints) return session().say("An effect can have 500 points");
+            changeTiming([at = local()](timeline::Timing& t) { timeline::togglePoint(t, at, kReach); });
+        }, there ? ButtonStyle::Plain : ButtonStyle::Accent, there ? Icon::Delete : Icon::Add);
+        p.button(clear, Icon::Reset, "Remove all points", [this] { changeTiming([](timeline::Timing& t) { t.points.clear(); }); });
     }
 
     void reset() const {
@@ -228,6 +287,11 @@ private:
         p.canvas.fill(bar, color::raised, p.u(radius::small));
         const Rect part{placeOf(from), bar.y, placeOf(to) - placeOf(from), bar.h};
         p.canvas.fill(part, color::accent.withAlpha(0.45f), p.u(radius::small));
+        if (const timeline::Timing& timing = stack()[open_].timing; timing.by == timeline::Rhythm::Points) {
+            for (const Micros point : timing.points) {
+                if (point >= 0 && point <= clip().duration) p.canvas.fill({placeOf(point) - p.u(1), bar.y, p.u(2), bar.h}, color::marker, 0);
+            }
+        }
         const float now = placeOf(local());
         p.canvas.fill({now - p.u(0.8f), bar.y - p.u(3), p.u(1.6f), bar.h + p.u(6)}, color::bright, 0);
         const auto drag = [&](const Rect& touch, bool movesFrom, bool movesTo) {
@@ -297,7 +361,7 @@ private:
     Page page_ = Page::Stack;
     Front front_{host(), engine::SampleKind::Effect};
     size_t open_ = 0;
-    Scroll list_, settings_, colors_, groups_, tiles_;
+    Scroll list_, settings_, colors_, groups_, tiles_, ways_, every_;
     float listLength_ = 0, settingsLength_ = 0;
     int group_ = 0;
     bool searches_ = false;

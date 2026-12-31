@@ -3,6 +3,7 @@
 #include <set>
 
 #include "check.h"
+#include "edit/groups.h"
 #include "edit/masks.h"
 #include "edit/points.h"
 #include "render/scopes.h"
@@ -437,6 +438,63 @@ TEST(transitions_are_found_in_their_groups) {
     }
     CHECK(std::all_of(found.begin(), found.end(), [](int count) { return count > 0; }));
     CHECK(std::is_sorted(transitions().begin(), transitions().end(), [](const TransitionEntry& a, const TransitionEntry& b) { return a.group < b.group; }));
+}
+
+TEST(effects_hit_with_the_marks_with_points_or_by_speed) {
+    samples::ThreeClips s;
+    timeline::EffectUse use = makeEffect("hit-bloom");
+    CHECK(use.timing.by == timeline::Rhythm::Marks && makeEffect("blur").timing.by == timeline::Rhythm::Always);
+    use.amount = 1.0f;
+    const auto now = [&](Micros time) {
+        s.project.clip(s.b)->look.effects = {use};
+        const FramePlan plan = planFrame(s.project, time);
+        return layerAt(plan, 0).effects.at(0);
+    };
+    const Micros start = s.project.clip(s.b)->start;
+    CHECK_EQ(1.0f, now(start).amount);  // without marks by speed: two in a second
+    CHECK(now(start + kSecond * 4 / 10).amount < 0.02f && now(start + kSecond / 2).amount > 0.99f);
+    // Marks are times of the movie, not of the clip.
+    s.project.markers = {start + kSecond, start + 2 * kSecond, start + 3 * kSecond};
+    CHECK_EQ(0.0f, now(start + kSecond / 2).amount);
+    CHECK(now(start + kSecond).amount == 1 && now(start + kSecond).since == 0 && now(start + 2 * kSecond).count == 1);
+    use.timing.every = 2;
+    CHECK(now(start + 2 * kSecond).amount < 0.01f && now(start + 3 * kSecond).amount == 1);
+    use.timing.shift = -0.5f;
+    CHECK_EQ(1.0f, now(start + 5 * kSecond / 2).amount);
+    // Points are times of the clip.
+    use.timing = {.by = timeline::Rhythm::Points, .points = {kSecond / 4}};
+    CHECK(now(start).amount == 0 && now(start + kSecond / 4).amount == 1);
+    use.timing = {};
+    CHECK(now(start).amount == 1 && now(start).since < 0);
+}
+
+TEST(inside_of_a_group_effects_hit_with_the_marks_of_the_movie) {
+    timeline::Project project;
+    const auto text = edit::addClip(project, timeline::TextContent{"a", {}, {}, {}}, 2 * kSecond, 4 * kSecond);
+    timeline::EffectUse use = makeEffect("hit-flash");
+    use.amount = 1.0f;
+    project.clip(text)->look.effects = {use};
+    project.markers = {3 * kSecond};
+    timeline::ClipId group = timeline::ClipId::None;
+    CHECK(edit::makeGroup(project, {text}, "Group", &group).ok());
+    const auto strength = [&](Micros time) {
+        const FramePlan plan = planFrame(project, time);
+        for (const Step& step : plan.steps) {
+            if (const auto* draw = std::get_if<DrawLayer>(&step)) {
+                if (const auto* inside = std::get_if<GroupSource>(&draw->layer.source)) return layerAt(*inside->plan, 0).effects.at(0).amount;
+            }
+        }
+        return -1.0f;
+    };
+    CHECK_EQ(0.0f, strength(5 * kSecond / 2));
+    CHECK_EQ(1.0f, strength(3 * kSecond));
+}
+
+TEST(there_are_effects_for_the_beat_for_edits_and_glitches) {
+    const auto count = [](EffectGroup group) { return std::count_if(effects().begin(), effects().end(), [group](const EffectEntry& entry) { return entry.group == group; }); };
+    CHECK(count(EffectGroup::Beat) + count(EffectGroup::Aura) >= 25);
+    CHECK(count(EffectGroup::Glitch) >= 28);
+    CHECK_EQ(static_cast<size_t>(EffectGroup::Opacity) + 1, effectGroups().size());
 }
 
 TEST(effects_lie_one_over_the_other_for_their_stretch) {
