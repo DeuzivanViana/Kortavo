@@ -196,7 +196,7 @@ TEST(a_split_of_a_cleaned_voice_is_not_heard) {
     }
     std::vector<timeline::ClipId> ids;
     timeline::forEachClip(cut.project.tracks, [&](const timeline::Clip& clip) { ids.push_back(clip.id); });
-    for (const timeline::ClipId id : ids) edit::split(cut.project, id, kSecond);
+    for (const timeline::ClipId id : ids) CHECK(edit::split(cut.project, id, kSecond).ok());
     CHECK(whole.heard(0, 2 * kSecond) == cut.heard(0, 2 * kSecond));
 }
 
