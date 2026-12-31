@@ -18,3 +18,5 @@ program, which would also shrink the timeline and the bar of tools.
 - A panel with several pages leads back from its title, like panels opened from another (`Panel::pageBefore`).
 - "Mute videos" is lit, has another icon and says "Videos muted" when every video of the main track that has sound is muted.
   The Volume tool of a muted clip has the same icon.
+- The format is the first of the utilities, not in the bar; the export icon has nothing behind it (`ButtonStyle::Bare`).
+- The settings do not explain what their names already say.

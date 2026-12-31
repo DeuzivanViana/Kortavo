@@ -104,6 +104,7 @@ void Painter::iconButton(const Rect& rect, Icon what, Action action, Color color
 
 std::pair<Rect, Color> Painter::face(const Rect& rect, ButtonStyle style) {
     const Rect seen = rect.inset(0, std::max((rect.h - u(size::face)) / 2, 0.0f));
+    if (style == ButtonStyle::Bare) return {seen, color::accent};
     canvas.fill(seen, style == ButtonStyle::Accent ? color::accent : color::raised, u(radius::medium));
     return {seen, style == ButtonStyle::Danger ? color::danger : style == ButtonStyle::Accent ? color::onAccent : color::text};
 }

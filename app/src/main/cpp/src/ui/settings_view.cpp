@@ -97,8 +97,6 @@ void SettingsView::drawEditing(Painter& p, const Rect& rect) {
     toggle("Where TikTok and Reels put their buttons", &Preferences::safeAreas);
     static constexpr std::array<std::string_view, 3> kPreviews{"Automatic", "Original", "Fast"};  // as Preferences::Preview
     choice(p, rows, "Quality of the preview", kPreviews, static_cast<int>(now.preview), previews_, [](Preferences& to, int i) { to.preview = static_cast<Preferences::Preview>(i); });
-    p.paragraph(rows.row(44), "Automatic and Fast show small copies of large videos. The exported movie is always made from the originals.", Font::Small, color::faint);
-
     rows.row(kEnd);
 }
 
@@ -115,7 +113,6 @@ void SettingsView::drawPhone(Painter& p, const Rect& rect) {
     Column rows(p, rect, scroll_, length_);
     storage::PreferencesFile& file = host_.tools().preferences;
     p.toggle(rows.row(44), "Limit the app to 60 FPS", file.get().sixtyFrames, [&file] { file.change([](Preferences& to) { to.sixtyFrames = !to.sixtyFrames; }); });
-    p.paragraph(rows.row(52), "Saves battery on screens of 90 or 120 Hz. Only for the app itself: movies are exported with as many frames as you choose.", Font::Small, color::faint);
     const auto fact = [&](std::string_view name, const std::string& value) {
         Rect row = rows.row(34);
         p.label(row.cutLeft(p.u(110)), name, Font::Small, color::muted);

@@ -390,9 +390,11 @@ TEST(a_new_project_has_the_format_that_was_chosen) {
     user.device.phone.choice = {{"content://1", "video.mp4"}};
     user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
-    CHECK(user.sees("1:1"));  // though the video is a wide one
     user.app.onKey(Key::Back);
     user.look();
+    timeline::Project kept;
+    CHECK(user.device.store.load(user.device.store.list().front().id, kept).ok());
+    CHECK(kept.canvas.ratioWidth == 1 && kept.canvas.ratioHeight == 1);  // though the video is a wide one
     CHECK(user.sees("Continue") && !user.sees("New project"));
 }
 
@@ -1220,7 +1222,8 @@ TEST(any_color_is_found_in_a_panel_of_its_own) {
     user.device.phone.choice = {{"content://1", "video.mp4"}};
     user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
-    user.tap("16:9");
+    user.tap(Icon::Settings);
+    user.tap("Format");
     CHECK(user.sees("Blurred"));
     const Point wheel{30, user.placeOf("Blurred").y + 44};
     user.tap(wheel);

@@ -36,7 +36,7 @@ struct Reading {
 std::optional<float> numberIn(std::string_view text);
 
 enum class Side { Left, Center, Right };
-enum class ButtonStyle { Accent, Plain, Danger };
+enum class ButtonStyle { Accent, Plain, Danger, Bare };  // Bare: nothing behind it
 
 struct SliderRange {
     float from = 0, to = 1;

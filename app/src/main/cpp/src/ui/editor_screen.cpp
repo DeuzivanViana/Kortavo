@@ -294,7 +294,7 @@ void EditorScreen::drawBar(Painter& p, Rect rect) {
     if (session_.inGroup()) return drawGroupBar(p, rect);
     p.iconButton(rect.cutLeft(p.u(size::bar)), Icon::Back, [this] { leave(); });
     rect.cutRight(p.u(8));
-    p.button(rect.cutRight(p.u(42)).inset(0, p.u(8)), Icon::Export, "Export", [this] {
+    p.button(rect.cutRight(p.u(42)), Icon::Export, "Export", [this] {
         if (session_.project().duration() == 0) {
             session_.say("Add a video or a photo first");
             return;
@@ -302,12 +302,8 @@ void EditorScreen::drawBar(Painter& p, Rect rect) {
         closePanel();
         session_.pause();
         export_ = std::make_unique<ExportSheet>(host_, session_, [this] { oldExport_ = std::move(export_); });
-    }, ButtonStyle::Accent);
+    }, ButtonStyle::Bare);
     p.iconButton(rect.cutRight(p.u(38)), Icon::Settings, [this] { open(panels::utilities(*this)); });
-    const timeline::Canvas& canvas = session_.project().canvas;
-    const std::string ratio = std::to_string(canvas.ratioWidth) + ":" + std::to_string(canvas.ratioHeight);
-    p.button(rect.cutRight(p.u(56)).inset(0, p.u(8)), ratio, [this] { open(panels::canvas(*this)); }, ButtonStyle::Plain);
-    rect.cutRight(p.u(6));
     p.label(rect, session_.project().name);
 }
 
