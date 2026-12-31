@@ -31,6 +31,8 @@ const Property& property(std::string_view id);
 // Of an effect by its place in the stack: how strong it is, and its dials.
 const Property& effectAmount(size_t place);
 const Property& effectDial(size_t place, size_t dial);
+// Of the colors around one of kHues: 0 for the hue, 1 for the saturation, 2 for the lightness.
+const Property& hueShift(size_t hue, size_t number);
 
 // Those, and the points of a path.
 template <typename Change>

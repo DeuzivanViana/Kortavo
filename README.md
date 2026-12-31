@@ -63,7 +63,7 @@ More of it, from the computer build:
 - **Any format**: 9:16, 16:9, 1:1, 4:5 and more. A picture is seen whole, over its own blur or a color, or fills the screen.
 - **A stack of effects**: 70 of them in ten groups with a search, up to eight on a clip, one over the other. Each has its strength,
   up to three settings that keyframes can move, a color, and the stretch of the clip it works on.
-- **Looks**: 88 filters in eight groups, from print film and rolls of film to night, portraits and black and white, 11 color adjustments, 107 transitions in ten groups between clips that touch, also overlays and texts, crop, masks, opacity and blend modes.
+- **Looks**: 88 filters in eight groups, from print film and rolls of film to night, portraits and black and white, 11 color adjustments, color curves, eight hues to change by themselves, LUTs from `.cube` files, 107 transitions in ten groups between clips that touch, also overlays and texts, crop, masks, opacity and blend modes.
 - **Green screen of any color**: a pipette takes it from the picture, up to four tones of the same wall. By hue, which keeps hair and shadows, or by the
   exact color, with the matte to look at, its black and white, shrink, feather, and the light of the wall taken off. Keyframes move all of it.
 - **Any color, everywhere**: an area, a hue strip, hex, RGB or HSV, a pipette on the preview, and your own colors kept for every project.

@@ -4,7 +4,7 @@
 #include <memory>
 #include <utility>
 
-#include "engine/model_shelf.h"
+#include "engine/shelves.h"
 #include "media/frame_provider.h"
 #include "media/media_library.h"
 #include "render/frame_plan.h"
@@ -14,10 +14,11 @@ namespace kortavo::engine {
 // Every picture at exactly its time, waiting for the decoder: for exports and thumbnails.
 class ExactFrames final : public media::FrameProvider {
 public:
-    ExactFrames(media::MediaLibrary& library, const timeline::Project& project) : library_(library), project_(project), models_(library) {}
+    ExactFrames(media::MediaLibrary& library, const timeline::Project& project) : library_(library), project_(project), models_(modelShelf(library)), luts_(lutShelf()) {}
 
     media::FramePtr frame(timeline::ClipId clip, timeline::AssetId asset, Micros time) override;
     media::ModelPtr model(timeline::AssetId asset) override;
+    media::LutPtr lut(timeline::AssetId asset) override;
     // Pictures from about the time, which come much faster: see VideoReader::frameNear().
     void beNear(bool near) { near_ = near; }
     // Whether a picture could not be had since the last call.
@@ -31,6 +32,7 @@ private:
     std::map<timeline::ClipId, std::unique_ptr<media::VideoReader>> readers_;
     std::map<timeline::AssetId, media::FramePtr> images_;
     ModelShelf models_;
+    LutShelf luts_;
     bool near_ = false, missed_ = false;
 };
 

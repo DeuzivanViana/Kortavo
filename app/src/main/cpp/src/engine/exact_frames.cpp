@@ -31,6 +31,11 @@ media::ModelPtr ExactFrames::model(timeline::AssetId id) {
     return model;
 }
 
+media::LutPtr ExactFrames::lut(timeline::AssetId id) {
+    const timeline::Asset* asset = project_.asset(id);
+    return asset == nullptr ? nullptr : luts_.wait(asset->path);
+}
+
 void ExactFrames::keepOnly(const render::FramePlan& plan) {
     const std::vector<render::NeededFrame> needed = render::neededFrames(plan);
     std::erase_if(readers_, [&](const auto& reader) {

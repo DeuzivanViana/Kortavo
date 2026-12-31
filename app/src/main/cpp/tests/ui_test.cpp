@@ -120,6 +120,10 @@ public:
         const WrittenCanvas::Text* found = find(text);
         return found == nullptr ? Point{} : found->at;
     }
+    Point placeOf(Icon icon) const {
+        const std::pair<Icon, Point>* found = find(icon);
+        return found == nullptr ? Point{} : found->second;
+    }
     // The icon in the same line as `text`.
     void tapIconBeside(const std::string& text, Icon icon) {
         const float y = placeOf(text).y;
@@ -1381,6 +1385,37 @@ TEST(a_green_screen_takes_its_colors_from_the_picture) {
     user.app.onKey(Key::Undo);  // also of the switch: it came with the color
     user.look();
     CHECK(user.sees("Take it from the picture"));
+}
+
+TEST(curves_hues_and_luts_are_in_the_adjust_panel) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Adjust");
+    CHECK(user.sees("Exposure"));
+    user.tap("Curves");
+    CHECK(user.sees(Icon::Reset) && !user.sees(Icon::Delete));
+    const Point reset = user.placeOf(Icon::Reset);
+    user.swipe({reset.x - 200, reset.y + 90}, {reset.x - 200, reset.y + 50});  // pulls a new point up
+    CHECK(user.sees(Icon::Delete));
+    user.tap("Colors");
+    CHECK(user.sees("Hue") && user.sees("Saturation") && user.sees("Lightness"));
+    user.tap("LUT");
+    user.device.phone.choice = {{"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n", "Teal.cube"}};
+    user.tap("Open a .cube file");
+    CHECK(user.waitsFor("Teal.cube"));
+    user.app.onPause();
+    fakes::finish(user.app.background());
+    timeline::Project saved;
+    CHECK(user.device.store.load(user.device.store.list().front().id, saved).ok());
+    const timeline::Look* look = nullptr;
+    timeline::forEachClip(saved.tracks, [&](const timeline::Clip& clip) {
+        if (clip.as<timeline::EffectContent>() != nullptr) look = &clip.look;
+    });
+    CHECK(look != nullptr && look->grading.lut != timeline::AssetId::None);
+    CHECK(look != nullptr && look->grading.curves[0].size() == 3 && look->grading.curves[0][1].y > look->grading.curves[0][1].x);
 }
 
 TEST(filters_are_found_by_their_group) {

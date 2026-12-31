@@ -1,6 +1,7 @@
 #include "ui/property_view.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 
@@ -40,6 +41,8 @@ PropertyView::PropertyView(const timeline::Property& property, const timeline::C
         if (!property.id.starts_with("pattern-dial-")) return;
         if (pattern != nullptr) dial = pattern->dials[numberAt(13)];
     } else {
+        static constexpr std::array<std::string_view, timeline::kHues.size()> kHueNames{"Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"};
+        if (property.id.starts_with("hue-")) owner = kHueNames[numberAt(4)];
         return;
     }
     label = dial.label;

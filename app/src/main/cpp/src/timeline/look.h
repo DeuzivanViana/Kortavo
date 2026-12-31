@@ -9,6 +9,7 @@
 
 #include "base/color.h"
 #include "timeline/animated.h"
+#include "timeline/grading.h"
 
 namespace kortavo::timeline {
 
@@ -141,6 +142,7 @@ struct Look {
     Transform transform;
     Crop crop;
     AdjustmentsOf<Animated> adjust;
+    GradingOf<Animated> grading;
     StyledOf<Animated> filter;
     std::vector<EffectUse> effects;  // the first one works on the picture, each other on what the one before made
     MaskOf<Animated> mask;

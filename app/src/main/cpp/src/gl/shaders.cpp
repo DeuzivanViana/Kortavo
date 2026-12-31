@@ -151,6 +151,12 @@ uniform float gradeContrast, gradeSaturation, gradeAmount;
 uniform vec3 halo, redFrom, greenFrom, blueFrom, shadowTint, highlightTint;
 uniform float curve, vibrance, density, skinSpared, gradeGrain;
 
+uniform int curved, shifted;  // 1: the curves, and the shifts of the hues, do something
+uniform sampler2D tones;      // the curves in the first row, the shifts in the second
+uniform highp sampler3D lut;
+uniform float lutAmount, lutSize;
+uniform vec3 lutFrom, lutTo;  // the colors at its corners
+
 uniform int maskShape;   // 0: none
 uniform vec4 maskPlace;  // x, y, size, angle
 uniform float maskFeather, maskInverted;
@@ -209,6 +215,29 @@ vec3 adjusted(vec3 c) {
 }
 
 float strongest(vec3 c) { return max(c.r, max(c.g, c.b)); }
+
+vec3 looked(vec3 c) {
+    vec3 place = clamp((c - lutFrom) / (lutTo - lutFrom), 0.0, 1.0);
+    return mix(c, texture(lut, (place * (lutSize - 1.0) + 0.5) / lutSize).rgb, lutAmount);
+}
+
+vec3 toneOf(float at, float row) { return texture(tones, vec2((at * 255.0 + 0.5) / 256.0, row)).rgb; }
+
+vec3 throughCurves(vec3 c) { return vec3(toneOf(c.r, 0.25).r, toneOf(c.g, 0.25).g, toneOf(c.b, 0.25).b); }
+
+vec3 withHuesShifted(vec3 c) {
+    float high = strongest(c), low = -strongest(-c), range = high - low;
+    if (range < 0.004) return c;
+    float hue = (high == c.r ? mod((c.g - c.b) / range, 6.0) : high == c.g ? (c.b - c.r) / range + 2.0 : (c.r - c.g) / range + 4.0) / 6.0;
+    vec3 shift = toneOf(hue, 0.75);
+    // What is nearly grey has a hue only by chance.
+    float counts = smoothstep(0.02, 0.12, range);
+    hue += shift.x * counts / 12.0;  // up to 30 degrees
+    vec3 pure = clamp(abs(fract(hue + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+    c = low + range * pure;
+    c = mix(vec3(lumaOf(c)), c, max(1.0 + shift.y * counts, 0.0));
+    return clamp(c * exp2(shift.z * 1.3 * counts * range / high), 0.0, 1.0);
+}
 
 // The light of bright places, spread out.
 vec3 spread() {
@@ -343,7 +372,10 @@ void main() {
         alpha *= matte(c);
         rgb = withoutSpill(rgb);
     }
+    if (lutAmount > 0.0) rgb = looked(clamp(rgb, 0.0, 1.0));
     rgb = clamp(adjusted(rgb), 0.0, 1.0);
+    if (curved > 0) rgb = throughCurves(rgb);
+    if (shifted > 0) rgb = withHuesShifted(rgb);
     if (gradeAmount > 0.0) rgb = graded(rgb);  // most pictures have no filter
     if (vignette > 0.0) rgb *= 1.0 - vignette * smoothstep(0.35, 0.95, length((uv - 0.5) * vec2(1.25)));
     if (grain > 0.0) rgb += grained() * grain * 0.35;

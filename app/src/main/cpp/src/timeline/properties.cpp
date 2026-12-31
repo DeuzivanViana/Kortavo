@@ -20,6 +20,9 @@ Animated* flat(Clip& clip) { return clip.as<ModelContent>() == nullptr ? place<m
 template <Animated AdjustmentsOf<Animated>::* member>
 Animated* adjust(Clip& clip) { return clip.as<TextContent>() == nullptr && !isCamera(clip) ? &(clip.look.adjust.*member) : nullptr; }
 
+template <size_t hue, Animated HueShiftOf<Animated>::* member>
+Animated* shift(Clip& clip) { return clip.as<TextContent>() == nullptr && !isCamera(clip) ? &(clip.look.grading.hues[hue].*member) : nullptr; }
+
 template <Animated MaskOf<Animated>::* member>
 Animated* mask(Clip& clip) { return clip.as<TextContent>() == nullptr && clip.as<EffectContent>() == nullptr && clip.as<ModelContent>() == nullptr && !isCamera(clip) ? &(clip.look.mask.*member) : nullptr; }
 
@@ -77,6 +80,8 @@ constexpr Property kProperties[] = {
     {"volume", "Volume", 0, 2, 1, Unit::Percent, [](Clip& clip) { return clip.as<MediaContent>() == nullptr && clip.as<GroupContent>() == nullptr ? nullptr : &clip.sound.volume; }},
 
     {"filter", "Filter", 0, 1, 0, Unit::Percent, [](Clip& clip) { return &clip.look.filter.amount; }, [](const Clip& clip) { return !clip.look.filter.id.empty(); }},
+
+    {"lut", "LUT", 0, 1, 0, Unit::Percent, [](Clip& clip) { return &clip.look.grading.lutAmount; }, [](const Clip& clip) { return clip.look.grading.lut != AssetId::None; }},
 
     {"width", "Width", 0.01f, 2, 0.3f, Unit::Percent, shape<&ShapeContent::width>},
     {"height", "Height", 0.01f, 2, 0.3f, Unit::Percent, shape<&ShapeContent::height>},
@@ -186,9 +191,35 @@ void addEffect(std::vector<Property>& all) {
     all.push_back({ids[3], "Dial 3", 0, 1, 0, Unit::Percent, dialOf<place, 2>});
 }
 
+// ---------------------------------------------------------------- the hues
+
+constexpr size_t kOfHue = 3;  // numbers of one hue
+constexpr std::string_view kHueIds[kHues.size()][kOfHue] = {
+    {"hue-1-turn", "hue-1-saturation", "hue-1-lightness"}, {"hue-2-turn", "hue-2-saturation", "hue-2-lightness"}, {"hue-3-turn", "hue-3-saturation", "hue-3-lightness"},
+    {"hue-4-turn", "hue-4-saturation", "hue-4-lightness"}, {"hue-5-turn", "hue-5-saturation", "hue-5-lightness"}, {"hue-6-turn", "hue-6-saturation", "hue-6-lightness"},
+    {"hue-7-turn", "hue-7-saturation", "hue-7-lightness"}, {"hue-8-turn", "hue-8-saturation", "hue-8-lightness"},
+};
+
+// Two dozen numbers, of which most clips change none: only those that do something are among all that can move.
+template <size_t hue, Animated HueShiftOf<Animated>::* member>
+bool isShifted(const Clip& clip) {
+    const Animated& value = clip.look.grading.hues[hue].*member;
+    return value.isAnimated() || value.base() != 0;
+}
+
+template <size_t hue>
+void addHue(std::vector<Property>& all) {
+    using Shift = HueShiftOf<Animated>;
+    const auto& ids = kHueIds[hue];
+    all.push_back({ids[0], "Hue", -1, 1, 0, Unit::Signed, shift<hue, &Shift::hue>, isShifted<hue, &Shift::hue>});
+    all.push_back({ids[1], "Saturation", -1, 1, 0, Unit::Signed, shift<hue, &Shift::saturation>, isShifted<hue, &Shift::saturation>});
+    all.push_back({ids[2], "Lightness", -1, 1, 0, Unit::Signed, shift<hue, &Shift::lightness>, isShifted<hue, &Shift::lightness>});
+}
+
 std::vector<Property> allProperties() {
     std::vector<Property> all(std::begin(kProperties), std::end(kProperties));
     [&]<size_t... places>(std::index_sequence<places...>) { (addEffect<places>(all), ...); }(std::make_index_sequence<kMostEffects>{});
+    [&]<size_t... hues>(std::index_sequence<hues...>) { (addHue<hues>(all), ...); }(std::make_index_sequence<kHues.size()>{});
     return all;
 }
 
@@ -201,6 +232,7 @@ std::span<const Property> properties() {
 
 const Property& effectAmount(size_t place) { return properties()[std::size(kProperties) + place * kEach]; }
 const Property& effectDial(size_t place, size_t dial) { return properties()[std::size(kProperties) + place * kEach + 1 + dial]; }
+const Property& hueShift(size_t hue, size_t number) { return properties()[std::size(kProperties) + kMostEffects * kEach + hue * kOfHue + number]; }
 
 const Property& property(std::string_view id) {
     const std::span<const Property> all = properties();

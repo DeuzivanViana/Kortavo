@@ -27,7 +27,7 @@ PanelPtr target(Desk& desk, timeline::ClipId video, timeline::ClipId layer = tim
 
 // ---------------------------------------------------------------- its picture: look_panels.cpp
 PanelPtr filter(Desk& desk);
-PanelPtr adjust(Desk& desk);
+PanelPtr adjust(Desk& desk);  // adjust_panel.cpp
 PanelPtr crop(Desk& desk);
 PanelPtr mask(Desk& desk);
 PanelPtr chromaKey(Desk& desk);  // chroma_panel.cpp

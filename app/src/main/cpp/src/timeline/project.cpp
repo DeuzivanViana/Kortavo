@@ -93,6 +93,7 @@ std::set<AssetId> usedAssets(const Project& project) {
         if (project.asset(asset->reversedOf) != nullptr) used.insert(asset->reversedOf);  // to turn it around again
     };
     forEachClip(project.tracks, [&](const Clip& clip) {
+        use(clip.look.grading.lut);
         if (const auto* media = clip.as<MediaContent>()) use(media->asset);
         if (const auto* model = clip.as<ModelContent>()) {
             use(model->asset);

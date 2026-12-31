@@ -55,6 +55,9 @@ public:
     // Numbers for texelFetch(), four in each texel, kNumbersWide texels in a row.
     explicit Texture(const std::vector<float>& numbers);
     static constexpr int kNumbersWide = 512;
+    // Numbers with a smooth way from one to the next, three for each texel: a table, or with a depth a cube.
+    static Texture smooth(const std::vector<float>& numbers, int width, int height);
+    static Texture smooth(const std::vector<float>& numbers, int width, int height, int depth);
     ~Texture() { glDeleteTextures(1, &id_); }
     Texture(Texture&& other) noexcept { *this = std::move(other); }
     Texture& operator=(Texture&& other) noexcept {

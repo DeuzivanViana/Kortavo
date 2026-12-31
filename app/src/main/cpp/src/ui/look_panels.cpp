@@ -58,30 +58,6 @@ private:
     Scroll groups_, scroll_;
 };
 
-// ---------------------------------------------------------------- adjustments
-
-class AdjustPanel final : public ClipPanel {
-public:
-    using ClipPanel::ClipPanel;
-
-    std::string_view title() const override { return "Adjust"; }
-    float height() const override { return 262; }
-
-    void draw(Painter& p, Rect rect) override {
-        Column rows(p, rect, scroll_, length_);
-        for (const std::string_view id : {"exposure", "contrast", "saturation", "temperature", "tint", "highlights", "shadows", "fade", "sharpness", "vignette", "grain"}) animate(p, rows, id);
-        p.button(rows.row(44).inset(0, p.u(3)), "Reset", [this] { apply([](Clip& c) { c.look.adjust = {}; }); }, ButtonStyle::Plain, Icon::Reset);
-    }
-
-    std::function<void()> forAll() override {
-        return toItsTrack([](Look& look, const Look& like) { look.adjust = like.adjust; });
-    }
-
-private:
-    Scroll scroll_;
-    float length_ = 0;
-};
-
 // ---------------------------------------------------------------- crop
 
 class CropPanel final : public ClipPanel {
@@ -218,7 +194,6 @@ private:
 }  // namespace
 
 PanelPtr filter(Desk& desk) { return std::make_unique<FilterPanel>(desk); }
-PanelPtr adjust(Desk& desk) { return std::make_unique<AdjustPanel>(desk); }
 PanelPtr crop(Desk& desk) { return std::make_unique<CropPanel>(desk); }
 PanelPtr mask(Desk& desk) { return std::make_unique<MaskPanel>(desk); }
 PanelPtr transition(Desk& desk) { return std::make_unique<TransitionPanel>(desk); }

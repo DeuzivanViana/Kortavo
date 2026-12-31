@@ -10,7 +10,7 @@
 
 namespace kortavo::timeline {
 
-enum class AssetKind { Video, Image, Audio, Model };
+enum class AssetKind { Video, Image, Audio, Model, Lut };
 
 // A file the project uses. Clips point at it, so many can share one.
 struct Asset {

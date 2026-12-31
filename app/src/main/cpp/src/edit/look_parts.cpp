@@ -29,6 +29,11 @@ void giveText(const Clip& from, Clip& to) {
     text->karaoke = like->karaoke;
 }
 
+void giveColors(const Clip& from, Clip& to) {
+    to.look.adjust = from.look.adjust;
+    to.look.grading = from.look.grading;
+}
+
 // Stretches that a shorter clip does not reach are for all of it.
 void giveEffects(const Clip& from, Clip& to) {
     to.look.effects = from.look.effects;
@@ -53,7 +58,7 @@ void giveBlend(const Clip& from, Clip& to) {
 constexpr std::array<LookPartEntry, 10> kParts{{
     {LookPart::Text, "Text style", takesText, giveText},
     {LookPart::Filter, "Filter", takesColors, [](const Clip& from, Clip& to) { to.look.filter = from.look.filter; }},
-    {LookPart::Adjust, "Adjustments", takesColors, [](const Clip& from, Clip& to) { to.look.adjust = from.look.adjust; }},
+    {LookPart::Adjust, "Adjustments", takesColors, giveColors},
     {LookPart::Effects, "Effects", isSeen, giveEffects},
     {LookPart::Animation, "Animation", isPicture, [](const Clip& from, Clip& to) { to.look.motion = from.look.motion; }},
     {LookPart::Blend, "Opacity and blend", isPicture, giveBlend},

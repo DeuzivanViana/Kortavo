@@ -8,7 +8,7 @@
 namespace kortavo::studio {
 
 // Where imported files go.
-enum class ImportAs { Main, Overlay, Sound, Replacement, Body, Skin };  // Skin: on the faces of the selected body
+enum class ImportAs { Main, Overlay, Sound, Replacement, Body, Skin, Lut };  // Skin: on the faces of the selected body; Lut: for the colors of the selected clip
 
 // Copies the chosen files into the project, finds out what they are, and puts them on the timeline at the playhead.
 // The worker must not outlive the session.

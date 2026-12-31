@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-#include "engine/model_shelf.h"
+#include "engine/shelves.h"
 #include "media/frame_provider.h"
 #include "media/media_library.h"
 #include "render/frame_plan.h"
@@ -28,12 +28,13 @@ public:
     // `fileOf` says which file to read an asset from, when it is not its own.
     using FileOf = std::function<std::string(const timeline::Asset&)>;
     PreviewFrames(media::MediaLibrary& library, std::function<void()> wake, FileOf fileOf = {})
-        : library_(library), wake_(std::move(wake)), fileOf_(std::move(fileOf)), models_(library, wake_), closer_(wake_) {}
+        : library_(library), wake_(std::move(wake)), fileOf_(std::move(fileOf)), models_(modelShelf(library, wake_)), luts_(lutShelf(wake_)), closer_(wake_) {}
 
     // What the next frame shows, and what soon will be needed.
     void request(const timeline::Project& project, const render::FramePlan& now, const std::vector<render::NeededFrame>& soon);
     media::FramePtr frame(timeline::ClipId clip, timeline::AssetId asset, Micros time) override;
     media::ModelPtr model(timeline::AssetId asset) override;
+    media::LutPtr lut(timeline::AssetId asset) override;
     // False while a picture that was asked for has not arrived.
     bool settled() const;
     // While the movie plays, a decoder that cannot keep up shows how far it is. Otherwise nobody wants to see its way: it
@@ -110,7 +111,7 @@ private:
 
     using Streams = std::map<timeline::ClipId, std::unique_ptr<Stream>>;
 
-    void requestModels(const timeline::Project& project, const render::FramePlan& now);
+    void requestFiles(const timeline::Project& project, const render::FramePlan& now);
     void ask(const timeline::Project& project, const render::NeededFrame& needed, bool isShown);
     // One that no clip in `wanted_` needs, with the file open near `time`.
     Streams::iterator spareFor(const timeline::Asset& file, Micros time);
@@ -120,7 +121,8 @@ private:
     std::function<void()> wake_;
     FileOf fileOf_;
     ModelShelf models_;
-    std::map<timeline::AssetId, std::string> modelPaths_;  // by the last request
+    LutShelf luts_;
+    std::map<timeline::AssetId, std::string> paths_;  // of models and LUTs, by the last request
     std::atomic<uint64_t> pictures_{0};
     Closer closer_;
     Streams streams_;

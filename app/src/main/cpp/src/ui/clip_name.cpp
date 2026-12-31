@@ -40,7 +40,8 @@ std::string nameOf(const timeline::Project& project, const timeline::Clip& clip)
             }
             if (!names.empty()) return names;
             if (const auto* filter = render::findFilter(clip.look.filter.id)) return std::string(filter->label);
-            return clip.look.adjust == decltype(clip.look.adjust){} ? "Nothing chosen yet" : "Adjustments";
+            if (const timeline::Asset* lut = project.asset(clip.look.grading.lut)) return lut->name;
+            return clip.look.adjust == decltype(clip.look.adjust){} && clip.look.grading == decltype(clip.look.grading){} ? "Nothing chosen yet" : "Adjustments";
         }
     };
     return std::visit(Name{project, clip}, clip.content);

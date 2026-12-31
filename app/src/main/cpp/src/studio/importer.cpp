@@ -9,6 +9,7 @@
 
 #include "base/files.h"
 #include "edit/operations.h"
+#include "media/lut.h"
 #include "media/model.h"
 #include "model/bundle.h"
 
@@ -49,8 +50,20 @@ Status dress(timeline::Project& project, ClipId body, timeline::AssetId picture)
     return Status::success();
 }
 
-// What a file is, 3D files included. `missing`: what those need and do not have.
+Status color(timeline::Project& project, ClipId id, timeline::AssetId lut) {
+    timeline::Clip* clip = project.clip(id);
+    if (clip == nullptr) return Status::failure("There is nothing to give these colors to");
+    clip->look.grading.lut = lut;
+    return Status::success();
+}
+
+// What a file is, 3D files and LUTs included. `missing`: what those need and do not have.
 Status look(media::MediaLibrary& library, const std::string& path, ImportAs as, Asset& asset, std::vector<std::string>& missing) {
+    if (as == ImportAs::Lut) {
+        media::LutPtr lut;
+        asset.kind = AssetKind::Lut;
+        return media::loadLut(path, lut);
+    }
     if (as != ImportAs::Body) return library.probe(path, asset);
     media::ModelPtr model;
     asset.kind = AssetKind::Model;
@@ -115,6 +128,7 @@ Status place(timeline::Project& project, const std::vector<Asset>& assets, Impor
                 last = asset.kind == AssetKind::Audio ? edit::addMedia(project, id, at) : edit::insertIntoMain(project, id, at);
                 break;
             case ImportAs::Skin: return dress(project, last = replaced, id);
+            case ImportAs::Lut: return color(project, last = replaced, id);
             case ImportAs::Body: last = edit::addClip(project, timeline::ModelContent{.form = "", .asset = id}, at, kBodyTime); break;
             case ImportAs::Overlay:
             case ImportAs::Sound: last = edit::addMedia(project, id, at); break;

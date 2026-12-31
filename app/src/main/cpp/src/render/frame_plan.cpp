@@ -262,6 +262,7 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
     layer.shown = pose.shown;
     layer.crop = look.crop;
     layer.adjust = at(look.adjust, inside);
+    layer.grading = at(look.grading, inside);
     layer.filter = at(look.filter, inside);
     layer.effects = effectsAt(clip, inside);
     layer.mask = at(look.mask, inside);
@@ -450,7 +451,7 @@ void planPictures(const Project& project, const std::vector<Track>& tracks, cons
 }
 
 ApplyEffect effectOf(const Clip& clip, Micros local) {
-    return {effectsAt(clip, local), at(clip.look.filter, local), at(clip.look.adjust, local), clip.look.transform.opacity.at(local), static_cast<float>(toSeconds(local))};
+    return {effectsAt(clip, local), at(clip.look.filter, local), at(clip.look.adjust, local), at(clip.look.grading, local), clip.look.transform.opacity.at(local), static_cast<float>(toSeconds(local))};
 }
 
 FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, Micros time) {
@@ -548,6 +549,24 @@ std::vector<timeline::AssetId> neededModels(const FramePlan& plan) {
     return needed;
 }
 
+std::vector<timeline::AssetId> neededLuts(const FramePlan& plan) {
+    std::vector<timeline::AssetId> needed;
+    const auto need = [&needed](const timeline::Grading& grading) {
+        if (grading.lut != timeline::AssetId::None) needed.push_back(grading.lut);
+    };
+    const auto look = [&need](const FramePlan& in) {
+        for (const Step& step : in.steps) {
+            if (const auto* effect = std::get_if<ApplyEffect>(&step)) need(effect->grading);
+        }
+    };
+    look(plan);
+    forEachLayer(plan, [&](const Layer& layer) {
+        need(layer.grading);
+        if (const auto* group = std::get_if<GroupSource>(&layer.source)) look(*group->plan);
+    });
+    return needed;
+}
+
 std::optional<FramePlan> planWithRoom(const FramePlan& plan, float canvasAspect, float times) {
     constexpr float kSlack = 0.002f;
     if (plan.isScene) return std::nullopt;
@@ -589,6 +608,7 @@ FramePlan inspected(FramePlan plan, const Inspection& inspection) {
     }
     if (!found) return plan;
     found->adjust = {};
+    found->grading = {};
     found->filter = {};
     found->mask = {};
     found->effects.clear();

@@ -106,6 +106,7 @@ struct Layer {
     Hold hold;            // against the trembling of the camera
     float aspect = 1;     // of the whole picture, before the crop
     timeline::Adjustments adjust;
+    timeline::Grading grading;
     timeline::Styled filter;
     std::vector<EffectNow> effects;
     timeline::Mask mask;
@@ -130,6 +131,7 @@ struct ApplyEffect {
     std::vector<EffectNow> effects;
     timeline::Styled filter;
     timeline::Adjustments adjust;
+    timeline::Grading grading;
     float opacity = 1, seconds = 0;  // since the clip began
 };
 
@@ -184,6 +186,7 @@ struct NeededFrame {
 };
 std::vector<NeededFrame> neededFrames(const FramePlan& plan);
 std::vector<timeline::AssetId> neededModels(const FramePlan& plan);
+std::vector<timeline::AssetId> neededLuts(const FramePlan& plan);
 bool hasBodies(const FramePlan& plan);
 
 // A group of loose layers may reach over the edges of its canvas and is not cut off there: the same plan with everything

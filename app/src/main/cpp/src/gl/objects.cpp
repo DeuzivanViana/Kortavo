@@ -122,6 +122,39 @@ Texture::Texture(const std::vector<float>& numbers) : width(kNumbersWide) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
+namespace {
+
+GLuint smoothTexture(GLenum kind) {
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(kind, id);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    for (const GLenum filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(kind, filter, GL_LINEAR);
+    for (const GLenum way : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R}) glTexParameteri(kind, way, GL_CLAMP_TO_EDGE);
+    return id;
+}
+
+}  // namespace
+
+// Of numbers with 32 bits, few phones make a smooth way. 16 are enough for colors.
+Texture Texture::smooth(const std::vector<float>& numbers, int width, int height) {
+    Texture texture;
+    texture.id_ = smoothTexture(GL_TEXTURE_2D);
+    texture.width = width;
+    texture.height = height;
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, width, height, 0, GL_RGB, GL_FLOAT, numbers.data());
+    return texture;
+}
+
+Texture Texture::smooth(const std::vector<float>& numbers, int width, int height, int depth) {
+    Texture texture;
+    texture.id_ = smoothTexture(GL_TEXTURE_3D);
+    texture.width = width;
+    texture.height = height;
+    glTexImage3D(GL_TEXTURE_3D, 0, GL_RGB16F, width, height, depth, 0, GL_RGB, GL_FLOAT, numbers.data());
+    return texture;
+}
+
 void Texture::repeat() const {
     if (id_ == 0) return;
     glBindTexture(GL_TEXTURE_2D, id_);

@@ -91,6 +91,8 @@ private:
     bool import(const media::Frame& frame, Kept& kept);
 
     void setLook(const Program& program, const timeline::Adjustments& adjust, const timeline::Styled& filter) const;
+    void setGrading(const Program& program, const timeline::Grading& grading);
+    GLuint tonesOf(const timeline::Grading& grading);
     void setTools(const Program& program, float seconds, const Target& target) const;
     // The program of an entry of the catalog, compiled when it is first used.
     template <typename Entry>
@@ -106,6 +108,20 @@ private:
         uint64_t used = 0;  // the last painting that had it
     };
     void forgetOldPrograms();
+    // The curves and the hues of a grading, worked out for every light and every hue.
+    struct KeptTones {
+        timeline::ToneCurves curves;
+        decltype(timeline::Grading::hues) hues;
+        Texture texture;
+        bool used = true;
+    };
+    std::vector<KeptTones> tones_;
+    struct KeptLut {
+        media::LutPtr of;
+        Texture texture;
+        bool used = true;
+    };
+    std::vector<KeptLut> luts_;
     std::map<std::string, KeptProgram, std::less<>> programs_;
     uint64_t painting_ = 0;
     TargetPool pool_;

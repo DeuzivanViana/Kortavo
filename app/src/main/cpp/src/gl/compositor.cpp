@@ -25,6 +25,8 @@ constexpr size_t kFramesInFlight = 3;
 constexpr int kLargestPicture = 2048;  // of a shape or a text whose letters move
 constexpr float kPieceRoom = 1.6f;    // around a text, in its size, for letters that fly
 constexpr size_t kMostPrograms = 32;   // of effects, transitions and patterns
+constexpr int kToneSteps = 256;        // of a curve, and around the wheel of hues; as in layerShader()
+constexpr int kTonesSlot = 1, kLutSlot = 2;  // of textures, beside the picture
 
 float unit(uint8_t value) { return static_cast<float>(value) / 255.0f; }
 
@@ -43,7 +45,9 @@ void setBlend(Blend blend) {
 // GL_MIN knows no transparency: where a layer has nothing, it must be white to change nothing.
 float groundOf(Blend blend) { return blend == Blend::Darken ? 1 : 0; }
 
-bool isPlain(const timeline::Adjustments& adjust, const timeline::Styled& filter) { return adjust == timeline::Adjustments{} && filter.id.empty(); }
+// Of a layer or an effect: whether its colors stay as they are.
+template <typename What>
+bool isPlain(const What& what) { return what.adjust == timeline::Adjustments{} && what.filter.id.empty() && what.grading == timeline::Grading{}; }
 
 // The look of a layer that is on a picture of the whole canvas already.
 Layer asCanvas(const Layer& layer) {
@@ -78,7 +82,7 @@ const Layer* plainBody(const render::Step& step) {
     if (draw == nullptr) return nullptr;
     const Layer& layer = draw->layer;
     const bool isPlainBody = std::holds_alternative<render::ModelSource>(layer.source) && layer.placement && layer.placement->closeness > 0 && layer.effects.empty() && layer.opacity >= 1 && layer.blur <= 0 &&
-                             layer.shown >= 1 && layer.blend == Blend::Normal && isPlain(layer.adjust, layer.filter);
+                             layer.shown >= 1 && layer.blend == Blend::Normal && isPlain(layer);
     return isPlainBody ? &layer : nullptr;
 }
 
@@ -153,6 +157,8 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     for (auto& [key, kept] : kept_) kept.used = false;
     for (auto& [key, kept] : keptShapes_) kept.used = false;
     for (auto& [key, kept] : keptBodies_) kept.used = false;
+    for (KeptTones& kept : tones_) kept.used = false;
+    for (KeptLut& kept : luts_) kept.used = false;
     reading_.emplace_back();
     if (reading_.size() > kFramesInFlight) reading_.pop_front();
 
@@ -166,6 +172,8 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     std::erase_if(kept_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(keptShapes_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(keptBodies_, [](const auto& entry) { return !entry.second.used; });
+    std::erase_if(tones_, [](const KeptTones& kept) { return !kept.used; });
+    std::erase_if(luts_, [](const KeptLut& kept) { return !kept.used; });
     forgetOldPrograms();
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -265,11 +273,12 @@ void Compositor::carryOutOver(const render::DrawTransition& step) {
 }
 
 void Compositor::carryOut(const render::ApplyEffect& step) {
-    if (!isPlain(step.adjust, step.filter)) {
+    if (!isPlain(step)) {
         Layer all;
         all.x = all.y = 0;
         all.adjust = step.adjust;
         all.filter = step.filter;
+        all.grading = step.grading;
         all.seconds = step.seconds;
         const auto copy = pool_.take(width_, height_);
         copy->clear(0, 0, 0, 0);
@@ -324,6 +333,7 @@ void Compositor::drawPicture(const Layer& layer, const Picture& picture, float o
     const Program& p = layer_.use();
     setTools(p, layer.seconds, target);
     setLook(p, layer.adjust, layer.filter);
+    setGrading(p, layer.grading);
     p.setTexture("picture", 0, picture.texture);
     p.set("center", layer.x, layer.y).set("extent", width / 2, height / 2).set("slant", layer.slant.x, layer.slant.y).set("angle", layer.rotation * kRadians).set("tilt", layer.tiltX * kRadians, layer.tiltY * kRadians).set("shape", width, height);
     p.set("inSpace", layer.placement ? 1 : 0).set("fog", layer.placement ? view_.fog : 0).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
@@ -771,6 +781,44 @@ void Compositor::setLook(const Program& p, const timeline::Adjustments& a, const
     p.set("gradeContrast", grade.contrast).set("gradeSaturation", grade.saturation).set("curve", grade.curve).set("vibrance", grade.vibrance);
     p.set("density", grade.density).set("skinSpared", grade.skin).set("gradeGrain", grade.grain);
     p.set("gradeAmount", entry == nullptr ? 0 : filter.amount);
+}
+
+GLuint Compositor::tonesOf(const timeline::Grading& grading) {
+    for (KeptTones& kept : tones_) {
+        if (kept.curves != grading.curves || kept.hues != grading.hues) continue;
+        kept.used = true;
+        return kept.texture.id();
+    }
+    // The first row has the curves of all three colors, with the one for all in them; the second one the hues.
+    std::vector<float> numbers;
+    numbers.reserve(kToneSteps * 2 * 3);
+    const auto part = [](int i) { return static_cast<float>(i) / (kToneSteps - 1); };
+    const timeline::ToneCurve& all = grading.curves[static_cast<size_t>(timeline::ToneOf::All)];
+    for (int i = 0; i < kToneSteps; i++) {
+        for (const timeline::ToneOf one : {timeline::ToneOf::Red, timeline::ToneOf::Green, timeline::ToneOf::Blue}) numbers.push_back(timeline::toneAt(all, timeline::toneAt(grading.curves[static_cast<size_t>(one)], part(i))));
+    }
+    for (int i = 0; i < kToneSteps; i++) {
+        const timeline::HueShift shift = timeline::shiftAt(grading, part(i) * 360);
+        numbers.insert(numbers.end(), {shift.hue, shift.saturation, shift.lightness});
+    }
+    tones_.push_back({grading.curves, grading.hues, Texture::smooth(numbers, kToneSteps, 2)});
+    return tones_.back().texture.id();
+}
+
+void Compositor::setGrading(const Program& p, const timeline::Grading& grading) {
+    const bool curved = grading.curves != timeline::ToneCurves{}, shifted = grading.hues != timeline::Grading{}.hues;
+    p.setInt("curved", curved ? 1 : 0).setInt("shifted", shifted ? 1 : 0).setTexture("tones", kTonesSlot, curved || shifted ? tonesOf(grading) : 0);
+    const media::LutPtr lut = grading.lut == timeline::AssetId::None || grading.lutAmount <= 0 ? nullptr : frames_->lut(grading.lut);
+    GLuint table = 0;
+    if (lut) {
+        auto kept = std::find_if(luts_.begin(), luts_.end(), [&](const KeptLut& one) { return one.of == lut; });
+        if (kept == luts_.end()) kept = luts_.insert(kept, KeptLut{lut, Texture::smooth(lut->rgb, lut->size, lut->size, lut->size)});
+        kept->used = true;
+        table = kept->texture.id();
+        p.set("lutSize", static_cast<float>(lut->size)).set("lutFrom", lut->from[0], lut->from[1], lut->from[2]).set("lutTo", lut->to[0], lut->to[1], lut->to[2]);
+    }
+    // Also without one: two kinds of textures in one slot are an error, though only one is read.
+    p.set("lutAmount", lut ? grading.lutAmount : 0).setTexture("lut", kLutSlot, table, GL_TEXTURE_3D);
 }
 
 template <typename Entry>

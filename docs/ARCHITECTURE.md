@@ -93,6 +93,10 @@ Numbers that make one pose get their keyframes together (`edit/together.h`), so 
 Pictures stay on the graphics chip all the way on a phone: the decoder writes into a hardware buffer, the compositor reads it as a
 texture, and the encoder's input is what it paints on.
 
+Colors are changed in one pass of the layer's shader: the LUT, the adjustments, the curves, the hues, and the filter. Curves and hues
+(`timeline/grading.h`) are worked out into a small table by the compositor, which keeps it while they stay the same. A LUT is a file of the
+project like a video (`AssetKind::Lut`), and `render::neededLuts` tells which ones a frame needs.
+
 A shape stays a formula until the very end: `render::shapeAt` works out its outline as points, and one shader measures the distance to
 them. So a shape is sharp at any size, and a new outline needs no new shader. An outline of the user (`timeline::Path`) can have
 thousands of lines, so `gl::ShapeBands` sorts them into strips, and each strip only looks at its own. Texts that move by letters are drawn once into a texture,
@@ -140,7 +144,7 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | the sound's | `audio::Mixer` fills the buffer of `engine::Player`, which opens and closes the loudspeaker |
 | the loudspeaker's | takes from that buffer, and fades where there is nothing more, so that no gap clicks |
 | one that saves | `studio::Saver` writes the project |
-| one for each 3D file | `engine::ModelShelf` reads it once |
+| one for each 3D file and each LUT | `engine::FileShelf` reads it once |
 | one for each export's notice | `studio::WorkNotice` tells the notification how far it is; the screen's thread stands still out of sight |
 | workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer, the follower |
 

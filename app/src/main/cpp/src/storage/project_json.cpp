@@ -90,6 +90,10 @@ void describe(V& v, Is<AdjustmentsOf<Animated>> auto& a) {
     v("vignette", a.vignette); v("sharpness", a.sharpness); v("grain", a.grain);
 }
 
+template <typename V> void describe(V& v, Is<TonePoint> auto& p) { v("x", p.x); v("y", p.y); }
+template <typename V> void describe(V& v, Is<HueShiftOf<Animated>> auto& h) { v("hue", h.hue); v("saturation", h.saturation); v("lightness", h.lightness); }
+template <typename V> void describe(V& v, Is<GradingOf<Animated>> auto& g) { v("lut", g.lut); v("lutAmount", g.lutAmount); v("curves", g.curves); v("hues", g.hues); }
+
 template <typename V>
 void describe(V& v, Is<MaskOf<Animated>> auto& m) {
     v("shape", m.shape); v("x", m.x); v("y", m.y); v("size", m.size); v("rotation", m.rotation); v("feather", m.feather); v("inverted", m.inverted);
@@ -111,7 +115,7 @@ void describe(V& v, Is<EffectUse> auto& e) {
 
 template <typename V>
 void describe(V& v, Is<Look> auto& l) {
-    v("transform", l.transform); v("crop", l.crop); v("adjust", l.adjust); v("filter", l.filter); v("effects", l.effects);
+    v("transform", l.transform); v("crop", l.crop); v("adjust", l.adjust); v("grading", l.grading); v("filter", l.filter); v("effects", l.effects);
     v("mask", l.mask); v("chroma", l.chroma); v("blend", l.blend); v("motion", l.motion);
 }
 
@@ -213,6 +217,8 @@ void describe(V& v, Is<Project> auto& p) {
 
 template <typename T> struct IsVector : std::false_type {};
 template <typename T> struct IsVector<std::vector<T>> : std::true_type {};
+template <typename T> struct IsArray : std::false_type {};
+template <typename T, size_t size> struct IsArray<std::array<T, size>> : std::true_type {};
 
 // The order of Content's kinds; the names are what the file has.
 constexpr const char* kContentNames[] = {"media", "text", "shape", "backdrop", "effect", "model", "camera", "group"};
@@ -226,7 +232,7 @@ constexpr int lastOf(KeyMethod) { return static_cast<int>(KeyMethod::Exact); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
 constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::RiseFall); }
-constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Model); }
+constexpr int lastOf(AssetKind) { return static_cast<int>(AssetKind::Lut); }
 constexpr int lastOf(Follow) { return static_cast<int>(Follow::Never); }
 constexpr int lastOf(TrackKind) { return static_cast<int>(TrackKind::Audio); }
 
@@ -308,7 +314,7 @@ Json Writer::write(const T& value) {
     } else if constexpr (std::is_same_v<T, Animated>) {
         if (!value.isAnimated()) return value.base();
         return write(value.keys());
-    } else if constexpr (IsVector<T>::value || std::is_same_v<T, std::array<Animated, 3>>) {
+    } else if constexpr (IsVector<T>::value || IsArray<T>::value) {
         Json list = Json::array();
         for (const auto& item : value) list.push_back(write(item));
         return list;
@@ -417,7 +423,7 @@ void Reader::read(const Json& json, T& value) {
         std::vector<Keyframe> keys;
         if (json.is_array()) read(json, keys);
         for (const Keyframe& key : keys) value.addKey(key);
-    } else if constexpr (std::is_same_v<T, std::array<Animated, 3>>) {
+    } else if constexpr (IsArray<T>::value) {
         for (size_t i = 0; json.is_array() && i < std::min(value.size(), json.size()); i++) read(json[i], value[i]);
     } else if constexpr (std::is_same_v<T, Easing>) {
         // Projects of the first version had three easings, by number.
@@ -459,12 +465,13 @@ void Reader::read(const Json& json, T& value) {
 bool isUsable(const Project& project, const Clip& clip) {
     if (clip.start < 0 || clip.start > kLongest || clip.duration < 1 || clip.duration > kLongest) return false;
     const auto isModel = [&](AssetId id) { return project.asset(id)->kind == AssetKind::Model; };
+    const auto isPlayed = [&](AssetId id) { return !isModel(id) && project.asset(id)->kind != AssetKind::Lut; };
     if (const auto* model = clip.as<ModelContent>()) {
-        if (model->picture != AssetId::None && (project.asset(model->picture) == nullptr || isModel(model->picture))) return false;
+        if (model->picture != AssetId::None && (project.asset(model->picture) == nullptr || !isPlayed(model->picture))) return false;
         return !model->form.empty() || (project.asset(model->asset) != nullptr && isModel(model->asset));
     }
     const auto* media = clip.as<MediaContent>();
-    return media == nullptr || (project.asset(media->asset) != nullptr && !isModel(media->asset) && media->speed >= 0.01 && media->speed <= 100 && media->sourceStart >= 0);
+    return media == nullptr || (project.asset(media->asset) != nullptr && isPlayed(media->asset) && media->speed >= 0.01 && media->speed <= 100 && media->sourceStart >= 0);
 }
 
 bool fitsTrack(const Clip& clip, TrackKind kind) {
@@ -524,8 +531,19 @@ void repair(Sound& sound) {
     for (float* band : {&sound.care.bass, &sound.care.middle, &sound.care.treble}) *band = std::clamp(*band, -VoiceCare::kMostDecibels, VoiceCare::kMostDecibels);
 }
 
+void repair(ToneCurve& curve) {
+    for (TonePoint& point : curve) point = {std::clamp(point.x, 0.0f, 1.0f), std::clamp(point.y, 0.0f, 1.0f)};
+    std::stable_sort(curve.begin(), curve.end(), [](const TonePoint& a, const TonePoint& b) { return a.x < b.x; });
+    curve.erase(std::unique(curve.begin(), curve.end(), [](const TonePoint& a, const TonePoint& b) { return b.x - a.x < kLeastToneStep / 2; }), curve.end());
+    if (curve.size() > kMostTonePoints) curve.resize(kMostTonePoints);
+    if (curve.size() < 2) curve.clear();
+}
+
 void repair(const Project& project, Clip& clip, Ids& ids) {
     repair(clip.sound);
+    GradingOf<Animated>& grading = clip.look.grading;
+    if (const Asset* lut = project.asset(grading.lut); lut == nullptr || lut->kind != AssetKind::Lut) grading.lut = AssetId::None;
+    for (ToneCurve& curve : grading.curves) repair(curve);
     if (project.target(clip.pin.target) == nullptr) clip.pin = {};
     clip.pin.calm = std::clamp(clip.pin.calm, 0.0f, 1.0f);
     for (float* place : {&clip.pin.from.x, &clip.pin.from.y}) *place = std::clamp(*place, -kMostSpot, kMostSpot);
