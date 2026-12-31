@@ -26,26 +26,24 @@ On a phone:
 More of it, from the computer build:
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" width="24%" alt="Home: the last project large, the others below, and a round button in the middle for a new one">
-  <img src="docs/screenshots/editor.jpg" width="24%" alt="Editor: preview and a timeline with a section each for video, overlays, text, captions and music">
-  <img src="docs/screenshots/scene.jpg" width="24%" alt="A 3D scene: a cube with a photo on its faces, a ball and a ring, seen through a camera">
-  <img src="docs/screenshots/effects.jpg" width="24%" alt="The effects, in groups and with a search">
+  <img src="docs/screenshots/home.jpg" width="32%" alt="Home: the last project large, the others below, and a round button in the middle for a new one">
+  <img src="docs/screenshots/editor.jpg" width="32%" alt="Editor: preview and a timeline with a section each for video, overlays, text, captions and music">
+  <img src="docs/screenshots/scene.jpg" width="32%" alt="A 3D scene: a cube with a photo on its faces, a ball and a ring, seen through a camera">
 </p>
 <p align="center">
-  <img src="docs/screenshots/effect.jpg" width="24%" alt="One effect: its settings, color and stretch of the clip">
-  <img src="docs/screenshots/keyframes.jpg" width="24%" alt="Keyframes: the size of a star over time, with the curve and its speed">
-  <img src="docs/screenshots/points.jpg" width="24%" alt="Editing the points of a star, with a magnifier and a pad">
-  <img src="docs/screenshots/animation.jpg" width="24%" alt="Movements of a text, letter by letter">
+  <img src="docs/screenshots/filters.jpg" width="32%" alt="The filters, in groups, each shown on the video">
+  <img src="docs/screenshots/effects.jpg" width="32%" alt="The effects, in groups and with a search">
+  <img src="docs/screenshots/effect.jpg" width="32%" alt="One effect: its settings, color and stretch of the clip">
 </p>
 <p align="center">
-  <img src="docs/screenshots/captions.jpg" width="24%" alt="Captions: how many words at a time, and the lines below">
-  <img src="docs/screenshots/transition.jpg" width="24%" alt="Choosing a transition">
-  <img src="docs/screenshots/lock.jpg" width="24%" alt="A locked text: no finger moves it until it is unlocked">
-  <img src="docs/screenshots/light.jpg" width="24%" alt="The editor in its light theme">
+  <img src="docs/screenshots/keyframes.jpg" width="32%" alt="Keyframes: the size of a title over time, with the curve and its speed">
+  <img src="docs/screenshots/transition.jpg" width="32%" alt="Choosing a transition">
+  <img src="docs/screenshots/captions.jpg" width="32%" alt="Captions: how many words at a time, and the lines below">
 </p>
 <p align="center">
-  <img src="docs/screenshots/backgrounds.jpg" width="24%" alt="Moving backgrounds to choose from: grids, tunnels, contour lines">
-  <img src="docs/screenshots/background.jpg" width="24%" alt="Bending a background: how strongly, how large, and in which way">
+  <img src="docs/screenshots/tools.jpg" width="32%" alt="The utilities of a project: format, cutting silences, scopes and more">
+  <img src="docs/screenshots/lock.jpg" width="32%" alt="A locked text: no finger moves it until it is unlocked">
+  <img src="docs/screenshots/light.jpg" width="32%" alt="The editor in its light theme">
 </p>
 
 > Kortavo is young. It is tested on a computer and builds for arm64-v8a, armeabi-v7a and x86_64, but few phones have run it so far.
@@ -202,5 +200,6 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) and
 [android-bridge](https://github.com/DeuzivanViana/NativeForge/tree/main/packages/android-bridge) (zlib).
 
-The first nine screenshots come from a phone, some with previews blacked out. The others come from the computer build at the size of a phone, and the pictures in those are free of copyright: the rocket by SpaceX
-(public domain), the coffee by Rachel Michetti and the cat by Stefan van der Walt (both CC0).
+The first nine screenshots come from a phone, some with previews blacked out. The others come from the computer build at the size of a
+phone, with photos that are free to use: the mountain at night by Ian Beckley ([Pexels license](https://www.pexels.com/license/)), the pier
+by Paul Carmona (CC0), and the valley by Aniket Deole and the ferns by Nick Cooper ([Unsplash license](https://unsplash.com/license)).
