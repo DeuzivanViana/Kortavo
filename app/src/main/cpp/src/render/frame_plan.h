@@ -24,6 +24,7 @@ namespace kortavo::render {
 struct MediaSource {
     timeline::AssetId asset = timeline::AssetId::None;
     Micros time = 0;
+    bool between = false;  // made up from the two pictures around that time, where the file has none
 
     bool operator==(const MediaSource&) const = default;
 };

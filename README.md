@@ -56,7 +56,8 @@ More of it, from the computer build:
 - **Moving backgrounds**: made on the phone, with no file. 35 patterns, such as grids, tunnels, contour lines, auroras and marble, 12 ways to
   bend them softly, 24 palettes, 40 ready ones, and a die for the countless others. Lines, glow, speed and size are yours, keyframes move them, and what you make can be saved for all your projects.
 - **Cutting**: split, trim, reorder by holding, duplicate, freeze, replace, reverse, slow motion and speed up to 8x with the pitch of
-  voices kept. Edges snap to other clips, to the playhead, to your marks and to the beats of the music.
+  voices kept. The speed can also follow a curve within a clip, with ready ramps, and slow motion can be made smooth with pictures worked
+  out between those of the video. Edges snap to other clips, to the playhead, to your marks and to the beats of the music.
 - **Tracking**: put a box over a face or a thing that moves, and pin texts, shapes and pictures to it: position, size and rotation,
   each on its own.
 - **Stabilizer**: finds out how the camera trembled and holds the picture still, as strongly as you like.

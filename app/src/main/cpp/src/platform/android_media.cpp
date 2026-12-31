@@ -21,8 +21,9 @@ namespace {
 using timeline::Asset;
 using timeline::AssetKind;
 
-// Pictures in use at once: the preview shows one, the GPU still reads some, and one is on its way.
-constexpr int kImages = 6;
+// Pictures in use at once: the preview shows one, or two and what lies between them, the GPU still reads some, and one is
+// on its way.
+constexpr int kImages = 8;
 constexpr auto kImageWait = std::chrono::milliseconds(500);
 
 using ReaderPtr = std::shared_ptr<AImageReader>;
@@ -67,6 +68,7 @@ public:
     }
 
     media::FramePtr frameNear(Micros time) override { return walk_.near(time); }
+    media::FramePtr frameAfter() override { return walk_.after(); }
 
 private:
     CodecVideo(ReaderPtr reader, int width, int height, int rotation) : reader_(std::move(reader)), width_(width), height_(height), rotation_(rotation) {}

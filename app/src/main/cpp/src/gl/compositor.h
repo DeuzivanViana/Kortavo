@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 
+#include "gl/in_between.h"
 #include "gl/objects.h"
 #include "render/frame_painter.h"
 
@@ -101,6 +102,8 @@ private:
     TargetPool::Lent drawShape(const render::ShapeSource& source, float density);
     std::optional<Picture> groupPicture(const render::Layer& layer, const render::GroupSource& source);
     std::optional<Picture> patternPicture(const render::Layer& layer, const render::PatternSource& source);
+    // The frame as a texture. Null when the chip cannot read it.
+    const Target* textureOf(const media::FramePtr& frame);
     bool import(const media::Frame& frame, Kept& kept);
 
     void setLook(const Program& program, const timeline::Adjustments& adjust, const timeline::Styled& filter) const;
@@ -140,6 +143,7 @@ private:
     TargetPool pool_;
     const bool addsUp_ = canAddUp();
     std::map<const void*, Kept> kept_;
+    InBetween between_{pool_};
     std::map<timeline::ClipId, KeptShape> keptShapes_;
     std::map<timeline::ClipId, KeptMask> keptMasks_;
     std::map<const void*, KeptBody> keptBodies_;

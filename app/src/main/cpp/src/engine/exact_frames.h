@@ -2,9 +2,11 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "engine/shelves.h"
+#include "media/frame_pairs.h"
 #include "media/frame_provider.h"
 #include "media/media_library.h"
 #include "render/frame_plan.h"
@@ -16,7 +18,8 @@ class ExactFrames final : public media::FrameProvider {
 public:
     ExactFrames(media::MediaLibrary& library, const timeline::Project& project) : library_(library), project_(project), models_(modelShelf(library)), luts_(lutShelf()) {}
 
-    media::FramePtr frame(timeline::ClipId clip, timeline::AssetId asset, Micros time) override;
+    media::FramePtr frame(timeline::ClipId clip, timeline::AssetId asset, Micros time) override { return read(clip, asset, time, false).before; }
+    media::FramePair pair(timeline::ClipId clip, timeline::AssetId asset, Micros time) override { return read(clip, asset, time, true); }
     media::ModelPtr model(timeline::AssetId asset) override;
     media::LutPtr lut(timeline::AssetId asset) override;
     // Pictures from about the time, which come much faster: see VideoReader::frameNear().
@@ -27,9 +30,11 @@ public:
     void keepOnly(const render::FramePlan& plan);
 
 private:
+    media::FramePair read(timeline::ClipId clip, timeline::AssetId asset, Micros time, bool both);
+
     media::MediaLibrary& library_;
     const timeline::Project& project_;
-    std::map<timeline::ClipId, std::unique_ptr<media::VideoReader>> readers_;
+    std::map<timeline::ClipId, std::optional<media::FramePairs>> readers_;
     std::map<timeline::AssetId, media::FramePtr> images_;
     ModelShelf models_;
     LutShelf luts_;

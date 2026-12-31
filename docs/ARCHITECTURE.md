@@ -118,6 +118,9 @@ it is tested without a phone. The rule: nothing that plays may send a decoder ba
 For the same reason the time of `engine::Player` never goes back while it plays, and `Session::play` waits a moment for the
 picture before the sound begins; `engine::Player::prepare` mixes in the meantime, so that both begin together.
 
+A slow clip may want pictures its file does not have. `media::FramePairs` then keeps the two around the moment, and `gl/in_between.*` finds
+how everything moves from one to the other and shows it on its way. The movement is looked for once for each pair, not for each frame.
+
 What a phone decodes shares one chip. While a movie plays, `engine::AssetPreviews` therefore decodes nothing (`allow`), light copies
 wait, and a sound file stays open when the playhead goes to another place in it. As ExoPlayer does, decoders are told that somebody
 waits for them (`priority`, `operating-rate`). Utilities > Player stats shows how well a phone keeps up.
@@ -269,6 +272,7 @@ a finger, which starts from the same project every time. The last two are one st
 | a speech recognizer | a `captions::Transcriber` | `transcribers()` in `main.cpp`; see [CAPTIONS.md](CAPTIONS.md) |
 | a subtitle format | a reader and a writer | `captions/subtitle_file.cpp` |
 | a part of a look to copy | an entry that says which clips take it, and gives it | `edit/look_parts.cpp` |
+| a ready ramp of speeds | an entry with its points | `edit/speed_ramps.cpp` |
 | something to do with several clips | a function, and a button | `edit/several.cpp`, `ui/together_panels.cpp` |
 | favorites for another list of pictures | a `Front` in its panel | `ui/panel.h`; the name in the file is in `nameOf`, `ui/panel.cpp` |
 | something to ask the phone | a method in `studio/phone.h` | both phones in `platform/`; what only Java can do goes into NativeForge's android-bridge first, or into a class beside `PhoneGallery.kt`, which `platform/own_class.h` finds and `platform/android_class.h` calls |
@@ -301,6 +305,4 @@ project and checks after each that it still makes sense. Add a test there for a 
 
 ## What comes next
 
-1. Curves of speed: `MediaContent::speed` becomes an `Animated`, and `sourceTimeAt` its integral.
-2. Several clips selected at once: `Session::selection()` becomes a set.
-3. Filters from .cube files: another kind of entry in `render/catalog.h` with a 3D texture.
+1. Several clips selected at once: `Session::selection()` becomes a set.

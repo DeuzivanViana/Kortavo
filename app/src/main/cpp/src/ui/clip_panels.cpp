@@ -68,6 +68,14 @@ private:
             auto& m = *c.as<timeline::MediaContent>();
             m.keepPitch = !m.keepPitch;
         });
+        // Only where there are too few pictures.
+        const timeline::Asset* asset = session().project().asset(media().asset);
+        const double slowest = media().curve.empty() ? media().speed : std::min_element(media().curve.begin(), media().curve.end(), [](const auto& a, const auto& b) { return a.speed < b.speed; })->speed;
+        if (asset == nullptr || asset->kind != timeline::AssetKind::Video || (slowest >= 1 && !media().smooth)) return;
+        draw("Smooth slow motion", media().smooth, [](Clip& c) {
+            auto& m = *c.as<timeline::MediaContent>();
+            m.smooth = !m.smooth;
+        });
     }
 
     void drawSpeed(Painter& p, Rect rect) {

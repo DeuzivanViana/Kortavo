@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <memory>
 
 #include "base/pixels.h"
@@ -28,6 +29,19 @@ public:
 };
 
 using FramePtr = std::shared_ptr<const Frame>;
+
+constexpr Micros kFrameTolerance = 2'000;  // times of frames are rounded in files
+
+// Two pictures of a video that follow each other.
+struct FramePair {
+    FramePtr before, after;  // after: null when there is none
+
+    // How far a moment is on the way from the one to the other, from 0 to 1.
+    float partOf(Micros time) const {
+        if (!before || !after || after->time <= before->time) return 0;
+        return std::clamp(static_cast<float>(time - before->time) / static_cast<float>(after->time - before->time), 0.0f, 1.0f);
+    }
+};
 
 class PixelFrame final : public Frame {
 public:

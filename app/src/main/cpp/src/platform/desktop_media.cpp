@@ -78,6 +78,12 @@ public:
         return frame_;
     }
 
+    media::FramePtr frameAfter() override {
+        const media::FramePtr before = frame_;
+        const media::FramePtr next = before ? frameAt((number_ + 1) * kSecond / kReadRate) : nullptr;
+        return next == before ? nullptr : next;
+    }
+
 private:
     void open(int64_t number) {
         number_ = number - 1;

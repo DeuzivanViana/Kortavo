@@ -538,3 +538,26 @@ TEST(a_waveform_is_tried_again_when_the_decoder_fails) {
     CHECK(soon([&] { return waveforms.waveform(sound.asset, 0, kSecond)->pieces[0] != nullptr; }));
     CHECK(waveforms.waveform(sound.asset, 0, kSecond)->between(0, kSecond)->peak > 0.4f);
 }
+
+TEST(slow_motion_plays_with_the_picture_that_comes_next) {
+    samples::FakeLibrary library;
+    library.phone = samples::PhoneDecoder::Traits{.between = 300, .takes = std::chrono::milliseconds(3), .seekTakes = std::chrono::milliseconds(30)};
+    timeline::ClipId clip{};
+    timeline::Project project = longVideo(clip);
+    edit::setSpeed(project, clip, 0.25);
+    engine::PreviewFrames frames(library, {});
+    CHECK(lookAt(frames, project, 4 * kSecond, clip) != nullptr);
+    CHECK(!frames.pair(clip, timeline::AssetId::None, 0).after);
+    project.clip(clip)->as<timeline::MediaContent>()->smooth = true;
+    CHECK(lookAt(frames, project, 4 * kSecond, clip) != nullptr);  // the same moment, now with the one after it
+    const media::FramePair pair = frames.pair(clip, timeline::AssetId::None, 0);
+    CHECK(pair.after && pair.before->time <= kSecond + media::kFrameTolerance && pair.after->time > kSecond);
+    const int before = library.seeks;
+    const Seen seen = playFrom(frames, project, clip, 4 * kSecond, kSecond, [](int i) { return i % 3 == 0 ? -20'000 : 0; });
+    CHECK(library.seeks <= before + 1);
+    CHECK(std::is_sorted(seen.times.begin(), seen.times.end()));
+    CHECK(seen.times.size() > 5);
+    engine::ExactFrames exact(library, project);
+    const media::FramePair written = exact.pair(clip, project.assets.front().id, kSecond + kSecond / 60);
+    CHECK(written.after && written.partOf(kSecond + kSecond / 60) > 0.3f);
+}

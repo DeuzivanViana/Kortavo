@@ -6,6 +6,7 @@
 #include "check.h"
 #include "samples.h"
 #include "media/exif.h"
+#include "media/frame_pairs.h"
 #include "media/media_library.h"
 #include "media/picture_size.h"
 
@@ -151,4 +152,27 @@ TEST(a_walk_through_a_video_finds_every_picture) {
         }
         CHECK(decoder.seeks <= before + 1);  // nothing lies before the first one
     }
+}
+
+TEST(two_pictures_next_to_each_other_are_read_without_going_back) {
+    std::atomic<int> seeks{0};
+    media::FramePairs pairs(std::make_unique<samples::PhoneVideo>(samples::PhoneDecoder::Traits{.begins = kSecond / 50, .length = 3 * kSecond}, seeks));
+    const media::FramePair first = pairs.at(0, true);  // the file begins a little later
+    CHECK_EQ(kSecond / 50, first.before->time);
+    CHECK_EQ(0.0f, first.partOf(0));
+    const int begun = seeks;
+    media::FramePtr last;
+    for (Micros time = 0; time < 3 * kSecond + kSecond / 5; time += kSecond / 120) {
+        // Whoever stops asking for both, as where a clip gets faster, does not send the decoder back either.
+        const media::FramePair pair = pairs.at(time, time % kSecond < kSecond / 2);
+        CHECK(pair.before && (pair.before->time <= time + media::kFrameTolerance || time < kSecond / 50));
+        if (pair.after) CHECK(pair.after->time > time && pair.after->time - pair.before->time <= kSecond / 30 + 1);
+        last = pair.before;
+    }
+    CHECK_EQ(begun, seeks.load());
+    CHECK(last->time > 3 * kSecond - kSecond / 20);
+    CHECK(!pairs.at(3 * kSecond, true).after);  // nothing comes after the end
+    const media::FramePair back = pairs.at(kSecond, true);
+    CHECK(back.before->time <= kSecond && back.after->time > kSecond);
+    CHECK(std::fabs(back.partOf((back.before->time + back.after->time) / 2) - 0.5f) < 0.01f);
 }

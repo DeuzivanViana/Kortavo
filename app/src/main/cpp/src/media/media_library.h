@@ -38,6 +38,8 @@ public:
     // Some frame not long before `time` that comes soon, for a finger that moves on or a small picture. A call of
     // frameAt() for the same time goes on from there.
     virtual FramePtr frameNear(Micros time) { return frameAt(time); }
+    // The frame that follows the last one given. Null when there is none, or when nobody can tell.
+    virtual FramePtr frameAfter() { return nullptr; }
 };
 
 class AudioReader {

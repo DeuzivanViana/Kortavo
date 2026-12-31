@@ -41,6 +41,8 @@ public:
     FramePtr to(Micros time, std::optional<Clock::time_point> until, bool& there);
     // The same, or where a seek leads, whatever comes sooner.
     FramePtr near(Micros time);
+    // The one after the last that was given, which is then the last. Null at the end of the file.
+    FramePtr after();
 
 private:
     // Whether a seek leads further than decoding on.

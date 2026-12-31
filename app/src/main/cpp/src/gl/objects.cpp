@@ -11,7 +11,6 @@
 namespace kortavo::gl {
 namespace {
 
-constexpr size_t kMostFree = 8;
 constexpr GLint kSamples = 4;  // of each pixel of a Room
 
 void logError(const char* text) {
@@ -263,7 +262,7 @@ TargetPool::Lent TargetPool::take(int width, int height, GLenum format) {
     const auto found = std::find_if(free_.begin(), free_.end(), fits);
     if (found == free_.end()) {
         // Sizes of a canvas that is no longer used pile up otherwise.
-        if (free_.size() >= kMostFree) free_.erase(free_.begin());
+        if (free_.size() >= most_) free_.erase(free_.begin());
         return Lent(new Target(width, height, format), Return{this});
     }
     Lent target(found->release(), Return{this});

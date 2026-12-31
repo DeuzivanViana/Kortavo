@@ -32,7 +32,8 @@ public:
 
     // What the next frame shows, and what soon will be needed.
     void request(const timeline::Project& project, const render::FramePlan& now, const std::vector<render::NeededFrame>& soon);
-    media::FramePtr frame(timeline::ClipId clip, timeline::AssetId asset, Micros time) override;
+    media::FramePtr frame(timeline::ClipId clip, timeline::AssetId asset, Micros time) override { return pair(clip, asset, time).before; }
+    media::FramePair pair(timeline::ClipId clip, timeline::AssetId asset, Micros time) override;
     media::ModelPtr model(timeline::AssetId asset) override;
     media::LutPtr lut(timeline::AssetId asset) override;
     // False while a picture that was asked for has not arrived.
@@ -59,13 +60,13 @@ private:
     class Stream {
     public:
         // `first`: what to show until there is something better.
-        Stream(media::MediaLibrary& library, const timeline::Asset& asset, const std::function<void()>& wake, media::FramePtr first, std::atomic<uint64_t>& pictures);
+        Stream(media::MediaLibrary& library, const timeline::Asset& asset, const std::function<void()>& wake, media::FramePair first, std::atomic<uint64_t>& pictures);
         ~Stream();
 
-        // `moves`: the movie plays, and pictures on the way to `time` are better than none.
-        void wish(Micros time, bool moves);
+        // `moves`: the movie plays, and pictures on the way to `time` are better than none. `both`: with the one after it.
+        void wish(Micros time, bool moves, bool both);
         Micros wished() const;
-        media::FramePtr newest() const;
+        media::FramePair newest() const;
         bool settled() const;
         Micros late() const;
 
@@ -80,9 +81,9 @@ private:
         mutable std::mutex mutex_;
         std::condition_variable changed_;
         Micros wish_ = -1, done_ = -1;    // done_: the last wish that was worked on
-        bool moves_ = false;
+        bool moves_ = false, both_ = false;
         bool rough_ = false;              // the decoder is only on the way to it
-        media::FramePtr newest_;
+        media::FramePair newest_;
         bool ends_ = false;
         std::atomic<uint64_t>& pictures_;
         std::thread thread_;

@@ -2019,3 +2019,25 @@ TEST(a_voice_is_cleaned_and_music_ducked_with_a_few_taps) {
     CHECK(user.sees("-60%"));
     CHECK_EQ(0.6f, saved().duck);
 }
+
+TEST(a_clip_gets_a_curve_of_speeds) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Edit");
+    user.tap("Speed");
+    CHECK(!user.sees("Smooth slow motion"));
+    user.tap("0.5x");
+    user.tap("Smooth slow motion");
+    CHECK(user.sees("0.50x"));
+    user.tap("Curve");
+    CHECK(user.sees("Clip: 10.0s"));  // begins with the speed of the file
+    user.tap("Slow middle");
+    CHECK(!user.sees("Clip: 10.0s"));
+    CHECK(user.sees("2.00x"));  // the point under the playhead
+    CHECK(user.sees("Smooth slow motion"));
+    user.tap("One speed");
+    CHECK(user.sees("1.00x"));
+}

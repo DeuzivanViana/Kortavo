@@ -289,7 +289,8 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
     if (const auto* media = clip.as<timeline::MediaContent>()) {
         const Asset* asset = project.asset(media->asset);
         const Micros last = asset == nullptr || asset->kind == AssetKind::Image ? 0 : std::max<Micros>(asset->duration - kLastFrame, 0);
-        layer.source = MediaSource{media->asset, std::clamp<Micros>(timeline::sourceTimeAt(*media, local), 0, last)};
+        const bool isSlow = media->smooth && !media->frozen && asset != nullptr && asset->kind == AssetKind::Video && timeline::speedAt(*media, local) < 1;
+        layer.source = MediaSource{media->asset, std::clamp<Micros>(timeline::sourceTimeAt(*media, local), 0, last), isSlow};
         const float seenWidth = 1 - look.crop.left - look.crop.right, seenHeight = 1 - look.crop.top - look.crop.bottom;
         const float width = asset == nullptr ? 1.0f : static_cast<float>(std::max(asset->width, 1)) * seenWidth;
         const float height = asset == nullptr ? 1.0f : static_cast<float>(std::max(asset->height, 1)) * seenHeight;

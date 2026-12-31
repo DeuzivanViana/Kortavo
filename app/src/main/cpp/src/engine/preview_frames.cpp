@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <optional>
+
+#include "media/frame_pairs.h"
 
 namespace kortavo::engine {
 namespace {
@@ -18,7 +21,7 @@ constexpr auto kTryAgain = std::chrono::milliseconds(120);
 
 // ---------------------------------------------------------------- Stream
 
-PreviewFrames::Stream::Stream(media::MediaLibrary& library, const timeline::Asset& file, const std::function<void()>& wake, media::FramePtr first, std::atomic<uint64_t>& pictures)
+PreviewFrames::Stream::Stream(media::MediaLibrary& library, const timeline::Asset& file, const std::function<void()>& wake, media::FramePair first, std::atomic<uint64_t>& pictures)
     : asset(file.id), path(file.path), isVideo(file.kind == timeline::AssetKind::Video), newest_(std::move(first)), pictures_(pictures), thread_([this, &library, file, wake] { work(library, file, wake); }) {}
 
 PreviewFrames::Stream::~Stream() {
@@ -30,11 +33,13 @@ PreviewFrames::Stream::~Stream() {
     thread_.join();
 }
 
-void PreviewFrames::Stream::wish(Micros time, bool moves) {
+void PreviewFrames::Stream::wish(Micros time, bool moves, bool both) {
     {
         const std::lock_guard lock(mutex_);
         moves_ = moves;
-        if (wish_ == time) return;
+        if (wish_ == time && both_ == both) return;
+        if (both_ != both) done_ = -1;
+        both_ = both;
         wish_ = time;
     }
     changed_.notify_one();
@@ -45,7 +50,7 @@ Micros PreviewFrames::Stream::wished() const {
     return wish_;
 }
 
-media::FramePtr PreviewFrames::Stream::newest() const {
+media::FramePair PreviewFrames::Stream::newest() const {
     const std::lock_guard lock(mutex_);
     return newest_;
 }
@@ -57,57 +62,59 @@ bool PreviewFrames::Stream::settled() const {
 
 Micros PreviewFrames::Stream::late() const {
     const std::lock_guard lock(mutex_);
-    return newest_ ? std::max<Micros>(wish_ - newest_->time, 0) : 0;
+    return newest_.before ? std::max<Micros>(wish_ - newest_.before->time, 0) : 0;
 }
 
 void PreviewFrames::Stream::work(media::MediaLibrary& library, timeline::Asset file, const std::function<void()>& wake) {
     const bool isImage = file.kind == timeline::AssetKind::Image;
-    std::unique_ptr<media::VideoReader> reader;
+    std::optional<media::FramePairs> reader;
     int tries = 0;
     std::unique_lock lock(mutex_);
     for (;;) {
         changed_.wait(lock, [this] { return ends_ || wish_ != done_ || rough_; });
         if (ends_) return;
         const Micros time = wish_;
-        const bool moves = moves_, jumps = !newest_ || std::llabs(time - newest_->time) > kJump;
+        const bool moves = moves_, both = both_, jumps = !newest_.before || std::llabs(time - newest_.before->time) > kJump;
         const bool begins = !rough_;
         // The clock follows the sound and may be a little back. A decoder would begin anew for that.
-        if (moves && !isImage && newest_ && reader && newest_->time > time && !jumps) {
+        if (moves && !isImage && newest_.before && reader && newest_.before->time > time && !jumps) {
             done_ = time;
             rough_ = false;
             continue;
         }
         lock.unlock();
 
-        media::FramePtr frame;
+        media::FramePair frame;
         bool there = true;
         if (isImage) {
-            frame = library.loadImage(file.path);
+            frame.before = library.loadImage(file.path);
         } else {
             // A phone may have no decoder left for a moment, while another program or clip gives one back.
-            if (!reader) reader = library.openVideo(file.path);
-            if (reader) frame = reader->frameBy(time, kPatience, there);
+            if (!reader) {
+                if (auto opened = library.openVideo(file.path)) reader.emplace(std::move(opened));
+            }
+            if (reader) frame = reader->at(time, both, kPatience, there);
         }
         // A decoder that has failed will not come back: phones take them away for other apps, and some just stop.
-        if (!frame) reader.reset();
+        if (!frame.before) reader.reset();
 
         lock.lock();
-        if (!frame && !isImage && ++tries < kTries) {
+        if (!frame.before && !isImage && ++tries < kTries) {
             changed_.wait_for(lock, kTryAgain, [this] { return ends_; });
             continue;
         }
         tries = 0;
         done_ = time;
-        rough_ = frame != nullptr && !there;
+        rough_ = frame.before != nullptr && !there;
         // On the way to it, only what brings the eye nearer is shown: a decoder that begins anew would jump back and forth.
         // Where a finger rests, nobody wants to see the way at all: it would look as if the movie played on by itself.
-        const auto away = [this](const media::FramePtr& of) { return std::llabs(of->time - wish_); };
-        const bool helps = frame && (!newest_ || (away(frame) < away(newest_) && (moves || wish_ != time || (jumps && begins))));
-        if (frame && !there && !helps) continue;
-        if (frame && frame != newest_) pictures_++;
-        if (frame) std::swap(newest_, frame);
+        const auto away = [this](const media::FramePair& of) { return std::llabs(of.before->time - wish_); };
+        const bool helps = frame.before && (!newest_.before || (away(frame) < away(newest_) && (moves || wish_ != time || (jumps && begins))));
+        if (frame.before && !there && !helps) continue;
+        if (frame.before && frame.before != newest_.before) pictures_++;
+        if (frame.before) std::swap(newest_, frame);
         lock.unlock();
-        frame.reset();  // the old picture may take the decoder's lock, so not inside of ours
+        frame = {};  // the old picture may take the decoder's lock, so not inside of ours
         if (wake) wake();
         lock.lock();
     }
@@ -209,7 +216,7 @@ void PreviewFrames::ask(const timeline::Project& project, const render::NeededFr
     if (asset == nullptr) return;
     timeline::Asset file = *asset;
     if (fileOf_) file.path = fileOf_(*asset);
-    media::FramePtr before;
+    media::FramePair before;
     auto open = streams_.find(needed.clip);
     if (open != streams_.end() && (open->second->asset != asset->id || open->second->path != file.path)) {
         if (open->second->asset == asset->id) before = open->second->newest();
@@ -232,7 +239,7 @@ void PreviewFrames::ask(const timeline::Project& project, const render::NeededFr
         open = streams_.emplace(needed.clip, std::move(stream)).first;
     }
     open->second->lastUse = use_;
-    open->second->wish(needed.source.time, playing_);
+    open->second->wish(needed.source.time, playing_, needed.source.between);
 }
 
 PreviewFrames::Streams::iterator PreviewFrames::spareFor(const timeline::Asset& file, Micros time) {
@@ -271,9 +278,9 @@ void PreviewFrames::forgetAll() {
     closer_.waitUntilDone();
 }
 
-media::FramePtr PreviewFrames::frame(timeline::ClipId clip, timeline::AssetId, Micros) {
+media::FramePair PreviewFrames::pair(timeline::ClipId clip, timeline::AssetId, Micros) {
     const auto stream = streams_.find(clip);
-    return stream == streams_.end() ? nullptr : stream->second->newest();
+    return stream == streams_.end() ? media::FramePair{} : stream->second->newest();
 }
 
 PreviewFrames::Health PreviewFrames::health() const {

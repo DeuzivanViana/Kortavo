@@ -171,6 +171,7 @@ public:
     }
     media::FramePtr frameBy(Micros time, std::chrono::milliseconds patience, bool& there) override { return count(walk_.to(time, std::chrono::steady_clock::now() + patience, there)); }
     media::FramePtr frameNear(Micros time) override { return count(walk_.near(time)); }
+    media::FramePtr frameAfter() override { return count(walk_.after()); }
 
 private:
     media::FramePtr count(media::FramePtr frame) {

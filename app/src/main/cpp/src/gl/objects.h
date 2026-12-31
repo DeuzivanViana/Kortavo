@@ -145,10 +145,14 @@ public:
     };
     using Lent = std::unique_ptr<Target, Return>;
 
+    // `most`: how many are kept that nobody uses.
+    explicit TargetPool(size_t most = 8) : most_(most) {}
+
     Lent take(int width, int height, GLenum format = GL_RGBA8);
     void clear() { free_.clear(); }
 
 private:
+    size_t most_;
     std::vector<std::unique_ptr<Target>> free_;
 };
 

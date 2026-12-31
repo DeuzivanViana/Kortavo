@@ -148,6 +148,7 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
         kept_.clear();
         keptShapes_.clear();
         keptMasks_.clear();
+        between_.clear();
         pool_.clear();
         room_.reset();
         width_ = width;
@@ -164,6 +165,7 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     for (auto& [key, kept] : keptBodies_) kept.used = false;
     for (KeptTones& kept : tones_) kept.used = false;
     for (KeptLut& kept : luts_) kept.used = false;
+    between_.begin();
     reading_.emplace_back();
     if (reading_.size() > kFramesInFlight) reading_.pop_front();
 
@@ -180,6 +182,7 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     std::erase_if(keptBodies_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(tones_, [](const KeptTones& kept) { return !kept.used; });
     std::erase_if(luts_, [](const KeptLut& kept) { return !kept.used; });
+    between_.end();
     forgetOldPrograms();
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -485,17 +488,33 @@ std::optional<Compositor::Picture> Compositor::pictureOf(const Layer& layer) {
 }
 
 std::optional<Compositor::Picture> Compositor::mediaPicture(const Layer& layer, const render::MediaSource& source) {
-    const media::FramePtr frame = frames_->frame(layer.clip, source.asset, source.time);
-    if (!frame) return std::nullopt;
+    if (!source.between) {
+        const Target* frame = textureOf(frames_->frame(layer.clip, source.asset, source.time));
+        return frame == nullptr ? std::nullopt : std::optional(Picture{frame->texture(), layer.width, layer.height, nullptr, 0, 0});
+    }
+    const media::FramePair pair = frames_->pair(layer.clip, source.asset, source.time);
+    const float part = pair.partOf(source.time);
+    const Target *before = part < 1 ? textureOf(pair.before) : nullptr, *after = part > 0 ? textureOf(pair.after) : nullptr;
+    if (before == nullptr || after == nullptr) {
+        const Target* only = before == nullptr ? after : before;
+        return only == nullptr ? std::nullopt : std::optional(Picture{only->texture(), layer.width, layer.height, nullptr, 0, 0});
+    }
+    auto made = between_.draw(layer.clip, {pair.before, *before}, {pair.after, *after}, part, std::max(width_, height_));
+    const GLuint texture = made->texture();
+    return Picture{texture, layer.width, layer.height, std::move(made), 0, 0};
+}
+
+const Target* Compositor::textureOf(const media::FramePtr& frame) {
+    if (!frame) return nullptr;
     Kept& kept = kept_[frame.get()];
     kept.used = true;
     // The address may be that of a frame that is gone.
     if (kept.of.lock() != frame) {
-        if (!import(*frame, kept)) return std::nullopt;
+        if (!import(*frame, kept)) return nullptr;
         kept.of = frame;
         reading_.back().push_back(frame);
     }
-    return Picture{kept.target->texture(), layer.width, layer.height, nullptr, 0, 0};
+    return kept.target.get();
 }
 
 bool Compositor::import(const media::Frame& frame, Kept& kept) {

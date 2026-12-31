@@ -680,3 +680,15 @@ TEST(letters_smear_on_their_own_and_a_camera_smears_what_it_passes) {
     CHECK(!layerAt(planFrame(project, kSecond * 3 / 2), 0).smear.empty());
     CHECK(layerAt(planFrame(project, 4 * kSecond), 0).smear.empty());
 }
+
+TEST(only_a_smooth_video_that_is_slow_there_gets_pictures_in_between) {
+    samples::ThreeClips s;
+    edit::setSpeedCurve(s.project, s.a, {{0, 0.5}, {4 * kSecond, 0.5}, {6 * kSecond, 2}});
+    const auto isBetween = [&](Micros time) { return neededFrames(planFrame(s.project, time)).front().source.between; };
+    CHECK(!isBetween(kSecond));
+    s.project.clip(s.a)->as<timeline::MediaContent>()->smooth = true;
+    CHECK(isBetween(kSecond));
+    CHECK(!isBetween(s.project.clip(s.a)->end() - kSecond));
+    CHECK(edit::freezeFrame(s.project, s.a, kSecond, kSecond).ok());
+    CHECK(!isBetween(kSecond * 3 / 2));
+}

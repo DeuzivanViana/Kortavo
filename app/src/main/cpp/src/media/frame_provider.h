@@ -13,6 +13,8 @@ public:
     virtual ~FrameProvider() = default;
     // Null when there is none, or none yet: the layer is then left out.
     virtual FramePtr frame(timeline::ClipId clip, timeline::AssetId asset, Micros time) = 0;
+    // The same with the picture after it, for who makes up one between them. The second may be missing.
+    virtual FramePair pair(timeline::ClipId clip, timeline::AssetId asset, Micros time) { return {frame(clip, asset, time), nullptr}; }
     // The body in a 3D file; null in the same cases.
     virtual ModelPtr model(timeline::AssetId) { return nullptr; }
     // The colors in a LUT; null in the same cases, and then the colors stay.

@@ -5,21 +5,20 @@
 namespace kortavo::media {
 namespace {
 
-constexpr Micros kTolerance = 2'000;             // times of frames are rounded in files
 constexpr Micros kWorthASeek = kSecond * 3 / 2;  // decoding this far is slower than looking for a sync point
 
 }  // namespace
 
 FramePtr FrameWalk::to(Micros time, std::optional<Clock::time_point> until, bool& there) {
     there = true;
-    const Micros upTo = time + kTolerance;
+    const Micros upTo = time + kFrameTolerance;
     if (frame_ && frame_->time <= upTo && (ended_ || (following_ && following_->time > upTo))) return frame_;
     const bool goesBack = frame_ && upTo < frame_->time;
     if (goesBack && isFirst_ && time >= begunFor_) return frame_;  // another seek would lead here again
     if (goesBack || isWorthASeek(time)) {
         FramePtr first = near(time);
         if (until) {
-            there = first && first->time + kTolerance >= time && first->time <= upTo;
+            there = first && first->time + kFrameTolerance >= time && first->time <= upTo;
             return first;
         }
         if (!first) return nullptr;
@@ -53,7 +52,7 @@ FramePtr FrameWalk::to(Micros time, std::optional<Clock::time_point> until, bool
 }
 
 FramePtr FrameWalk::near(Micros time) {
-    if (frame_ && time + kTolerance >= frame_->time && time <= position_ + kWorthASeek) {
+    if (frame_ && time + kFrameTolerance >= frame_->time && time <= position_ + kWorthASeek) {
         bool there = false;
         return to(time, std::nullopt, there);
     }
@@ -62,6 +61,17 @@ FramePtr FrameWalk::near(Micros time) {
     if (!first) return nullptr;
     position_ = first->time;
     return show(*first, true);
+}
+
+FramePtr FrameWalk::after() {
+    if (!frame_ || ended_) return nullptr;
+    if (!following_) following_ = decoder_.next();
+    if (!following_) {
+        ended_ = !decoder_.failed();
+        return nullptr;
+    }
+    position_ = following_->time;
+    return show(*std::exchange(following_, std::nullopt), false);
 }
 
 // Without a sync point in between it would go back, and a decoder that cannot keep up with a long way between two of them
