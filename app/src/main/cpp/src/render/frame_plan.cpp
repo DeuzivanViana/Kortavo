@@ -7,6 +7,7 @@
 
 #include "base/text.h"
 #include "captions/cue_layout.h"
+#include "render/frame_painter.h"
 
 namespace kortavo::render {
 namespace {
@@ -143,7 +144,7 @@ void moveLetters(const std::vector<std::string>& words, const std::vector<timeli
 }
 
 // Words and letters that move on their own.
-void moveUnits(const timeline::TextContent& text, const Clip& clip, std::vector<Coming> comings, Micros local, Layer& layer) {
+void moveUnits(const timeline::TextContent& text, const Clip& clip, std::vector<Coming> comings, Micros local, Stance& layer) {
     const std::vector<std::string> words = wordsOf(text.text);
     const EntranceEntry* arrival = arrivalOf(text, clip);
     if (arrival != nullptr) std::erase_if(comings, [](const Coming& coming) { return !coming.leaves; });
@@ -232,16 +233,16 @@ timeline::Carry carryIn(const Project& project, const std::vector<Track>& tracks
 // A layer may be pinned to what is seen in another one that is pinned itself. Those that end in a circle stop here.
 constexpr int kMostLinks = 4;
 
-// `local` may lie a little outside of the clip in a transition. `tracks` are those the clip is on.
-Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, bool isMain, int links = kMostLinks) {
-    const timeline::Look& look = clip.look;
-    const timeline::Transform& transform = look.transform;
-    const Micros inside = std::clamp<Micros>(local, 0, clip.duration);
-    const std::vector<Coming> comings = comingsOf(clip, inside);
+struct Stood {
+    Pose pose;        // of the whole clip
+    float scale = 1;  // without what the pose does to it
+};
+
+// Puts the layer where the clip is at `inside`.
+Stood stand(const Project& project, const std::vector<Track>& tracks, const Clip& clip, const std::vector<Coming>& comings, Micros inside, int links, Stance& layer) {
+    const timeline::Transform& transform = clip.look.transform;
     Pose pose;
     poseUnit(clip, comings, inside, Unit::Whole, {}, pose);
-    Layer layer;
-    layer.clip = clip.id;
     const timeline::Carry carry = carryIn(project, tracks, clip, clip.start + inside, links);
     const auto [x, y] = carry.carried(transform.x.at(inside), transform.y.at(inside));
     layer.x = x + pose.x;
@@ -260,12 +261,26 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
     layer.tiltY = transform.tiltY.at(inside) + pose.tiltY;
     layer.blur = std::clamp(transform.blur.at(inside) + pose.blur, 0.0f, 1.0f);
     layer.shown = pose.shown;
+    if (const auto* text = clip.as<timeline::TextContent>()) moveUnits(*text, clip, comings, inside, layer);
+    return {pose, transform.scale.at(inside) * carry.scale};
+}
+
+// `local` may lie a little outside of the clip in a transition. `tracks` are those the clip is on.
+Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, bool isMain, int links = kMostLinks) {
+    const timeline::Look& look = clip.look;
+    const Micros inside = std::clamp<Micros>(local, 0, clip.duration);
+    const std::vector<Coming> comings = comingsOf(clip, inside);
+    Layer layer;
+    layer.clip = clip.id;
+    const auto [pose, scale] = stand(project, tracks, clip, comings, inside, links, layer);
     layer.crop = look.crop;
     layer.adjust = at(look.adjust, inside);
     layer.grading = at(look.grading, inside);
     layer.filter = at(look.filter, inside);
     layer.effects = effectsAt(clip, inside);
     layer.mask = at(look.mask, inside);
+    if (look.mask.shape == timeline::MaskShape::Free) layer.maskArea = maskAreaAt(look.mask.path, inside);
+    if (look.mask.shape == timeline::MaskShape::Free && layer.maskArea.empty()) layer.mask.shape = timeline::MaskShape::None;
     layer.chroma = at(look.chroma, inside);
     layer.blend = look.blend;
     layer.seconds = static_cast<float>(toSeconds(inside));
@@ -290,8 +305,7 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
         }
         if (isMain && !look.chroma.on) layer.backdrop = project.canvas.blur;  // its blur would bring the wall back
     } else if (const auto* text = clip.as<timeline::TextContent>()) {
-        layer.source = textOf(*text, clip, inside, pose, transform.scale.at(inside) * carry.scale * layer.stretched(), canvas * kTextRoom);
-        moveUnits(*text, clip, comings, inside, layer);
+        layer.source = textOf(*text, clip, inside, pose, scale * layer.stretched(), canvas * kTextRoom);
     } else if (const auto* shape = clip.as<timeline::ShapeContent>()) {
         layer.source = shapeAt(*shape, inside);
         layer.width = std::get<ShapeSource>(layer.source).allWidth;
@@ -407,16 +421,85 @@ Space spaceAt(const std::vector<Track>& tracks, Micros time) {
     return space;
 }
 
-// A layer as the camera sees it. Captions, and what stays on the screen, are seen as without one.
-Layer seenLayer(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, TrackKind kind, const Space& space) {
-    Layer layer = layerOf(project, tracks, clip, local, kind == TrackKind::Main);
+// Puts a layer where the camera sees it. Captions, and what stays on the screen, are seen as without one.
+void placeInSpace(const Clip& clip, Micros local, TrackKind kind, const Space& space, Stance& layer) {
     const bool isModel = clip.as<timeline::ModelContent>() != nullptr, stays = clip.look.transform.onScreen || kind == TrackKind::Caption;
-    if (!space.hasDepth || (stays && !isModel)) return layer;
+    if (!space.hasDepth || (stays && !isModel)) return;
     const float z = clip.look.transform.z.at(std::clamp<Micros>(local, 0, clip.duration));
     layer.placement = placementOf(stays ? View{} : space.view, layer.x, layer.y, z, layer.rotation, layer.tiltX, layer.tiltY, !isModel);
     const float closeness = layer.placement->closeness;
     if (!stays && closeness > 0) layer.blur = std::min(layer.blur + space.view.soften * std::fabs(layer.placement->middle()[2] - space.view.focus) / kEye, 1.0f);
-    if (auto* text = std::get_if<TextSource>(&layer.source)) refine(*text, layer.scale * layer.stretched() * std::min(closeness, kMostCloseness));
+}
+
+// About as large as it gets when it is drawn.
+void measureText(const TextSource& text, float& width, float& height) {
+    constexpr float kLetter = 0.55f;  // of the height of a line
+    const float all = static_cast<float>(characterCount(text.text)) * kLetter * text.style.size;
+    width = std::min(all, text.maxWidth);
+    height = std::ceil(all / std::max(text.maxWidth, 0.01f)) * text.style.size * text.style.lineSpacing;
+}
+
+// ---------------------------------------------------------------- movement that is smeared
+
+constexpr Micros kLongestShutter = kSecond / 15;  // it is open so long at most: twice as long as a picture of most videos is shown
+constexpr float kStill = 0.002f, kSmearStep = 0.005f;  // canvas heights: what nobody sees move, and how far one picture may be from the next
+constexpr int kFewestSteps = 3, kMostSteps = 28, kMostBodySteps = 12;  // a body is drawn anew for each
+
+float wayBetween(const Pose& a, const Pose& b, float size) {
+    const float turned = (std::fabs(b.rotation - a.rotation) + std::fabs(b.tiltX - a.tiltX) + std::fabs(b.tiltY - a.tiltY)) * std::numbers::pi_v<float> / 180;
+    const float grown = std::fabs(b.scale - a.scale) + std::fabs(b.stretchX - a.stretchX) + std::fabs(b.stretchY - a.stretchY) + std::fabs(b.lean - a.lean);
+    return size * (std::hypot(b.x - a.x, b.y - a.y) + std::hypot(b.slipX - a.slipX, b.slipY - a.slipY) + (turned + grown) / 2);
+}
+
+// About how far the part of a layer goes that goes farthest.
+float wayBetween(const Stance& a, const Stance& b, float width, float height, float textSize) {
+    const auto cornersOf = [&](const Stance& s) {
+        const float closeness = s.placement ? std::max(s.placement->closeness, 0.0f) : 1, scale = s.scale * closeness;
+        return Outline{timeline::ClipId::None, s.placement ? s.placement->x : s.x, s.placement ? s.placement->y : s.y, width * scale * s.stretchX, height * scale * s.stretchY,
+                       s.placement ? s.placement->rotation() : s.rotation, closeness, s.slant}.corners();
+    };
+    const auto from = cornersOf(a), to = cornersOf(b);
+    float way = 0;
+    for (size_t i = 0; i < from.size(); i++) way = std::max(way, std::hypot(to[i].x - from[i].x, to[i].y - from[i].y));
+    way += (std::fabs(b.tiltX - a.tiltX) * height + std::fabs(b.tiltY - a.tiltY) * width) * b.scale / 2 * std::numbers::pi_v<float> / 180;
+    float ofPieces = 0;
+    for (size_t i = 0; i < std::min(a.words.size(), b.words.size()); i++) ofPieces = std::max(ofPieces, wayBetween(a.words[i], b.words[i], textSize * b.scale));
+    for (size_t i = 0; i < std::min(a.letters.size(), b.letters.size()); i++) ofPieces = std::max(ofPieces, wayBetween(a.letters[i], b.letters[i], textSize * b.scale));
+    return way + ofPieces;
+}
+
+// Where the clip is while the shutter is open around `local`, the camera moving too. Nothing for one that stands still.
+std::vector<Stance> smearOf(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, TrackKind kind, const Layer& now) {
+    const auto open = static_cast<Micros>(std::clamp(clip.look.motion.blur, 0.0f, 1.0f) * static_cast<float>(kLongestShutter));
+    if (open <= 0) return {};
+    const auto stanceAt = [&](Micros at) {
+        const Micros inside = std::clamp<Micros>(at, 0, clip.duration);
+        Stance stance;
+        stand(project, tracks, clip, comingsOf(clip, inside), inside, kMostLinks, stance);
+        placeInSpace(clip, inside, kind, spaceAt(tracks, clip.start + at), stance);
+        return stance;
+    };
+    float width = now.width, height = now.height, textSize = 0;
+    if (const auto* text = std::get_if<TextSource>(&now.source)) {
+        measureText(*text, width, height);
+        textSize = text->style.size;
+    }
+    const float way = wayBetween(stanceAt(local - open / 2), now, width, height, textSize) + wayBetween(now, stanceAt(local + open / 2), width, height, textSize);
+    if (way < kStill) return {};
+    const int most = std::holds_alternative<ModelSource>(now.source) ? kMostBodySteps : kMostSteps;
+    const int count = static_cast<int>(std::clamp(std::ceil(way / kSmearStep), static_cast<float>(kFewestSteps), static_cast<float>(most)));
+    std::vector<Stance> smear;
+    for (int i = 0; i < count; i++) smear.push_back(stanceAt(local - open / 2 + open * (2 * i + 1) / (2 * count)));
+    return smear;
+}
+
+// A layer as it is seen in the movie.
+Layer seenLayer(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, TrackKind kind, const Space& space) {
+    Layer layer = layerOf(project, tracks, clip, local, kind == TrackKind::Main);
+    placeInSpace(clip, local, kind, space, layer);
+    auto* text = std::get_if<TextSource>(&layer.source);
+    if (text != nullptr && layer.placement) refine(*text, layer.scale * layer.stretched() * std::min(layer.placement->closeness, kMostCloseness));
+    layer.smear = smearOf(project, tracks, clip, local, kind, layer);
     return layer;
 }
 
@@ -470,14 +553,6 @@ FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, M
     plan.isScene = !tracks.front().hidden && !plan.steps.empty() && timeline::clipAt(tracks.front(), time) != nullptr;
     if (space.hasDepth) sortByDepth(plan.steps);
     return plan;
-}
-
-// About as large as it gets when it is drawn.
-void measureText(const TextSource& text, float& width, float& height) {
-    constexpr float kLetter = 0.55f;  // of the height of a line
-    const float all = static_cast<float>(characterCount(text.text)) * kLetter * text.style.size;
-    width = std::min(all, text.maxWidth);
-    height = std::ceil(all / std::max(text.maxWidth, 0.01f)) * text.style.size * text.style.lineSpacing;
 }
 
 // Every layer of a plan, and those inside of groups.
@@ -584,10 +659,14 @@ std::optional<FramePlan> planWithRoom(const FramePlan& plan, float canvasAspect,
         }
         const auto [halfWidth, halfHeight] = timeline::reachOf(width * layer.scale * layer.stretchX, height * layer.scale * layer.stretchY, layer.slant, layer.rotation);
         sticksOut |= std::fabs(layer.x) + halfWidth > canvasAspect / 2 + kSlack || std::fabs(layer.y) + halfHeight > 0.5f + kSlack;
-        layer.x /= times;
-        layer.y /= times;
-        layer.scale /= times;
-        layer.blur /= times;
+        const auto shrink = [times](Stance& stance) {
+            stance.x /= times;
+            stance.y /= times;
+            stance.scale /= times;
+            stance.blur /= times;
+        };
+        shrink(layer);
+        std::for_each(layer.smear.begin(), layer.smear.end(), shrink);
     }
     return sticksOut ? std::optional(std::move(small)) : std::nullopt;
 }
@@ -612,6 +691,7 @@ FramePlan inspected(FramePlan plan, const Inspection& inspection) {
     found->filter = {};
     found->mask = {};
     found->effects.clear();
+    found->smear.clear();
     found->opacity = found->shown = 1;
     found->blur = found->backdrop = 0;
     found->blend = timeline::Blend::Normal;

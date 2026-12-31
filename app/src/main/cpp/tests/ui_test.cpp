@@ -1506,6 +1506,36 @@ TEST(curves_hues_and_luts_are_in_the_adjust_panel) {
     CHECK(look != nullptr && look->grading.curves[0].size() == 3 && look->grading.curves[0][1].y > look->grading.curves[0][1].x);
 }
 
+TEST(a_mask_is_formed_by_its_points) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Edit");
+    for (int i = 0; i < 20 && !(user.sees("Mask") && user.sees("Blend")); i++) user.swipe({300, 800}, {220, 800});
+    user.tap("Mask");
+    user.tap("Circle");
+    user.tap("Form it by its points");
+    CHECK(user.sees("Edit points") && user.sees("1 of 4"));
+    const auto saved = [&user] {
+        user.app.onPause();
+        fakes::finish(user.app.background());
+        timeline::Project project;
+        CHECK(user.device.store.load(user.device.store.list().front().id, project).ok());
+        return project.main().clips.front().look.mask;
+    };
+    const float before = saved().path.at(0).nodes.at(0).y.base();
+    user.swipe({300, 750}, {300, 700});  // on the pad
+    const auto mask = saved();
+    CHECK(mask.shape == timeline::MaskShape::Free);
+    CHECK_EQ(-1.0f, before);
+    CHECK(mask.path.at(0).nodes.at(0).y.base() < -1);
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(user.sees("Mask size") && user.sees("Edit points"));  // to go on with later
+}
+
 TEST(filters_are_found_by_their_group) {
     User user;
     user.beginProject();

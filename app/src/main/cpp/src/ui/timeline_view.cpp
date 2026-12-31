@@ -468,7 +468,10 @@ void TimelineView::drawKeyframes(Painter& p, const Rect& rect, const Clip& clip)
         for (const timeline::Keyframe& key : property.of(clip)->keys()) mark(key.at);
     }
     if (const auto* shape = clip.as<timeline::ShapeContent>()) {
-        for (const Micros at : edit::keyTimes(*shape)) mark(at);
+        for (const Micros at : edit::keyTimes(shape->path)) mark(at);
+    }
+    if (clip.look.mask.shape == timeline::MaskShape::Free) {
+        for (const Micros at : edit::keyTimes(clip.look.mask.path)) mark(at);
     }
 }
 

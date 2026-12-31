@@ -48,7 +48,7 @@ private:
 class Texture {
 public:
     Texture() = default;
-    Texture(int width, int height);  // empty, to draw into
+    Texture(int width, int height, GLenum format = GL_RGBA8);  // empty, to draw into
     // Smooth when drawn small. Colors are multiplied by their alpha, except as they are in a picture of numbers or of a model.
     enum class Alpha { Multiplied, AsIs };
     explicit Texture(const Pixels& pixels, Alpha alpha = Alpha::Multiplied);
@@ -79,7 +79,8 @@ private:
 // A texture to draw into.
 class Target {
 public:
-    Target(int width, int height);
+    // GL_RGBA16F, to add many pictures up: only where canAddUp().
+    Target(int width, int height, GLenum format = GL_RGBA8);
     ~Target() { glDeleteFramebuffers(1, &framebuffer_); }
     Target(const Target&) = delete;
     Target& operator=(const Target&) = delete;
@@ -88,6 +89,7 @@ public:
     void bind() const;
     void clear(float r, float g, float b, float a) const;
     GLuint texture() const { return texture_.id(); }
+    GLenum format() const { return format_; }
     GLuint framebuffer() const { return framebuffer_; }
     int width() const { return texture_.width; }
     int height() const { return texture_.height; }
@@ -95,7 +97,11 @@ public:
 private:
     Texture texture_;
     GLuint framebuffer_ = 0;
+    GLenum format_;
 };
+
+// Whether this chip draws into GL_RGBA16F, which nearly all do.
+bool canAddUp();
 
 // Triangles that stay on the graphics chip.
 class Body {
@@ -139,7 +145,7 @@ public:
     };
     using Lent = std::unique_ptr<Target, Return>;
 
-    Lent take(int width, int height);
+    Lent take(int width, int height, GLenum format = GL_RGBA8);
     void clear() { free_.clear(); }
 
 private:

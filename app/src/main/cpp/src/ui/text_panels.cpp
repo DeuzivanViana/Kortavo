@@ -89,7 +89,9 @@ private:
         const render::TextPresetEntry* preset = render::findTextPreset(id);
         session().change([&](timeline::Project& project) {
             Clip& c = *project.clip(clip().id);
+            const float blur = c.look.motion.blur;  // a look says nothing about it
             preset->apply(*c.as<TextContent>(), c.look.motion);
+            c.look.motion.blur = blur;
             shareStyle(project);
         });
         session().seek(clip().start);

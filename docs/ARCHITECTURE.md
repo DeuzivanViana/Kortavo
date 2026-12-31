@@ -102,6 +102,13 @@ them. So a shape is sharp at any size, and a new outline needs no new shader. An
 thousands of lines, so `gl::ShapeBands` sorts them into strips, and each strip only looks at its own. Texts that move by letters are drawn once into a texture,
 and only the pieces of it move.
 
+A free mask is a `timeline::Path` too. `render::maskAreaAt` gives its lines, the compositor measures the distance to them once into a small
+texture, and the layer shader reads it there: a soft edge then costs nothing more, and it is only drawn again when the form changes.
+
+Motion blur is not guessed from a speed. `render::planFrame` works out where the layer is at some moments while the shutter is open
+(`Layer::smear`), more of them the farther it goes, and the compositor takes the mean of all. What a clip's keyframes, movements, letters, pins
+or a camera do to its place is in there without knowing of it. The picture itself, such as that of a video, stays that of the middle.
+
 `engine::PreviewFrames` keeps a decoder when its clip is cut in two or another clip of the same file comes, and shows a rough picture
 (`VideoReader::frameBy`) until the exact one is there. The pictures on the way from one to the other are only shown
 while the movie plays: with a finger that has stopped, they would look like a movie that goes on by itself. While a finger runs over the timeline the picture is painted smaller.
@@ -223,6 +230,8 @@ clip changes its length when its place is filled. `ui/swap_panel.cpp` shows them
 `studio::toPath` turns a shape or a text into a `timeline::Path`. A shape gives its corners; letters are painted large, and
 `edit::traced` follows the border between light and dark. In both cases `edit::fitted` finds few curves through many points.
 `edit/points.h` has the changes, one function each, and `ui/point_panel.cpp` the fingers.
+
+`edit::freeMask` does the same for a mask. The panel knows shapes and masks only by an entry each (`Formed`): where the path is and how it lies on the screen.
 
 ## Editing
 

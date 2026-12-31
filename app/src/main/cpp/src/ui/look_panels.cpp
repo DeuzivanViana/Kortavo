@@ -1,5 +1,6 @@
 #include <array>
 
+#include "edit/masks.h"
 #include "edit/operations.h"
 #include "render/catalog.h"
 #include "ui/panels.h"
@@ -114,17 +115,30 @@ public:
     float height() const override { return 262; }
 
     void draw(Painter& p, Rect rect) override {
-        static constexpr std::array<std::string_view, 7> kNames{"None", "Split", "Band", "Circle", "Box", "Heart", "Star"};  // as timeline::MaskShape
+        static constexpr std::array<std::string_view, 8> kNames{"None", "Split", "Band", "Circle", "Box", "Heart", "Star", "Free"};  // as timeline::MaskShape
         const auto& mask = clip().look.mask;
-        p.chips(rect.cutTop(p.u(34)), kNames, static_cast<int>(mask.shape), chips_, [this](int i) { apply([i](Clip& c) { c.look.mask.shape = static_cast<timeline::MaskShape>(i); }); });
+        p.chips(rect.cutTop(p.u(34)), kNames, static_cast<int>(mask.shape), chips_, [this](int i) { choose(static_cast<timeline::MaskShape>(i)); });
         rect.cutTop(p.u(6));
         if (mask.shape == timeline::MaskShape::None) return;
         Column rows(p, rect, scroll_, length_);
+        const bool isFree = mask.shape == timeline::MaskShape::Free;
+        p.button(rows.row(44).inset(0, p.u(3)), isFree ? "Edit points" : "Form it by its points", [this] {
+            choose(timeline::MaskShape::Free);
+            editMaskPoints(desk_);
+        }, isFree ? ButtonStyle::Accent : ButtonStyle::Plain, Icon::Contour);
         for (const std::string_view id : {"mask-size", "mask-feather", "mask-x", "mask-y", "mask-turn"}) animate(p, rows, id);
         toggle(p, rows.row(), "The other way round", mask.inverted, [](Clip& c) { c.look.mask.inverted = !c.look.mask.inverted; });
     }
 
 private:
+    void choose(timeline::MaskShape shape) const {
+        if (shape == clip().look.mask.shape) return;
+        apply([shape](Clip& c) {
+            if (shape == timeline::MaskShape::Free) edit::freeMask(c.look.mask);
+            else c.look.mask.shape = shape;
+        });
+    }
+
     Scroll chips_, scroll_;
     float length_ = 0;
 };

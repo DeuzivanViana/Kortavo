@@ -46,6 +46,10 @@ constexpr float kGlowReach = 0.09f;
 
 ShapeSource shapeAt(const timeline::ShapeContent& shape, Micros time);
 
+// What a free mask lets be seen in one moment, in places of its path: an open contour goes back to where it began. Empty when
+// its points lie around nothing.
+std::vector<ShapeSource::AreaPoint> maskAreaAt(const timeline::Path& path, Micros time);
+
 // The ways of a path in one moment as rows of points, before its corners are rounded, in canvas heights. `from` says
 // after which node each point comes.
 struct Way {

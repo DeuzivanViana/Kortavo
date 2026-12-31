@@ -17,6 +17,7 @@ constexpr float kFarthest = 3;             // more than this is not on any canva
 constexpr float kSamePoint = 1e-5f;
 constexpr size_t kMostPoints = 80;          // of a ready outline
 constexpr float kFlatness = 0.0007f;       // how far a line may lie beside the curve it stands for, of the smaller side of the shape
+constexpr size_t kMostMaskPoints = 400;    // every pixel of a mask looks at all of them
 constexpr int kMostSteps = 24, kCornerSteps = 9;
 
 float distance(Point a, Point b) { return std::hypot(b.x - a.x, b.y - a.y); }
@@ -216,6 +217,28 @@ std::vector<Point> flattened(const timeline::Contour& contour, Micros time, floa
 }
 
 }  // namespace
+
+std::vector<ShapeSource::AreaPoint> maskAreaAt(const timeline::Path& path, Micros time) {
+    std::vector<std::vector<Point>> loops;
+    size_t count = 0;
+    for (timeline::Contour contour : path) {
+        contour.closed = true;
+        if (contour.nodes.size() < 2) continue;
+        std::vector<Point> loop = flattened(contour, time, 2, 2, 0);
+        loop.erase(std::unique(loop.begin(), loop.end(), [](Point a, Point b) { return distance(a, b) < kSamePoint; }), loop.end());
+        if (loop.size() > 1 && distance(loop.front(), loop.back()) < kSamePoint) loop.pop_back();
+        if (loop.size() < 3) continue;
+        count += loop.size();
+        loops.push_back(std::move(loop));
+    }
+    std::vector<ShapeSource::AreaPoint> area;
+    for (const std::vector<Point>& loop : loops) {
+        const size_t share = count <= kMostMaskPoints ? loop.size() : std::max<size_t>(loop.size() * kMostMaskPoints / count, 3);
+        bool begins = true;
+        for (const Point point : thinned(loop, share)) area.push_back({point.x, point.y, std::exchange(begins, false)});
+    }
+    return area;
+}
 
 Way wayOf(const timeline::Contour& contour, Micros time, float width, float height) {
     Way way;

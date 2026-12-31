@@ -24,9 +24,11 @@ constexpr int kBackdropShare = 8;    // the blurred backdrop is drawn this much 
 constexpr size_t kFramesInFlight = 3;
 constexpr int kLargestPicture = 2048;  // of a shape or a text whose letters move
 constexpr float kPieceRoom = 1.6f;    // around a text, in its size, for letters that fly
+constexpr int kMaskSide = 640;         // the longer side of what is known about a free mask
+constexpr size_t kMostCoarse = 8;      // pictures that eight bits can add up before one sees it
 constexpr size_t kMostPrograms = 32;   // of effects, transitions and patterns
 constexpr int kToneSteps = 256;        // of a curve, and around the wheel of hues; as in layerShader()
-constexpr int kTonesSlot = 1, kLutSlot = 2;  // of textures, beside the picture
+constexpr int kTonesSlot = 1, kLutSlot = 2, kMaskSlot = 3;  // of textures, beside the picture
 
 float unit(uint8_t value) { return static_cast<float>(value) / 255.0f; }
 
@@ -58,6 +60,7 @@ Layer asCanvas(const Layer& layer) {
     all.flipX = all.flipY = false;
     all.crop = {};
     all.mask = {};
+    all.maskArea.clear();
     all.chroma = {};
     return all;
 }
@@ -82,7 +85,7 @@ const Layer* plainBody(const render::Step& step) {
     if (draw == nullptr) return nullptr;
     const Layer& layer = draw->layer;
     const bool isPlainBody = std::holds_alternative<render::ModelSource>(layer.source) && layer.placement && layer.placement->closeness > 0 && layer.effects.empty() && layer.opacity >= 1 && layer.blur <= 0 &&
-                             layer.shown >= 1 && layer.blend == Blend::Normal && isPlain(layer);
+                             layer.shown >= 1 && layer.smear.empty() && layer.blend == Blend::Normal && isPlain(layer);
     return isPlainBody ? &layer : nullptr;
 }
 
@@ -120,7 +123,7 @@ std::optional<Box> boxAround(std::span<const render::Outline> outlines, float ar
 }
 
 // Whether something of it may lie outside of its outline.
-bool reachesOut(const Layer& layer) { return !std::holds_alternative<render::MediaSource>(layer.source) || !layer.effects.empty() || layer.blur > 0; }
+bool reachesOut(const Layer& layer) { return !std::holds_alternative<render::MediaSource>(layer.source) || !layer.effects.empty() || layer.blur > 0 || !layer.smear.empty(); }
 
 int even(float value) { return std::max(2, static_cast<int>(std::lround(value / 2)) * 2); }
 
@@ -134,7 +137,7 @@ Compositor::Compositor(render::TextPainter& text)
 #else
       importExternal_(kCanvasVertex, importShader(false)),
 #endif
-      piece_(kQuadVertex, pieceShader()), shape_(kCanvasVertex, shapeShader()), body_(kBodyVertex, bodyShader()), surface_(kBodyVertex, surfaceShader()) {
+      piece_(kQuadVertex, pieceShader()), shape_(kCanvasVertex, shapeShader()), mask_(kCanvasVertex, maskShader()), body_(kBodyVertex, bodyShader()), surface_(kBodyVertex, surfaceShader()) {
     glGenVertexArrays(1, &vertices_);
 }
 
@@ -144,6 +147,7 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     if (width != width_ || height != height_) {
         kept_.clear();
         keptShapes_.clear();
+        keptMasks_.clear();
         pool_.clear();
         room_.reset();
         width_ = width;
@@ -156,6 +160,7 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
     outlines_.clear();
     for (auto& [key, kept] : kept_) kept.used = false;
     for (auto& [key, kept] : keptShapes_) kept.used = false;
+    for (auto& [key, kept] : keptMasks_) kept.used = false;
     for (auto& [key, kept] : keptBodies_) kept.used = false;
     for (KeptTones& kept : tones_) kept.used = false;
     for (KeptLut& kept : luts_) kept.used = false;
@@ -171,6 +176,7 @@ void Compositor::paint(const render::FramePlan& plan, media::FrameProvider& fram
 
     std::erase_if(kept_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(keptShapes_, [](const auto& entry) { return !entry.second.used; });
+    std::erase_if(keptMasks_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(keptBodies_, [](const auto& entry) { return !entry.second.used; });
     std::erase_if(tones_, [](const KeptTones& kept) { return !kept.used; });
     std::erase_if(luts_, [](const KeptLut& kept) { return !kept.used; });
@@ -248,8 +254,9 @@ void Compositor::carryOutOver(const render::DrawTransition& step) {
         alone.blend = Blend::Normal;
         drawLayer(alone, *target);
     }
-    constexpr float kAround = 0.05f;  // canvas heights, for glows and shadows
-    const auto box = boxAround(std::span(outlines_).subspan(known), reachesOut(step.from) || reachesOut(step.to) ? kAround : 0, width_, height_);
+    constexpr float kAround = 0.05f, kAroundSmear = 0.2f;  // canvas heights, for glows and shadows, and for what goes far in a moment
+    const float around = !step.from.smear.empty() || !step.to.smear.empty() ? kAroundSmear : reachesOut(step.from) || reachesOut(step.to) ? kAround : 0;
+    const auto box = boxAround(std::span(outlines_).subspan(known), around, width_, height_);
     if (!box) return;
     TargetPool::Lent grounds[2];
     for (int white = 0; white < 2; white++) {
@@ -312,24 +319,78 @@ void Compositor::drawLayer(const Layer& given, Target& target) {
     const bool isBody = std::holds_alternative<render::ModelSource>(given.source);
     const Layer layer = isBody ? asCanvas(given) : given;
     if (layer.backdrop > 0) drawBackdrop(layer, *picture, target);
-    if (layer.effects.empty()) {
+    const bool isSmeared = !layer.smear.empty();
+    if (layer.effects.empty() && !isSmeared) {
         drawPicture(layer, *picture, layer.opacity, target, layer.blend);
         return;
     }
     // The effect sees the layer alone on an empty canvas, so it can reach over its edges.
-    auto alone = pool_.take(width_, height_);
-    alone->clear(0, 0, 0, 0);
-    drawPicture(layer, *picture, layer.opacity, *alone, Blend::Normal);
+    TargetPool::Lent alone;
+    if (isSmeared) {
+        alone = drawSmear(given, *picture);
+    } else {
+        alone = pool_.take(width_, height_);
+        alone->clear(0, 0, 0, 0);
+        drawPicture(layer, *picture, layer.opacity, *alone, Blend::Normal);
+    }
     const auto changed = withEffects(layer.effects, std::move(alone), {outline.x / aspect() + 0.5f, outline.y + 0.5f, outline.width / aspect() / 2, outline.height / 2});
     target.bind();
     drawCopy(changed->texture(), 1, layer.blend);
 }
 
-void Compositor::drawPicture(const Layer& layer, const Picture& picture, float opacity, Target& target, Blend blend) {
+TargetPool::Lent Compositor::drawSmear(const Layer& layer, const Picture& picture) {
+    auto sum = pool_.take(width_, height_, addsUp_ ? GL_RGBA16F : GL_RGBA8);
+    sum->clear(0, 0, 0, 0);
+    const size_t count = addsUp_ ? layer.smear.size() : std::min(layer.smear.size(), kMostCoarse);
+    const bool isBody = std::holds_alternative<render::ModelSource>(layer.source);
+    const auto movesPieces = [](const render::Stance& stance) { return !stance.words.empty() || !stance.letters.empty(); };
+    // Else the picture itself is always the same, and only its place is another.
+    const bool isOther = isBody || std::any_of(layer.smear.begin(), layer.smear.end(), movesPieces) || movesPieces(layer);
+    Layer moment = layer;
+    for (size_t i = 0; i < count; i++) {
+        static_cast<render::Stance&>(moment) = layer.smear[(2 * i + 1) * layer.smear.size() / (2 * count)];
+        if (moment.placement && moment.placement->closeness <= 0) continue;
+        const std::optional<Picture> other = isOther ? pictureOf(moment) : std::nullopt;
+        if (isOther && !other) continue;
+        drawPicture(isBody ? asCanvas(moment) : moment, other ? *other : picture, moment.opacity / static_cast<float>(count), *sum, Blend::Normal, Mix::AddUp);
+    }
+    return sum;
+}
+
+// Drawn anew only when the points or the place of the mask change.
+GLuint Compositor::maskField(const Layer& layer, float shape) {
+    KeptMask& kept = keptMasks_[layer.clip];
+    kept.used = true;
+    timeline::Mask mask = layer.mask;
+    mask.feather = 0;  // these come later
+    mask.inverted = false;
+    if (kept.target && kept.shape == shape && kept.mask == mask && kept.area == layer.maskArea) return kept.target->texture();
+    std::vector<float> numbers;
+    for (size_t i = 0, first = 0; i < layer.maskArea.size(); i++) {
+        if (layer.maskArea[i].begins) first = i;
+        const auto &here = layer.maskArea[i], &next = i + 1 < layer.maskArea.size() && !layer.maskArea[i + 1].begins ? layer.maskArea[i + 1] : layer.maskArea[first];
+        numbers.insert(numbers.end(), {here.x, here.y, next.x, next.y});
+    }
+    const Texture edges(numbers);
+    const auto side = [](float part) { return std::max(even(static_cast<float>(kMaskSide) * std::min(part, 1.0f)), 16); };
+    kept.target = pool_.take(side(shape), side(1 / shape));
+    kept.target->bind();
+    glDisable(GL_BLEND);
+    mask_.use().set("upsideDown", 0).setTexture("edges", 0, edges.id()).setInt("areaFrom", 0).setInt("areaCount", static_cast<int>(layer.maskArea.size()));
+    mask_.set("maskPlace", mask.x, mask.y, mask.size, mask.rotation * kRadians).set("shape", shape).draw();
+    kept.area = layer.maskArea;
+    kept.mask = mask;
+    kept.shape = shape;
+    return kept.target->texture();
+}
+
+void Compositor::drawPicture(const Layer& layer, const Picture& picture, float opacity, Target& target, Blend blend, Mix mix) {
     const float width = picture.width * std::fabs(layer.scale) * layer.stretchX, height = picture.height * std::fabs(layer.scale) * layer.stretchY;
     if (width <= 0 || height <= 0 || opacity <= 0) return;
+    const GLuint field = layer.mask.shape == timeline::MaskShape::Free ? maskField(layer, width / height) : 0;
     target.bind();
     setBlend(blend);
+    if (mix == Mix::AddUp) glBlendFunc(GL_ONE, GL_ONE);
     const Program& p = layer_.use();
     setTools(p, layer.seconds, target);
     setLook(p, layer.adjust, layer.filter);
@@ -348,6 +409,7 @@ void Compositor::drawPicture(const Layer& layer, const Picture& picture, float o
     p.set("blur", blur).set("melts", melts ? 1 : 0).set("more", around / width, around / height);
     const timeline::Mask& mask = layer.mask;
     p.setInt("maskShape", static_cast<int>(mask.shape)).set("maskPlace", mask.x, mask.y, mask.size, mask.rotation * kRadians);
+    if (field != 0) p.setTexture("maskField", kMaskSlot, field);
     p.set("maskFeather", mask.feather).set("maskInverted", mask.inverted ? 1 : 0);
     setKey(p, layer.chroma);
     p.set("showsMatte", layer.showsMatte ? 1 : 0);

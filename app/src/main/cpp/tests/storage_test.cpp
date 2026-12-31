@@ -38,7 +38,11 @@ timeline::Project fullProject() {
     look.transform.x.addKey({kSecond, 0.7f});
     project.clip(s.b)->as<timeline::MediaContent>()->steady = 0.4f;
     project.assets.front().motion.path = std::make_shared<const timeline::MotionPath>(timeline::MotionPath{.from = kSecond, .points = {{}, {0.125f, -0.25f, 0.5f}}});
-    look.mask.shape = timeline::MaskShape::Heart;
+    look.mask.shape = timeline::MaskShape::Free;
+    look.mask.path = {{.nodes = std::vector<timeline::Node>(3)}};
+    look.mask.path[0].nodes[1].x.addKey({0, 0.25f});
+    look.mask.path[0].nodes[1].x.addKey({kSecond, 0.5f});
+    look.motion.blur = 0.6f;
     look.chroma.on = true;
     look.chroma.more = {{1, 2, 3}, {4, 5, 6}};
     look.chroma.method = timeline::KeyMethod::Exact;

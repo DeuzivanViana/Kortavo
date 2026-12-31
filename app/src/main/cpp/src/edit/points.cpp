@@ -14,7 +14,7 @@ using timeline::Node;
 
 constexpr float kTiny = 1e-5f;
 
-Node& nodeAt(ShapeContent& shape, NodePlace place) { return shape.path[place.contour].nodes[place.node]; }
+Node& nodeAt(Path& path, NodePlace place) { return path[place.contour].nodes[place.node]; }
 
 Point between(Point a, Point b, float t) { return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}; }
 
@@ -27,8 +27,8 @@ void set(Animated& value, std::optional<Micros> key, float to) {
 // Runs a change for the path as it stands, or once for each of its keyframes. `change` reads at a time and writes with
 // set().
 template <typename Change>
-void atAllTimes(const ShapeContent& shape, Change change) {
-    const std::vector<Micros> times = keyTimes(shape);
+void atAllTimes(const Path& path, Change change) {
+    const std::vector<Micros> times = keyTimes(path);
     if (times.empty()) change(Micros{0}, std::optional<Micros>());
     else for (const Micros time : times) change(time, std::optional(time));
 }
@@ -43,24 +43,24 @@ void copyEasings(const Animated& from, Node& to) {
 
 }  // namespace
 
-bool exists(const ShapeContent& shape, NodePlace place) { return place.contour < shape.path.size() && place.node < shape.path[place.contour].nodes.size(); }
+bool exists(const Path& path, NodePlace place) { return place.contour < path.size() && place.node < path[place.contour].nodes.size(); }
 
-size_t nodeCount(const ShapeContent& shape) {
+size_t nodeCount(const Path& path) {
     size_t count = 0;
-    for (const Contour& contour : shape.path) count += contour.nodes.size();
+    for (const Contour& contour : path) count += contour.nodes.size();
     return count;
 }
 
-std::optional<NodePlace> insertNode(ShapeContent& shape, NodePlace after, float part) {
-    if (!exists(shape, after) || nodeCount(shape) >= timeline::kMostNodes) return std::nullopt;
-    Contour& contour = shape.path[after.contour];
+std::optional<NodePlace> insertNode(Path& path, NodePlace after, float part) {
+    if (!exists(path, after) || nodeCount(path) >= timeline::kMostNodes) return std::nullopt;
+    Contour& contour = path[after.contour];
     const size_t next = (after.node + 1) % contour.nodes.size();
     if (contour.nodes.size() < 2 || (next == 0 && !contour.closed)) return std::nullopt;
     const Node a = contour.nodes[after.node], b = contour.nodes[next];
     Node &from = contour.nodes[after.node], &to = contour.nodes[next], middle;
     bool isCurved = false;
     // De Casteljau: the two halves together are the same curve.
-    atAllTimes(shape, [&](Micros time, std::optional<Micros> key) {
+    atAllTimes(path, [&](Micros time, std::optional<Micros> key) {
         const Point p0{a.x.at(time), a.y.at(time)}, p3{b.x.at(time), b.y.at(time)};
         const Point p1{p0.x + a.outX.at(time), p0.y + a.outY.at(time)}, p2{p3.x + b.inX.at(time), p3.y + b.inY.at(time)};
         const bool curves = std::hypot(p1.x - p0.x, p1.y - p0.y) > kTiny || std::hypot(p2.x - p3.x, p2.y - p3.y) > kTiny;
@@ -85,42 +85,42 @@ std::optional<NodePlace> insertNode(ShapeContent& shape, NodePlace after, float 
     return NodePlace{after.contour, after.node + 1};
 }
 
-std::optional<NodePlace> addNode(ShapeContent& shape, NodePlace after, Point at) {
-    if (!exists(shape, after) || nodeCount(shape) >= timeline::kMostNodes) return std::nullopt;
-    Node node = nodeAt(shape, after);  // with its keyframes
+std::optional<NodePlace> addNode(Path& path, NodePlace after, Point at) {
+    if (!exists(path, after) || nodeCount(path) >= timeline::kMostNodes) return std::nullopt;
+    Node node = nodeAt(path, after);  // with its keyframes
     timeline::forEachNumber(node, [&](Animated& value) {
         const float to = &value == &node.x ? at.x : &value == &node.y ? at.y : 0;
         if (!value.isAnimated()) value = to;
         else for (const Keyframe& key : std::vector<Keyframe>(value.keys())) value.addKey({key.at, to, {}});
     });
     node.smooth = false;
-    std::vector<Node>& nodes = shape.path[after.contour].nodes;
+    std::vector<Node>& nodes = path[after.contour].nodes;
     nodes.insert(nodes.begin() + static_cast<std::ptrdiff_t>(after.node + 1), node);
     return NodePlace{after.contour, after.node + 1};
 }
 
-void removeNodes(ShapeContent& shape, std::vector<NodePlace> places) {
+void removeNodes(Path& path, std::vector<NodePlace> places) {
     std::sort(places.rbegin(), places.rend());
     for (const NodePlace place : places) {
-        if (!exists(shape, place)) continue;
-        std::vector<Node>& nodes = shape.path[place.contour].nodes;
+        if (!exists(path, place)) continue;
+        std::vector<Node>& nodes = path[place.contour].nodes;
         nodes.erase(nodes.begin() + static_cast<std::ptrdiff_t>(place.node));
     }
-    std::erase_if(shape.path, [](const Contour& contour) { return contour.nodes.size() < 2; });
+    std::erase_if(path, [](const Contour& contour) { return contour.nodes.size() < 2; });
 }
 
-void moveNodes(ShapeContent& shape, const std::vector<NodePlace>& places, Micros time, Point by) {
+void moveNodes(Path& path, const std::vector<NodePlace>& places, Micros time, Point by) {
     for (const NodePlace place : places) {
-        if (!exists(shape, place)) continue;
-        Node& node = nodeAt(shape, place);
+        if (!exists(path, place)) continue;
+        Node& node = nodeAt(path, place);
         node.x.set(time, node.x.at(time) + by.x);
         node.y.set(time, node.y.at(time) + by.y);
     }
 }
 
-void moveHandle(ShapeContent& shape, NodePlace place, Handle handle, Micros time, Point to, Point size) {
-    if (!exists(shape, place)) return;
-    Node& node = nodeAt(shape, place);
+void moveHandle(Path& path, NodePlace place, Handle handle, Micros time, Point to, Point size) {
+    if (!exists(path, place)) return;
+    Node& node = nodeAt(path, place);
     const bool isOut = handle == Handle::Out;
     (isOut ? node.outX : node.inX).set(time, to.x);
     (isOut ? node.outY : node.inY).set(time, to.y);
@@ -133,22 +133,22 @@ void moveHandle(ShapeContent& shape, NodePlace place, Handle handle, Micros time
     y.set(time, -to.y * other / length);
 }
 
-void setRound(ShapeContent& shape, const std::vector<NodePlace>& places, Micros time, float round) {
+void setRound(Path& path, const std::vector<NodePlace>& places, Micros time, float round) {
     for (const NodePlace place : places) {
-        if (exists(shape, place)) nodeAt(shape, place).round.set(time, round);
+        if (exists(path, place)) nodeAt(path, place).round.set(time, round);
     }
 }
 
-void setSmooth(ShapeContent& shape, const std::vector<NodePlace>& places, bool smooth, Point size) {
+void setSmooth(Path& path, const std::vector<NodePlace>& places, bool smooth, Point size) {
     for (const NodePlace place : places) {
-        if (!exists(shape, place)) continue;
-        const Contour& contour = shape.path[place.contour];
+        if (!exists(path, place)) continue;
+        const Contour& contour = path[place.contour];
         const size_t count = contour.nodes.size();
         const bool isFirst = !contour.closed && place.node == 0, isLast = !contour.closed && place.node + 1 == count;
         const Node before = contour.nodes[(place.node + count - 1) % count], after = contour.nodes[(place.node + 1) % count];
-        Node& node = nodeAt(shape, place);
+        Node& node = nodeAt(path, place);
         node.smooth = smooth;
-        atAllTimes(shape, [&](Micros time, std::optional<Micros> key) {
+        atAllTimes(path, [&](Micros time, std::optional<Micros> key) {
             Point in, out;
             if (smooth) {
                 // Along the line between its neighbours, a third of the way to each.
@@ -168,8 +168,8 @@ void setSmooth(ShapeContent& shape, const std::vector<NodePlace>& places, bool s
     }
 }
 
-std::optional<size_t> addContour(ShapeContent& shape, Point size) {
-    if (nodeCount(shape) + 4 > timeline::kMostNodes) return std::nullopt;
+std::optional<size_t> addContour(Path& path, Point size) {
+    if (nodeCount(path) + 4 > timeline::kMostNodes) return std::nullopt;
     const float side = std::min(size.x, size.y) * 0.3f;
     Contour contour;
     for (const Point corner : {Point{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
@@ -178,39 +178,39 @@ std::optional<size_t> addContour(ShapeContent& shape, Point size) {
         node.y = corner.y * side / size.y;
         contour.nodes.push_back(node);
     }
-    const std::vector<Micros> times = keyTimes(shape);
+    const std::vector<Micros> times = keyTimes(path);
     for (Node& node : contour.nodes) {
         timeline::forEachNumber(node, [&](Animated& value) {
             for (const Micros time : times) value.addKey({time, value.at(time), {}});
         });
     }
-    shape.path.push_back(std::move(contour));
-    return shape.path.size() - 1;
+    path.push_back(std::move(contour));
+    return path.size() - 1;
 }
 
-std::optional<size_t> duplicateContour(ShapeContent& shape, size_t contour) {
-    if (contour >= shape.path.size() || nodeCount(shape) + shape.path[contour].nodes.size() > timeline::kMostNodes) return std::nullopt;
-    Contour copy = shape.path[contour];
+std::optional<size_t> duplicateContour(Path& path, size_t contour) {
+    if (contour >= path.size() || nodeCount(path) + path[contour].nodes.size() > timeline::kMostNodes) return std::nullopt;
+    Contour copy = path[contour];
     // A little aside, or nobody would see it.
     for (Node& node : copy.nodes) {
-        atAllTimes(shape, [&](Micros time, std::optional<Micros> key) {
+        atAllTimes(path, [&](Micros time, std::optional<Micros> key) {
             set(node.x, key, node.x.at(time) + 0.12f);
             set(node.y, key, node.y.at(time) + 0.12f);
         });
     }
-    shape.path.insert(shape.path.begin() + static_cast<std::ptrdiff_t>(contour + 1), std::move(copy));
+    path.insert(path.begin() + static_cast<std::ptrdiff_t>(contour + 1), std::move(copy));
     return contour + 1;
 }
 
-void removeContour(ShapeContent& shape, size_t contour) {
-    if (contour < shape.path.size()) shape.path.erase(shape.path.begin() + static_cast<std::ptrdiff_t>(contour));
+void removeContour(Path& path, size_t contour) {
+    if (contour < path.size()) path.erase(path.begin() + static_cast<std::ptrdiff_t>(contour));
 }
 
 // ---------------------------------------------------------------- keyframes
 
-std::vector<Micros> keyTimes(const ShapeContent& shape) {
+std::vector<Micros> keyTimes(const Path& path) {
     std::vector<Micros> times;
-    timeline::forEachNumber(const_cast<ShapeContent&>(shape).path, [&](const Animated& value) {
+    timeline::forEachNumber(const_cast<Path&>(path), [&](const Animated& value) {
         for (const Keyframe& key : value.keys()) times.push_back(key.at);
     });
     std::sort(times.begin(), times.end());
@@ -218,27 +218,27 @@ std::vector<Micros> keyTimes(const ShapeContent& shape) {
     return times;
 }
 
-bool isMoving(const ShapeContent& shape) {
+bool isMoving(const Path& path) {
     bool moves = false;
-    timeline::forEachNumber(const_cast<ShapeContent&>(shape).path, [&](const Animated& value) { moves |= value.isAnimated(); });
+    timeline::forEachNumber(const_cast<Path&>(path), [&](const Animated& value) { moves |= value.isAnimated(); });
     return moves;
 }
 
-bool hasKey(const ShapeContent& shape, Micros time) {
+bool hasKey(const Path& path, Micros time) {
     bool has = false;
-    timeline::forEachNumber(const_cast<ShapeContent&>(shape).path, [&](const Animated& value) { has |= value.keyAt(time) != nullptr; });
+    timeline::forEachNumber(const_cast<Path&>(path), [&](const Animated& value) { has |= value.keyAt(time) != nullptr; });
     return has;
 }
 
-void setKey(ShapeContent& shape, Micros time, bool on) {
-    timeline::forEachNumber(shape.path, [&](Animated& value) {
+void setKey(Path& path, Micros time, bool on) {
+    timeline::forEachNumber(path, [&](Animated& value) {
         if (on) value.addKey({time, value.at(time), {}});
         else value.removeKey(time);
     });
 }
 
-void setEasing(ShapeContent& shape, Micros time, const timeline::Easing& easing) {
-    timeline::forEachNumber(shape.path, [&](Animated& value) { value.setEasing(time, easing); });
+void setEasing(Path& path, Micros time, const timeline::Easing& easing) {
+    timeline::forEachNumber(path, [&](Animated& value) { value.setEasing(time, easing); });
 }
 
 }  // namespace kortavo::edit

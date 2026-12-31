@@ -3,6 +3,8 @@
 #include <set>
 
 #include "check.h"
+#include "edit/masks.h"
+#include "edit/points.h"
 #include "render/scopes.h"
 #include "render/frame_plan.h"
 #include "samples.h"
@@ -617,4 +619,64 @@ TEST(a_green_screen_is_looked_at_without_the_rest) {
 
     edit::setTransition(s.project, s.a, "dissolve", kSecond);
     CHECK(layerAt(inspected(planFrame(s.project, 10 * kSecond), {s.b, Inspection::Kind::Source}), 0).clip == s.b);
+}
+
+TEST(a_free_mask_changes_its_form_from_key_to_key) {
+    samples::ThreeClips s;
+    timeline::Clip& clip = *s.project.clip(s.a);
+    clip.look.mask.shape = timeline::MaskShape::Rectangle;
+    edit::freeMask(clip.look.mask);
+    timeline::Path& path = clip.look.mask.path;
+    edit::setKey(path, 0, true);
+    edit::setKey(path, 2 * kSecond, true);
+    edit::moveNodes(path, {{0, 0}}, 2 * kSecond, {-1, 0});
+    const auto cornerAt = [&](Micros time) { return layerAt(planFrame(s.project, time), 0).maskArea.front().x; };
+    CHECK(std::fabs(cornerAt(0) + 1.2f) < 0.001f && std::fabs(cornerAt(kSecond) + 1.7f) < 0.001f && std::fabs(cornerAt(2 * kSecond) + 2.2f) < 0.001f);
+    // Cut in two, both parts go on with it.
+    timeline::ClipId right{};
+    CHECK(edit::split(s.project, s.a, kSecond, &right).ok());
+    CHECK(std::fabs(cornerAt(kSecond) + 1.7f) < 0.001f);
+    CHECK_EQ(size_t{2}, edit::keyTimes(s.project.clip(right)->look.mask.path).size());
+    // Without an area there is nothing to hide the picture with.
+    s.project.clip(s.a)->look.mask.path.clear();
+    CHECK(layerAt(planFrame(s.project, 0), 0).mask.shape == timeline::MaskShape::None);
+}
+
+TEST(only_what_moves_is_smeared) {
+    timeline::Project project;
+    const auto id = edit::addClip(project, timeline::TextContent{.text = "Hello"}, 0, 5 * kSecond);
+    timeline::Clip& clip = *project.clip(id);
+    clip.look.transform.x.addKey({kSecond, -0.2f, timeline::easingNamed("linear")});
+    clip.look.transform.x.addKey({2 * kSecond, 0.8f});
+    const auto smearAt = [&](Micros time) { return layerAt(planFrame(project, time), 0).smear; };
+    CHECK(smearAt(kSecond * 3 / 2).empty());  // nobody asked for it
+    clip.look.motion.blur = 0.5f;
+    CHECK(smearAt(kSecond / 2).empty() && smearAt(4 * kSecond).empty());
+    const std::vector<Stance> smear = smearAt(kSecond * 3 / 2);
+    CHECK(smear.size() >= 3);
+    // A thirtieth of a second at one canvas height in a second, with the place it is at in the middle.
+    CHECK(smear.back().x - smear.front().x < 1.0f / 30 && smear.back().x - smear.front().x > 0.02f);
+    CHECK(std::fabs((smear.front().x + smear.back().x) / 2 - 0.3f) < 0.001f);
+}
+
+TEST(letters_smear_on_their_own_and_a_camera_smears_what_it_passes) {
+    timeline::Project project;
+    const auto id = edit::addClip(project, timeline::TextContent{.text = "Hello"}, 0, 5 * kSecond);
+    project.clip(id)->look.motion.blur = 1;
+    const auto found = std::find_if(entrances().begin(), entrances().end(), [](const EntranceEntry& entry) {
+        Pose pose;
+        entry.pose(0.5f, {}, pose);
+        return entry.unit == Unit::Letters && std::fabs(pose.y) > 0.3f;
+    });
+    CHECK(found != entrances().end());
+    project.clip(id)->look.motion.in = found->id;
+    const Layer coming = layerAt(planFrame(project, kSecond / 10), 0);
+    CHECK(coming.smear.size() >= 3 && coming.smear.front().letters.size() == 5 && !(coming.smear.front().letters == coming.smear.back().letters));
+
+    const auto camera = edit::addClip(project, timeline::CameraContent{}, kSecond, 4 * kSecond);
+    auto& eye = *project.clip(camera)->as<timeline::CameraContent>();
+    eye.x.addKey({0, 0});
+    eye.x.addKey({kSecond, 2});
+    CHECK(!layerAt(planFrame(project, kSecond * 3 / 2), 0).smear.empty());
+    CHECK(layerAt(planFrame(project, 4 * kSecond), 0).smear.empty());
 }

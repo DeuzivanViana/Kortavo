@@ -96,7 +96,7 @@ template <typename V> void describe(V& v, Is<GradingOf<Animated>> auto& g) { v("
 
 template <typename V>
 void describe(V& v, Is<MaskOf<Animated>> auto& m) {
-    v("shape", m.shape); v("x", m.x); v("y", m.y); v("size", m.size); v("rotation", m.rotation); v("feather", m.feather); v("inverted", m.inverted);
+    v("shape", m.shape); v("x", m.x); v("y", m.y); v("size", m.size); v("rotation", m.rotation); v("feather", m.feather); v("inverted", m.inverted); v("path", m.path);
 }
 
 template <typename V>
@@ -106,7 +106,7 @@ void describe(V& v, Is<ChromaKeyOf<Animated>> auto& c) {
 }
 
 template <typename V>
-void describe(V& v, Is<Motion> auto& m) { v("in", m.in); v("out", m.out); v("loop", m.loop); v("inTime", m.inTime); v("outTime", m.outTime); }
+void describe(V& v, Is<Motion> auto& m) { v("in", m.in); v("out", m.out); v("loop", m.loop); v("inTime", m.inTime); v("outTime", m.outTime); v("blur", m.blur); }
 
 template <typename V>
 void describe(V& v, Is<EffectUse> auto& e) {
@@ -227,7 +227,7 @@ static_assert(std::size(kContentNames) == std::variant_size_v<Content>);
 // The last value of each enum that a file may hold: anything over it is not one.
 constexpr int lastOf(Easing::Kind) { return static_cast<int>(Easing::Kind::Elastic); }
 constexpr int lastOf(Fill) { return static_cast<int>(Fill::Radial); }
-constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Star); }
+constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Free); }
 constexpr int lastOf(KeyMethod) { return static_cast<int>(KeyMethod::Exact); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }

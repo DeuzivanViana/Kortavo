@@ -34,13 +34,14 @@ const Property& effectDial(size_t place, size_t dial);
 // Of the colors around one of kHues: 0 for the hue, 1 for the saturation, 2 for the lightness.
 const Property& hueShift(size_t hue, size_t number);
 
-// Those, and the points of a path.
+// Those, and the points of paths.
 template <typename Change>
 void forEachAnimated(Clip& clip, Change change) {
     for (const Property& property : properties()) {
         if (Animated* value = property.of(clip)) change(*value);
     }
     if (auto* shape = clip.as<ShapeContent>()) forEachNumber(shape->path, change);
+    forEachNumber(clip.look.mask.path, change);
 }
 
 }  // namespace kortavo::timeline

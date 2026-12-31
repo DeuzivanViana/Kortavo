@@ -127,7 +127,7 @@ public:
     using ClipPanel::ClipPanel;
 
     std::string_view title() const override { return isCaption() ? "Animation of the captions" : "Animation"; }
-    float height() const override { return isText() ? 336 : 292; }
+    float height() const override { return isText() ? 376 : 332; }
 
     void draw(Painter& p, Rect rect) override {
         static constexpr std::array<std::string_view, 3> kTabs{"In", "Out", "All the time"};
@@ -144,6 +144,7 @@ public:
             });
             rect.cutTop(p.u(6));
         }
+        drawBlur(p, rect.cutBottom(p.u(Column::kRow)));
         if (tab_ != Tab::Loop) drawLength(p, rect.cutBottom(p.u(Column::kRow)));
         const timeline::Motion& motion = clip().look.motion;
         const std::string& current = tab_ == Tab::In ? motion.in : tab_ == Tab::Out ? motion.out : motion.loop;
@@ -180,6 +181,20 @@ private:
                      session.tweakProject("Length", [&](timeline::Project& project) {
                          timeline::Motion& moved = project.clip(id)->look.motion;
                          (in ? moved.inTime : moved.outTime) = fromSeconds(to);
+                         captions::shareStyle(project, id);
+                     });
+                 },
+                 [&session] { session.release(); });
+    }
+
+    // Of everything that moves the clip, its keyframes and a camera too.
+    void drawBlur(Painter& p, const Rect& rect) {
+        const float blur = clip().look.motion.blur;
+        studio::Session& session = this->session();
+        p.slider(rect, "Motion blur", blur, {0, 1, 0}, percent(blur),
+                 [&session, id = clip().id](float to) {
+                     session.tweakProject("Motion blur", [&](timeline::Project& project) {
+                         project.clip(id)->look.motion.blur = to;
                          captions::shareStyle(project, id);
                      });
                  },

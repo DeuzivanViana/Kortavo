@@ -79,10 +79,10 @@ void Program::draw() const {
     if (valid_) glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
-Texture::Texture(int w, int h) : width(w), height(h) {
+Texture::Texture(int w, int h, GLenum format) : width(w), height(h) {
     glGenTextures(1, &id_);
     glBindTexture(GL_TEXTURE_2D, id_);
-    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, w, h);
+    glTexStorage2D(GL_TEXTURE_2D, 1, format, w, h);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -162,10 +162,17 @@ void Texture::repeat() const {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 
-Target::Target(int width, int height) : texture_(width, height) {
+Target::Target(int width, int height, GLenum format) : texture_(width, height, format), format_(format) {
     glGenFramebuffers(1, &framebuffer_);
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture_.id(), 0);
+}
+
+bool canAddUp() {
+    const Target target(4, 4, GL_RGBA16F);
+    const bool can = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return can;
 }
 
 void Target::bind() const {
@@ -251,13 +258,13 @@ void Room::copyTo(const Target& target) const {
     glInvalidateFramebuffer(GL_READ_FRAMEBUFFER, 2, kParts);
 }
 
-TargetPool::Lent TargetPool::take(int width, int height) {
-    const auto fits = [&](const auto& target) { return target->width() == width && target->height() == height; };
+TargetPool::Lent TargetPool::take(int width, int height, GLenum format) {
+    const auto fits = [&](const auto& target) { return target->width() == width && target->height() == height && target->format() == format; };
     const auto found = std::find_if(free_.begin(), free_.end(), fits);
     if (found == free_.end()) {
         // Sizes of a canvas that is no longer used pile up otherwise.
         if (free_.size() >= kMostFree) free_.erase(free_.begin());
-        return Lent(new Target(width, height), Return{this});
+        return Lent(new Target(width, height, format), Return{this});
     }
     Lent target(found->release(), Return{this});
     free_.erase(found);

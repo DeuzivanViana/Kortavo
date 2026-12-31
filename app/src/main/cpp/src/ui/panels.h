@@ -64,6 +64,8 @@ PanelPtr scene(Desk& desk);   // where the selected clip stands: scene_panel.cpp
 // ---------------------------------------------------------------- the points of a path: point_panel.cpp
 // Of the selected shape or text, which becomes a path first when it is none.
 void editPoints(Desk& desk);
+// The same for the mask of the selected clip, which has to be a free one.
+void editMaskPoints(Desk& desk);
 
 // ---------------------------------------------------------------- text: text_panels.cpp
 PanelPtr text(Desk& desk, bool writing);

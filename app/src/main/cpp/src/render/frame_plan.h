@@ -87,11 +87,8 @@ struct EffectNow {
     float seconds = 0, left = 0;  // since it began, and until it ends
 };
 
-struct Layer {
-    timeline::ClipId clip = timeline::ClipId::None;
-    Source source;
-    // The size at scale 1 in canvas heights; 0 for text, which is as large as it gets.
-    float width = 0, height = 0;
+// Where a layer is in one moment, and all else about it that the movements of a clip change.
+struct Stance {
     float x = 0, y = 0, scale = 1, rotation = 0, opacity = 1;
     bool flipX = false, flipY = false;
     float tiltX = 0, tiltY = 0;
@@ -102,6 +99,15 @@ struct Layer {
     float blur = 0, shown = 1;
     // Of a text whose words or letters move on their own: where each is. Empty: they stay.
     std::vector<Pose> words, letters;
+};
+
+struct Layer : Stance {
+    timeline::ClipId clip = timeline::ClipId::None;
+    Source source;
+    // The size at scale 1 in canvas heights; 0 for text, which is as large as it gets.
+    float width = 0, height = 0;
+    // While its movement is smeared: where it is from the opening of the shutter to its closing. Empty: it is sharp.
+    std::vector<Stance> smear;
     timeline::Crop crop;
     Hold hold;            // against the trembling of the camera
     float aspect = 1;     // of the whole picture, before the crop
@@ -110,6 +116,7 @@ struct Layer {
     timeline::Styled filter;
     std::vector<EffectNow> effects;
     timeline::Mask mask;
+    std::vector<ShapeSource::AreaPoint> maskArea;  // of a free one
     timeline::ChromaKey chroma;
     bool showsMatte = false;  // in white what stays, in black what the key takes away
     timeline::Blend blend = timeline::Blend::Normal;

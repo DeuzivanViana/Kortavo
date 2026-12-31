@@ -10,6 +10,7 @@
 #include "base/color.h"
 #include "timeline/animated.h"
 #include "timeline/grading.h"
+#include "timeline/path.h"
 
 namespace kortavo::timeline {
 
@@ -82,7 +83,7 @@ struct EffectUse {
 };
 constexpr size_t kMostEffects = 8;
 
-enum class MaskShape { None, Linear, Mirror, Circle, Rectangle, Heart, Star };
+enum class MaskShape { None, Linear, Mirror, Circle, Rectangle, Heart, Star, Free };
 
 template <typename Number>
 struct MaskOf {
@@ -90,13 +91,16 @@ struct MaskOf {
     Number x = 0, y = 0;  // of the middle, in halves of the picture
     Number size = 0.6f, rotation = 0, feather = 0.02f;
     bool inverted = false;
+    // Of the shape Free, only in a clip: its contours, where 1 is `size` halves of the height of the picture. Where an odd
+    // number of them lies around a place, it is seen.
+    Path path;
 
     bool operator==(const MaskOf&) const = default;
 };
 using Mask = MaskOf<float>;
 
 inline Mask at(const MaskOf<Animated>& m, Micros time) {
-    return {m.shape, m.x.at(time), m.y.at(time), m.size.at(time), m.rotation.at(time), m.feather.at(time), m.inverted};
+    return {m.shape, m.x.at(time), m.y.at(time), m.size.at(time), m.rotation.at(time), m.feather.at(time), m.inverted, {}};
 }
 
 // How a pixel is compared with the color that goes. Screen: how much of it is in the pixel, light or dark, which keeps hair
@@ -134,6 +138,8 @@ enum class Blend { Normal, Screen, Multiply, Add, Darken, Lighten };
 struct Motion {
     std::string in, out, loop;  // ids of render/catalog.h
     Micros inTime = kSecond / 2, outTime = kSecond / 2;
+    // How much of the way of everything that moves the clip is smeared, as by the open shutter of a camera, from 0 to 1.
+    float blur = 0;
 
     bool operator==(const Motion&) const = default;
 };

@@ -5,6 +5,7 @@
 
 #include "check.h"
 #include "edit/curves.h"
+#include "edit/masks.h"
 #include "edit/operations.h"
 #include "edit/point_snapping.h"
 #include "edit/pen.h"
@@ -16,6 +17,7 @@ using namespace kortavo;
 using namespace kortavo::edit;
 using timeline::Contour;
 using timeline::Node;
+using timeline::ShapeContent;
 
 namespace {
 
@@ -99,65 +101,65 @@ TEST(a_node_on_the_way_leaves_the_form_as_it_is) {
     ShapeContent shape;
     shape.outline = "path";
     shape.path = {fitted(circle(100, 1), 0.01f)};
-    const size_t before = nodeCount(shape);
-    const auto added = insertNode(shape, {0, before - 1}, 0.3f);
+    const size_t before = nodeCount(shape.path);
+    const auto added = insertNode(shape.path, {0, before - 1}, 0.3f);
     CHECK(added.has_value());
-    CHECK_EQ(before + 1, nodeCount(shape));
+    CHECK_EQ(before + 1, nodeCount(shape.path));
     for (const auto& point : render::wayOf(shape.path[0], 0, 2, 2).points) CHECK(std::fabs(length({point.x, point.y}) - 1) < 0.02f);
-    CHECK(!insertNode(shape, {3, 0}, 0.5f));
+    CHECK(!insertNode(shape.path, {3, 0}, 0.5f));
 }
 
 TEST(points_become_curves_and_corners_again) {
     ShapeContent shape = square();
-    setSmooth(shape, {{0, 1}}, true, kSquare);
+    setSmooth(shape.path, {{0, 1}}, true, kSquare);
     const Node curved = shape.path[0].nodes[1];
     CHECK(curved.smooth && length({curved.inX.base(), curved.inY.base()}) > 0.05f);
-    moveHandle(shape, {0, 1}, Handle::Out, 0, {0, 0.5f}, kSquare);
+    moveHandle(shape.path, {0, 1}, Handle::Out, 0, {0, 0.5f}, kSquare);
     // The other one turns with it.
     CHECK(std::fabs(shape.path[0].nodes[1].inX.base()) < 0.001f && shape.path[0].nodes[1].inY.base() < 0);
-    setSmooth(shape, {{0, 1}}, false, kSquare);
+    setSmooth(shape.path, {{0, 1}}, false, kSquare);
     CHECK(!shape.path[0].nodes[1].smooth && length({shape.path[0].nodes[1].outX.base(), shape.path[0].nodes[1].outY.base()}) < 0.001f);
 }
 
 TEST(a_form_changes_from_one_keyframe_to_the_next) {
     ShapeContent shape = square();
-    setKey(shape, 0, true);
-    setKey(shape, kSecond, true);
-    moveNodes(shape, {{0, 0}}, kSecond, {-0.5f, 0});
-    CHECK(isMoving(shape) && hasKey(shape, kSecond) && !hasKey(shape, kSecond / 2));
-    CHECK_EQ(size_t{2}, keyTimes(shape).size());
+    setKey(shape.path, 0, true);
+    setKey(shape.path, kSecond, true);
+    moveNodes(shape.path, {{0, 0}}, kSecond, {-0.5f, 0});
+    CHECK(isMoving(shape.path) && hasKey(shape.path, kSecond) && !hasKey(shape.path, kSecond / 2));
+    CHECK_EQ(size_t{2}, keyTimes(shape.path).size());
     CHECK_EQ(-1.0f, shape.path[0].nodes[0].x.at(0));
     CHECK_EQ(-1.5f, shape.path[0].nodes[0].x.at(kSecond));
     const float between = shape.path[0].nodes[0].x.at(kSecond / 2);
     CHECK(between < -1 && between > -1.5f);
-    setKey(shape, kSecond, false);
-    setKey(shape, 0, false);
-    CHECK(!isMoving(shape));
+    setKey(shape.path, kSecond, false);
+    setKey(shape.path, 0, false);
+    CHECK(!isMoving(shape.path));
 }
 
 TEST(contours_come_and_go) {
     ShapeContent shape = square();
-    const auto second = addContour(shape, kSquare);
+    const auto second = addContour(shape.path, kSquare);
     CHECK(second && shape.path.size() == 2);
-    CHECK(duplicateContour(shape, 0).has_value());
+    CHECK(duplicateContour(shape.path, 0).has_value());
     CHECK_EQ(size_t{3}, shape.path.size());
-    removeContour(shape, 1);
-    removeNodes(shape, {{0, 0}, {0, 1}, {0, 2}});  // the one that is left goes too
+    removeContour(shape.path, 1);
+    removeNodes(shape.path, {{0, 0}, {0, 1}, {0, 2}});  // the one that is left goes too
     CHECK_EQ(size_t{1}, shape.path.size());
     ShapeContent crowded = square();
-    while (nodeCount(crowded) < timeline::kMostNodes && addNode(crowded, {0, 0}, {0, 0})) {
+    while (nodeCount(crowded.path) < timeline::kMostNodes && addNode(crowded.path, {0, 0}, {0, 0})) {
     }
-    CHECK_EQ(timeline::kMostNodes, nodeCount(crowded));
-    CHECK(!addContour(crowded, kSquare));
+    CHECK_EQ(timeline::kMostNodes, nodeCount(crowded.path));
+    CHECK(!addContour(crowded.path, kSquare));
 }
 
 TEST(rounded_corners_and_holes_are_drawn) {
     ShapeContent shape = square();
     const size_t sharp = render::shapeAt(shape, 0).area.size();
     CHECK(sharp >= 4);
-    setRound(shape, {{0, 0}, {0, 2}}, 0, 0.3f);
+    setRound(shape.path, {{0, 0}, {0, 2}}, 0, 0.3f);
     CHECK(render::shapeAt(shape, 0).area.size() > sharp + 8);
-    addContour(shape, kSquare);
+    addContour(shape.path, kSquare);
     const render::ShapeSource two = render::shapeAt(shape, 0);
     CHECK_EQ(std::ptrdiff_t{2}, std::count_if(two.area.begin(), two.area.end(), [](const auto& point) { return point.begins; }));
 }
@@ -174,7 +176,7 @@ TEST(a_text_on_its_track_becomes_a_shape_on_another) {
 
 TEST(a_moved_point_sticks_to_the_middle_the_others_and_the_grid) {
     ShapeContent shape = square();
-    const std::vector<Point> resting = restingPoints(shape, {{0, 0}}, 0);
+    const std::vector<Point> resting = restingPoints(shape.path, {{0, 0}}, 0);
     CHECK_EQ(size_t{3}, resting.size());
     // In line with the others across, at the middle down.
     const PointSnap both = snapPoint(resting, {0.99f, 0.01f}, kSquare, 0.01f);
@@ -216,4 +218,36 @@ TEST(a_shape_grows_point_by_point_and_the_points_stay_where_they_were_put) {
     }
     CHECK(now.points[2].out.x < 0 && now.points[2].in.x > 0);  // leads from the second to the fourth
     CHECK(clip.as<timeline::ShapeContent>()->fill == timeline::Fill::Plain);
+}
+
+TEST(a_mask_keeps_its_form_when_it_gets_points) {
+    const auto freed = [](timeline::MaskShape shape) {
+        timeline::MaskOf<timeline::Animated> mask;
+        mask.shape = shape;
+        freeMask(mask);
+        CHECK(mask.shape == timeline::MaskShape::Free);
+        return mask;
+    };
+    for (const auto& point : render::maskAreaAt(freed(timeline::MaskShape::Circle).path, 0)) CHECK(std::fabs(length({point.x, point.y}) - 1) < 0.002f);
+    // The round parts of a heart lie around two middles.
+    for (const auto& point : render::maskAreaAt(freed(timeline::MaskShape::Heart).path, 0)) {
+        if (point.y < 0.02f) CHECK(std::fabs(length({std::fabs(point.x) - 0.2625f, point.y + 0.2375f}) - 0.3712f) < 0.002f);
+    }
+    CHECK_EQ(size_t{10}, render::maskAreaAt(freed(timeline::MaskShape::Star).path, 0).size());
+    // One that was formed before is not lost while another form is tried.
+    auto mask = freed(timeline::MaskShape::Rectangle);
+    moveNodes(mask.path, {{0, 0}}, 0, {0.5f, 0});
+    const timeline::Path formed = mask.path;
+    mask.shape = timeline::MaskShape::Heart;
+    freeMask(mask);
+    CHECK(mask.path == formed);
+}
+
+TEST(a_mask_has_few_enough_points_for_every_pixel) {
+    timeline::Path path;
+    for (int i = 0; i < 40; i++) path.push_back(fitted(circle(100, 1), 0.0001f));
+    const auto area = render::maskAreaAt(path, 0);
+    CHECK(area.size() <= 400);
+    CHECK_EQ(std::ptrdiff_t{40}, std::count_if(area.begin(), area.end(), [](const auto& point) { return point.begins; }));
+    CHECK(render::maskAreaAt({}, 0).empty());
 }

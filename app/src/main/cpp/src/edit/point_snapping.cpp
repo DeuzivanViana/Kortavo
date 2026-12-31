@@ -26,12 +26,12 @@ Stuck snapAlong(std::vector<float> lines, float place, float size, float reach) 
 
 }  // namespace
 
-std::vector<Point> restingPoints(const ShapeContent& shape, const std::vector<NodePlace>& moving, Micros time) {
+std::vector<Point> restingPoints(const Path& path, const std::vector<NodePlace>& moving, Micros time) {
     std::vector<Point> resting;
-    for (size_t c = 0; c < shape.path.size(); c++) {
-        for (size_t i = 0; i < shape.path[c].nodes.size(); i++) {
+    for (size_t c = 0; c < path.size(); c++) {
+        for (size_t i = 0; i < path[c].nodes.size(); i++) {
             if (std::find(moving.begin(), moving.end(), NodePlace{c, i}) != moving.end()) continue;
-            const timeline::Node& node = shape.path[c].nodes[i];
+            const timeline::Node& node = path[c].nodes[i];
             resting.push_back({node.x.at(time), node.y.at(time)});
         }
     }

@@ -18,7 +18,7 @@ struct PointSnap {
 };
 
 // The places the points that stay offer to those of `moving`.
-std::vector<Point> restingPoints(const ShapeContent& shape, const std::vector<NodePlace>& moving, Micros time);
+std::vector<Point> restingPoints(const Path& path, const std::vector<NodePlace>& moving, Micros time);
 // Each direction by itself: in line with the middle or another point within `reach`, in canvas heights, or else on the
 // nearest line of the grid.
 PointSnap snapPoint(const std::vector<Point>& resting, Point place, Point size, float reach);

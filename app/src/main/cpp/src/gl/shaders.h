@@ -20,6 +20,7 @@ std::string blurShader();
 std::string effectShader(const render::EffectEntry& effect);
 std::string transitionShader(const render::TransitionEntry& transition);
 std::string shapeShader();
+std::string maskShader();                 // how far each place of a picture is from the edge of a free mask
 std::string pieceShader();
 extern const std::string_view kBodyVertex;    // a body in space
 std::string bodyShader();                  // its color, its picture and the light on it

@@ -64,11 +64,12 @@ More of it, from the computer build:
 - **A stack of effects**: 70 of them in ten groups with a search, up to eight on a clip, one over the other. Each has its strength,
   up to three settings that keyframes can move, a color, and the stretch of the clip it works on.
 - **Looks**: 88 filters in eight groups, from print film and rolls of film to night, portraits and black and white, 11 color adjustments, color curves, eight hues to change by themselves, LUTs from `.cube` files, 107 transitions in ten groups between clips that touch, also overlays and texts, crop, masks, opacity and blend modes.
+- **Masks of any form**: six ready ones, from a split to a star, or a free one whose points you move, curve, add and cut holes with. The form itself changes from keyframe to keyframe, with a soft edge.
 - **Green screen of any color**: a pipette takes it from the picture, up to four tones of the same wall. By hue, which keeps hair and shadows, or by the
   exact color, with the matte to look at, its black and white, shrink, feather, and the light of the wall taken off. Keyframes move all of it.
 - **Any color, everywhere**: an area, a hue strip, hex, RGB or HSV, a pipette on the preview, and your own colors kept for every project.
 - **Movement**: every number of a clip can go through keyframes, with a curve you bend between each two. 96 entrances and
-  exits, for the clip, its words or its letters, and 12 movements that go on, each shown moving before you choose it.
+  exits, for the clip, its words or its letters, and 12 movements that go on, each shown moving before you choose it. *Motion blur* smears them like a camera does, letter by letter too.
 - **Vector shapes**: 19 outlines and your own drawing, with fill, gradient, line, dashes, glow, tilt, a line that draws
   itself, and copies in a row or a circle. All of it moves.
 - **Groups**: put layers together and they move, turn, fade, take effects, masks and keyframes as one. Go into a group to edit its

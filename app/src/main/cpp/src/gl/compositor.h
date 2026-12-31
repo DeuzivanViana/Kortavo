@@ -41,6 +41,14 @@ private:
         TargetPool::Lent target;
         bool used = true;
     };
+    // How far each place of a picture is from the edge of its free mask.
+    struct KeptMask {
+        std::vector<render::ShapeSource::AreaPoint> area;
+        timeline::Mask mask;
+        float shape = 0;  // width by height of the picture
+        TargetPool::Lent target;
+        bool used = true;
+    };
     struct Picture {
         GLuint texture = 0;
         float width = 0, height = 0;  // in canvas heights
@@ -70,7 +78,12 @@ private:
 
     void drawLayer(const render::Layer& layer, Target& target);
     void drawBackdrop(const render::Layer& layer, const Picture& picture, Target& target);
-    void drawPicture(const render::Layer& layer, const Picture& picture, float opacity, Target& target, timeline::Blend blend);
+    // How a picture goes over what is there. AddUp: only added, alpha too, for the mean of many.
+    enum class Mix { AsBlend, AddUp };
+    void drawPicture(const render::Layer& layer, const Picture& picture, float opacity, Target& target, timeline::Blend blend, Mix mix = Mix::AsBlend);
+    // The mean of all places a layer goes through while the shutter is open.
+    TargetPool::Lent drawSmear(const render::Layer& layer, const Picture& picture);
+    GLuint maskField(const render::Layer& layer, float shape);
     void drawCopy(GLuint texture, float opacity, timeline::Blend blend);
     // A picture with a whole stack of effects. `middle` and `extent`: where it is, and half its size, from 0 to 1.
     struct Place {
@@ -102,7 +115,7 @@ private:
 
     render::TextPainter& text_;
     GLuint vertices_ = 0;
-    Program layer_, copy_, matte_, blur_, import_, importExternal_, piece_, shape_, body_, surface_;
+    Program layer_, copy_, matte_, blur_, import_, importExternal_, piece_, shape_, mask_, body_, surface_;
     struct KeptProgram {
         std::unique_ptr<Program> program;
         uint64_t used = 0;  // the last painting that had it
@@ -125,8 +138,10 @@ private:
     std::map<std::string, KeptProgram, std::less<>> programs_;
     uint64_t painting_ = 0;
     TargetPool pool_;
+    const bool addsUp_ = canAddUp();
     std::map<const void*, Kept> kept_;
     std::map<timeline::ClipId, KeptShape> keptShapes_;
+    std::map<timeline::ClipId, KeptMask> keptMasks_;
     std::map<const void*, KeptBody> keptBodies_;
     std::unique_ptr<Room> room_;  // when there are bodies
     render::View view_;

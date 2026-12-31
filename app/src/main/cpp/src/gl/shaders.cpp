@@ -160,6 +160,7 @@ uniform vec3 lutFrom, lutTo;  // the colors at its corners
 uniform int maskShape;   // 0: none
 uniform vec4 maskPlace;  // x, y, size, angle
 uniform float maskFeather, maskInverted;
+uniform highp sampler2D maskField;  // of a free one: what maskShader() found
 
 uniform int keyCount;    // 0: no green screen
 uniform vec3 keys[4];
@@ -299,6 +300,16 @@ float star(vec2 p) {
     return (d.x * edge.y - d.y * edge.x) / length(edge);
 }
 
+// Between four texels, by hand: each has its number in two parts.
+float freely(vec2 p) {
+    ivec2 last = textureSize(maskField, 0) - 1;
+    vec2 at = clamp(p, 0.0, 1.0) * vec2(last + 1) - 0.5, part = fract(at);
+    ivec2 low = ivec2(floor(at));
+    vec4 d;
+    for (int i = 0; i < 4; i++) d[i] = dot(texelFetch(maskField, clamp(low + ivec2(i & 1, i >> 1), ivec2(0), last), 0).rg, vec2(256.0, 1.0)) * 255.0 / 65535.0;
+    return mix(mix(d[0], d[1], part.x), mix(d[2], d[3], part.x), part.y) * 2.0 - 1.0;
+}
+
 float masked() {
     if (maskShape == 0) return 1.0;
     vec2 p = (uv * 2.0 - 1.0 - maskPlace.xy) * vec2(shape.x / shape.y, 1.0);
@@ -310,7 +321,8 @@ float masked() {
     else if (maskShape == 3) d = length(p) - much;
     else if (maskShape == 4) d = box(p, vec2(much * 1.2, much * 0.8)) ;
     else if (maskShape == 5) d = heart(p / much) * much;
-    else d = star(p / much) * much;
+    else if (maskShape == 6) d = star(p / much) * much;
+    else d = freely(uv);
     float soft = maskFeather * 0.5 + fwidth(p.y);
     float inside = 1.0 - smoothstep(-soft, soft, d);
     return mix(inside, 1.0 - inside, maskInverted);
@@ -636,19 +648,13 @@ void main() {
 }
 
 // One copy of a shape: fill, glow and line, from the distance to its outline.
-std::string shapeShader() {
-    return joined({kHeader, "const int kWide = ", std::to_string(Texture::kNumbersWide), R"(;
-uniform vec2 extent;            // half the size of the picture, in canvas heights
-// Lines from one point to another: those around what is filled, one texel each, and those that are drawn, with a second
-// texel for how far along the outline their ends are. Only those that matter for this band of the picture.
-uniform highp sampler2D edges;
-uniform int areaFrom, areaCount, lineFrom, lineCount, fill;  // fill: as timeline::Fill
-uniform bool hasArea, hasLine;
-uniform vec4 first, second, strokeColor;
-uniform vec2 direction;         // of the gradient
-uniform float stroke, dash, glow, glowReach;
+namespace {
 
-// To the edge of the area, negative inside.
+// The lines around an area, one texel each, and how far a place is from them: less than 0 inside.
+std::string areaTools() {
+    return joined({"const int kWide = ", std::to_string(Texture::kNumbersWide), R"(;
+uniform highp sampler2D edges;
+uniform int areaFrom, areaCount;
 vec4 number(int i) { return texelFetch(edges, ivec2(i % kWide, i / kWide), 0); }
 
 float toArea(vec2 p) {
@@ -663,6 +669,35 @@ float toArea(vec2 p) {
     }
     return side * sqrt(nearest);
 }
+)"});
+}
+
+}  // namespace
+
+std::string maskShader() {
+    return joined({kHeader, areaTools(), R"(
+uniform vec4 maskPlace;  // as in layerShader()
+uniform float shape;     // width by height of the picture
+void main() {
+    vec2 p = (uv * 2.0 - 1.0 - maskPlace.xy) * vec2(shape, 1.0);
+    float s = sin(maskPlace.w), k = cos(maskPlace.w), much = max(maskPlace.z, 0.01);
+    float d = toArea(vec2(p.x * k + p.y * s, -p.x * s + p.y * k) / much) * much;
+    // From -1 to 1, half the height of the picture each way, in two bytes: one is too coarse for a sharp edge.
+    float whole = floor(clamp(d * 0.5 + 0.5, 0.0, 1.0) * 65535.0 + 0.5), high = floor(whole / 256.0);
+    color = vec4(high / 255.0, (whole - high * 256.0) / 255.0, 0.0, 1.0);
+})"});
+}
+
+std::string shapeShader() {
+    return joined({kHeader, areaTools(), R"(
+uniform vec2 extent;            // half the size of the picture, in canvas heights
+// Lines from one point to another: those around what is filled, one texel each, and those that are drawn, with a second
+// texel for how far along the outline their ends are. Only those that matter for this band of the picture.
+uniform int lineFrom, lineCount, fill;  // fill: as timeline::Fill
+uniform bool hasArea, hasLine;
+uniform vec4 first, second, strokeColor;
+uniform vec2 direction;         // of the gradient
+uniform float stroke, dash, glow, glowReach;
 
 // To the middle of the line, and how far along it that is.
 vec2 toLine(vec2 p) {
