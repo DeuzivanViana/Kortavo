@@ -9,7 +9,7 @@ enum class Icon {
     Keyframe, KeyframeOn, Transform, Freeze, Detach, Lift, Drop, Transition, Style, Font, Align, Words,
     Media, Music, Text, Sticker, Overlay, Caption, Effect, Ratio, Background, Voice, Beat, Link, Unlink, Eye, EyeOff,
     Edit, Paste, Film, Picture, Flip, Snapshot, Import, Listen, Reverse, Steady, Level, Grip, Search, Points, Corner, Smooth, Contour, Select,
-    Forward, Lock, Unlock, Magnet, Sliders, Pad, Body, Scene, Camera, Group, Ungroup, Enter, Dice, Brush, Bookmark, Pipette, Track, Pin,
+    Forward, Lock, Unlock, Magnet, CloseGap, Sliders, Pad, Body, Scene, Camera, Group, Ungroup, Enter, Dice, Brush, Bookmark, Pipette, Track, Pin,
     Reset, FlipDown, CenterAcross, CenterDown, Package, CleanVoice, Person, Solid, Keyboard, TrimStart, TrimEnd, ZoomIn, ZoomOut, Fit, Menu, Home,
 };
 

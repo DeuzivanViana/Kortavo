@@ -4,6 +4,20 @@
 #include <cstdlib>
 
 namespace kortavo::edit {
+namespace {
+
+constexpr Micros kStrong = 2;  // how much further the nearest things pull
+
+// Either edge may stick, each to targets of its own.
+Snap snapEdges(const std::vector<Micros>& forStart, const std::vector<Micros>& forEnd, Micros start, Micros duration, Micros reach) {
+    const Snap left = snap(forStart, start, reach), right = snap(forEnd, start + duration, reach);
+    const Micros byLeft = std::llabs(left.time - start), byRight = std::llabs(right.time - start - duration);
+    // Nothing begins before the movie.
+    if (right.target && right.time >= duration && (!left.target || byRight < byLeft)) return {right.time - duration, right.target};
+    return left;
+}
+
+}  // namespace
 
 std::vector<Micros> snapTargets(const Project& project, ClipId moving, Micros playhead) {
     std::vector<Micros> targets{0, playhead};
@@ -36,10 +50,24 @@ Snap snap(const std::vector<Micros>& targets, Micros time, Micros reach) {
 }
 
 Snap snapClip(const std::vector<Micros>& targets, Micros start, Micros duration, Micros reach) {
-    const Snap left = snap(targets, start, reach), right = snap(targets, start + duration, reach);
-    const Micros byLeft = std::llabs(left.time - start), byRight = std::llabs(right.time - start - duration);
-    if (right.target && (!left.target || byRight < byLeft)) return {right.time - duration, right.target};
-    return left;
+    return snapEdges(targets, targets, start, duration, reach);
+}
+
+Snap snapMoved(const Project& project, const Clip& clip, timeline::TrackId track, Micros playhead, Micros start, Micros reach) {
+    const Track* now = project.trackOf(clip.id);
+    std::vector<Micros> forStart{0, playhead}, forEnd{playhead};
+    for (const Track& one : project.tracks) {
+        if (one.id != track && &one != now) continue;
+        for (const Clip& other : one.clips) {
+            if (other.id == clip.id) continue;
+            forStart.push_back(other.end());
+            forEnd.push_back(other.start);
+        }
+    }
+    std::sort(forStart.begin(), forStart.end());
+    std::sort(forEnd.begin(), forEnd.end());
+    const Snap strong = snapEdges(forStart, forEnd, start, clip.duration, reach * kStrong);
+    return strong.target ? strong : snapClip(snapTargets(project, clip.id, playhead), start, clip.duration, reach);
 }
 
 }  // namespace kortavo::edit

@@ -26,6 +26,7 @@ The computer build is the same program with the same features. What differs is h
 | Space | Play and pause |
 | X, Ctrl B | Split the selected clip at the playhead; with nothing selected, the clip of the main track |
 | Q, W | Cut away what is before or after the playhead |
+| G | Move the selected clip back until it touches the one before it on its track |
 | Delete | Delete what is selected |
 | Ctrl D | Duplicate |
 | Ctrl Z, Ctrl Shift Z, Ctrl Y | Undo, redo |

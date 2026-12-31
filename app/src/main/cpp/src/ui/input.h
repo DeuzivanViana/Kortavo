@@ -8,7 +8,7 @@ namespace kortavo::ui {
 
 enum class Key { Back, Enter, Backspace, Delete, Left, Right, Home, End, Space, Undo, Redo, Split,
     // Only on a computer: shortcuts.cpp says what they do.
-    FarLeft, FarRight, PreviousCut, NextCut, TrimStart, TrimEnd, Mark, Keyframe, Text, Lock, Duplicate, ChooseAll, Group, Import, Export, Save, ZoomIn, ZoomOut, Watch,
+    FarLeft, FarRight, PreviousCut, NextCut, TrimStart, TrimEnd, CloseGap, Mark, Keyframe, Text, Lock, Duplicate, ChooseAll, Group, Import, Export, Save, ZoomIn, ZoomOut, Watch,
     Help, Paste
 };
 

@@ -7,6 +7,7 @@
 #include "edit/cuts.h"
 #include "edit/drawing.h"
 #include "edit/editor.h"
+#include "edit/gaps.h"
 #include "edit/keying.h"
 #include "edit/markers.h"
 #include "edit/look_parts.h"
@@ -299,6 +300,44 @@ TEST(edges_stick_to_other_clips_and_beats) {
     CHECK(!snap(targets, 5 * kSecond, kSecond / 10).target);
     // The end of a clip of 2 s reaches the cut at 10 s.
     CHECK_EQ(8 * kSecond, snapClip(targets, 8 * kSecond - 50'000, 2 * kSecond, kSecond / 10).time);
+}
+
+TEST(a_clip_moves_back_to_the_one_before_it_on_its_track) {
+    samples::ThreeClips s;
+    const auto song = addAsset(s.project, samples::music());
+    const ClipId first = addMedia(s.project, song, kSecond);
+    ClipId middle, last, rest;
+    CHECK(split(s.project, first, 3 * kSecond, &middle).ok());
+    CHECK(split(s.project, middle, 5 * kSecond, &last).ok());
+    CHECK(split(s.project, last, 7 * kSecond, &rest).ok());
+    CHECK_EQ(0, gapBefore(s.project, last));
+    remove(s.project, middle);
+    CHECK_EQ(2 * kSecond, gapBefore(s.project, last));
+    CHECK_EQ(0, gapBefore(s.project, first));  // nothing before it to go to
+    CHECK_EQ(0, gapBefore(s.project, s.b));    // the main track has none
+    closeGap(s.project, last);
+    CHECK_EQ(3 * kSecond, s.project.clip(last)->start);
+    CHECK_EQ(7 * kSecond, s.project.clip(rest)->start);
+    CHECK(s.project.trackOf(first) == s.project.trackOf(last));
+}
+
+TEST(neighbours_and_the_playhead_pull_a_moved_clip_from_further_away) {
+    samples::ThreeClips s;
+    const ClipId first = addMedia(s.project, addAsset(s.project, samples::music()), kSecond);
+    ClipId middle, last;
+    CHECK(split(s.project, first, 3 * kSecond, &middle).ok());
+    CHECK(split(s.project, middle, 5 * kSecond, &last).ok());
+    remove(s.project, middle);
+    const Clip clip = *s.project.clip(last);
+    const auto track = s.project.trackOf(last)->id;
+    const auto moved = [&](Micros start, Micros playhead) { return snapMoved(s.project, clip, track, playhead, start, kSecond / 10); };
+    toggleMarker(s.project, 3 * kSecond + 170'000, 1);
+    CHECK_EQ(3 * kSecond, moved(3 * kSecond + 150'000, 0).time);  // though a mark is nearer
+    CHECK_EQ(3 * kSecond, moved(3 * kSecond - 150'000, 0).time);  // and not into the neighbour
+    CHECK_EQ(4 * kSecond, moved(4 * kSecond + 150'000, 4 * kSecond).time);
+    const Micros later = clip.duration + 10 * kSecond;  // its end sticks as well
+    CHECK_EQ(10 * kSecond, moved(10 * kSecond + 150'000, later).time);
+    CHECK(!moved(4 * kSecond + 250'000, 4 * kSecond).target);
 }
 
 // Thousands of random edits: whatever is done, the tracks stay in order.

@@ -151,6 +151,17 @@ public:
         app.onPointer(PointerAction::Up, at, now_);
         look();
     }
+    // Takes a clip after a long press and lets it go somewhere else.
+    void carry(Point from, Point to) {
+        app.onPointer(PointerAction::Down, from, now_);
+        for (int i = 0; i < 60; i++) look();
+        for (int i = 1; i <= 8; i++) {
+            app.onPointer(PointerAction::Move, {from.x + (to.x - from.x) * static_cast<float>(i) / 8, from.y + (to.y - from.y) * static_cast<float>(i) / 8}, now_);
+            look();
+        }
+        app.onPointer(PointerAction::Up, to, now_);
+        look();
+    }
     // A row of tabs that has more than fit: by a finger on one of them.
     void moveTabs(const std::string& tab, float by) {
         const Point from = placeOf(tab);
@@ -2115,6 +2126,46 @@ TEST(a_clip_gets_a_curve_of_speeds) {
     CHECK(user.sees("Smooth slow motion"));
     user.tap("One speed");
     CHECK(user.sees("1.00x"));
+}
+
+// ---------------------------------------------------------------- gaps
+
+TEST(what_a_cut_leaves_open_is_closed_by_a_tap_or_by_the_magnet) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.addStar();
+    user.app.onKey(Key::Back);
+    user.look();
+    // 56 units are a second, and the playhead is at 196.
+    const float ruler = user.placeOf(Icon::Magnet).y, lane = ruler + 96;
+    CHECK(!user.sees(Icon::CloseGap));
+    user.swipe({300, ruler + 40}, {244, ruler + 40});
+    user.tap("Split");
+    user.swipe({300, ruler + 40}, {244, ruler + 40});
+    user.tap("Split");
+    user.tap(Point{168, lane});
+    user.tap("Delete");
+    user.tap(Point{224, lane});
+    const auto shapes = [&user] { return user.saved().tracks.at(1).clips; };
+    CHECK_EQ(size_t{2}, shapes().size());
+    const Micros edge = shapes().at(0).end();
+    CHECK(shapes().at(1).start > edge + kSecond / 2);
+    user.tap(Icon::CloseGap);
+    CHECK_EQ(edge, shapes().at(1).start);
+    CHECK(!user.sees(Icon::CloseGap));
+
+    user.press(Key::Undo);
+    const float gap = static_cast<float>(toSeconds(shapes().at(1).start - edge)) * 56;
+    user.carry({224, lane}, {224 - gap + 12, lane});
+    CHECK_EQ(edge, shapes().at(1).start);
+    user.press(Key::Undo);
+    user.tap(Icon::Magnet);
+    CHECK(user.sees("Clips move freely"));
+    user.carry({224, lane}, {224 - gap + 12, lane});
+    CHECK(shapes().at(1).start > edge + kSecond / 10);
 }
 
 // ---------------------------------------------------------------- on a computer

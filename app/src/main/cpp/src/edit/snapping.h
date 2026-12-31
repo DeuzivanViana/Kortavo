@@ -19,5 +19,8 @@ struct Snap {
 Snap snap(const std::vector<Micros>& targets, Micros time, Micros reach);
 // For a clip that moves: either of its edges may stick. `time` is the new start.
 Snap snapClip(const std::vector<Micros>& targets, Micros start, Micros duration, Micros reach);
+// For a clip that a finger moves over `track` or the one it is on now. The playhead and the free side of its neighbours
+// there pull from twice as far as all the others, which are asked only when none of these is near.
+Snap snapMoved(const Project& project, const Clip& clip, timeline::TrackId track, Micros playhead, Micros start, Micros reach);
 
 }  // namespace kortavo::edit

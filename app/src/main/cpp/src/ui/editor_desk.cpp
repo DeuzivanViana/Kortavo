@@ -242,6 +242,7 @@ void EditorScreen::drawEditBar(Painter& p, Rect rect) {
     left(Icon::Split, "Split  (X)", [this] { split(); }, here);
     left(Icon::TrimStart, "Cut away what is before  (Q)", [this] { trimToPlayhead(true); }, here);
     left(Icon::TrimEnd, "Cut away what is after  (W)", [this] { trimToPlayhead(false); }, here);
+    left(Icon::CloseGap, "Move back to the clip before  (G)", [this] { closeGap(); }, hasGap());
     left(Icon::Delete, "Delete  (Del)", [this] { onKey(Key::Delete); }, has);
     separator(p, rect);
     left(Icon::Duplicate, "Duplicate  (Ctrl D)", [this] { onShortcut(Key::Duplicate); }, has);
@@ -266,7 +267,7 @@ void EditorScreen::drawEditBar(Painter& p, Rect rect) {
     rect.cutRight(p.u(8));
     const bool linked = session_.project().linked, snaps = host_.tools().preferences.get().snapping;
     p.tool(rect.cutRight(p.u(kButton)), linked ? Icon::Link : Icon::Unlink, "What lies over a main clip moves with it", [this, linked] { session_.change([linked](timeline::Project& project) { project.linked = !linked; }); }, true, linked);
-    p.tool(rect.cutRight(p.u(kButton)), Icon::Magnet, "Clips snap to each other", [this] { host_.tools().preferences.change([](storage::Preferences& to) { to.snapping = !to.snapping; }); }, true, snaps);
+    p.tool(rect.cutRight(p.u(kButton)), Icon::Magnet, "Clips snap to each other", [this] { timeline_.toggleSnapping(); }, true, snaps);
 }
 
 // What is done at once with the selected clip; the pages at the right have the rest.

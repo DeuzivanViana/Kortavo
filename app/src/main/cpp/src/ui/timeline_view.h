@@ -40,11 +40,14 @@ public:
     std::optional<Landing> landingAt(Point at) const;
     // Marks the moment of the playhead, or takes the mark away.
     void toggleMark();
+    // Whether clips that are moved stick to what is near.
+    void toggleSnapping();
 
 private:
     // A clip that is held and moved about.
     struct Carried {
         timeline::ClipId clip;
+        timeline::TrackId home;  // where it was when it was taken
         bool onMain;
         bool withChosen;  // all that are chosen go along
         Micros grab;  // from its start to the finger
@@ -78,6 +81,7 @@ private:
     void glide(Painter& p);
     void drawMarkers(Painter& p, const Rect& rect);
     void drawPlayhead(Painter& p, const Rect& rect);
+    void drawMagnet(Painter& p, const Rect& rect);
     // On a computer.
     void drawFixed(Painter& p, Rect rect);
     void drawFixedRuler(Painter& p, const Rect& rect);
@@ -110,6 +114,8 @@ private:
 
     void carry(Painter& p);
     void moveCarried();
+    // Where the carried clip begins, with the finger over `under`.
+    Micros startOfCarried(const timeline::Project& project, const timeline::Clip& clip, Micros under);
     void moveChosen(Micros under);
     void trim(Micros at);
     void endTrim();

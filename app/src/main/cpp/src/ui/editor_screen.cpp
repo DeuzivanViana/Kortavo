@@ -4,6 +4,7 @@
 #include <typeinfo>
 
 #include "edit/cuts.h"
+#include "edit/gaps.h"
 #include "edit/operations.h"
 #include "studio/cover.h"
 #include "ui/density.h"
@@ -205,6 +206,7 @@ void EditorScreen::onShortcut(Key key) {
         case Key::NextCut: jump(1); break;
         case Key::TrimStart: trimToPlayhead(true); break;
         case Key::TrimEnd: trimToPlayhead(false); break;
+        case Key::CloseGap: closeGap(); break;
         case Key::Mark: timeline_.toggleMark(); break;
         case Key::Keyframe: toggleKeyframe(); break;
         case Key::Text: addTo(*this, timeline::TrackKind::Text); break;
@@ -270,6 +272,14 @@ void EditorScreen::trimToPlayhead(bool before) {
     session_.change([&](timeline::Project& project) { before ? edit::trimStart(project, id, at) : edit::trimEnd(project, id, at); });
     // On the main track what is left moves to where the clip began.
     if (const timeline::Clip* rest = session_.project().clip(id); before && rest != nullptr) session_.seek(rest->start);
+}
+
+bool EditorScreen::hasGap() const { return edit::gapBefore(session_.project(), session_.selection()) > 0; }
+
+void EditorScreen::closeGap() {
+    if (!hasGap() || !session_.mayMove(session_.selection())) return;
+    session_.pause();
+    session_.change([this](timeline::Project& project) { edit::closeGap(project, session_.selection()); });
 }
 
 void EditorScreen::jump(int direction) {
@@ -463,6 +473,7 @@ void EditorScreen::drawTransport(Painter& p, Rect rect) {
 
     Rect centre = middle.centered(p.u(44));
     centre = {centre.x - p.u(38), middle.y, centre.w + p.u(76), middle.h};
+    if (!wide_ && hasGap()) p.iconButton({centre.x - button, middle.y, button, middle.h}, Icon::CloseGap, [this] { closeGap(); });
     jumpButton(p, centre.cutLeft(p.u(38)), Icon::Previous, -1);
     jumpButton(p, centre.cutRight(p.u(38)), Icon::Next, 1);
     p.iconButton(centre, session_.playing() ? Icon::Pause : Icon::Play, [this] { togglePlay(); }, color::bright);

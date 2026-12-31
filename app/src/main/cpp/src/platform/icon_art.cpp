@@ -16,6 +16,7 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Lock: return R"(<rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8 10.5V8A4 4 0 0 1 16 8V10.5M12 14V16.5"/>)";
         case Icon::Unlock: return R"(<rect x="8.5" y="10.5" width="12.5" height="9.5" rx="2.4"/><path d="M11 10.5V7.7A3.7 3.7 0 0 0 3.6 7.7V10M14.75 14V16.5"/>)";
         case Icon::Magnet: return R"(<path d="M5 4H9.5V12A2.5 2.5 0 0 0 14.5 12V4H19V12A7 7 0 0 1 5 12ZM5 8H9.5M14.5 8H19"/>)";
+        case Icon::CloseGap: return R"(<path d="M4.5 5V19M20 12H8.5M13 7.5L8.5 12L13 16.5"/>)";
         case Icon::Sliders: return R"(<path d="M4 6.5H20M4 12H20M4 17.5H20"/><g fill="#fff"><circle cx="15" cy="6.5" r="1.8"/><circle cx="8" cy="12" r="1.8"/><circle cx="13" cy="17.5" r="1.8"/></g>)";
         case Icon::Pad: return R"(<rect x="3.5" y="3.5" width="17" height="17" rx="3.4"/><path d="M12 7V17M7 12H17M10.5 8.4L12 6.9L13.5 8.4M10.5 15.6L12 17.1L13.5 15.6M8.4 10.5L6.9 12L8.4 13.5M15.6 10.5L17.1 12L15.6 13.5"/>)";
         case Icon::Previous: return R"(<path d="M15.5 6L9.5 12L15.5 18M6 6.5V17.5"/>)";

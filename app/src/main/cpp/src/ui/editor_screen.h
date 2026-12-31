@@ -86,6 +86,8 @@ private:
     void onShortcut(Key key);
     void split();
     void trimToPlayhead(bool before);
+    bool hasGap() const;  // between the selected clip and the one before it
+    void closeGap();
     void jump(int direction);
     void chooseAll();
     void exportMovie();

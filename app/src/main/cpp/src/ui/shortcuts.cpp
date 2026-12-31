@@ -11,6 +11,7 @@ constexpr Shortcut kShortcuts[] = {
     {Key::Split, 'b', true, false, "", ""},
     {Key::TrimStart, 'q', false, false, "Q", "Cut away what is before the playhead"},
     {Key::TrimEnd, 'w', false, false, "W", "Cut away what is after the playhead"},
+    {Key::CloseGap, 'g', false, false, "G", "Move back to the clip before"},
     {Key::Delete, 0, false, false, "Delete", "Delete what is selected"},
     {Key::Duplicate, 'd', true, false, "Ctrl D", "Duplicate"},
     {Key::Undo, 'z', true, false, "Ctrl Z", "Undo"},
