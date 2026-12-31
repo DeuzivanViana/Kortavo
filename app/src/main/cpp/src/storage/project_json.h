@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "base/status.h"
+#include "storage/backdrop_styles.h"
 #include "timeline/project.h"
 
 namespace kortavo::storage {
@@ -12,5 +13,9 @@ namespace kortavo::storage {
 // default, and what makes no sense is refused or left out, since files can come from anywhere.
 std::string toJson(const timeline::Project& project);
 Status fromJson(std::string_view json, timeline::Project& project);
+
+// The backgrounds the user keeps, written as those in projects are.
+std::string toJson(const BackdropShelf& shelf);
+Status fromJson(std::string_view json, BackdropShelf& shelf);
 
 }  // namespace kortavo::storage

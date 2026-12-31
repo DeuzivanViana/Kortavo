@@ -16,6 +16,8 @@ namespace kortavo::timeline {
 struct Transform {
     Animated x = 0, y = 0;  // of the middle, from the middle of the canvas
     Animated scale = 1;
+    Animated stretchX = 1, stretchY = 1;  // its width and its height, on top of the scale
+    Animated slantX = 0, slantY = 0;      // degrees; slant.h says what they do
     Animated rotation = 0;  // degrees, clockwise
     Animated opacity = 1;
     Animated tiltX = 0, tiltY = 0;  // degrees into the depth, around the lying and the standing axis

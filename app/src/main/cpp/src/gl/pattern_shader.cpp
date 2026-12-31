@@ -14,19 +14,33 @@ vec2 plane(vec2 uv) { return (uv - 0.5) * vec2(aspect, 1.0); }
 vec2 spun(vec2 p, float angle) { return mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * p; }
 
 // ---- chance without corners
-float soft(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    return mix(mix(noise(i), noise(i + vec2(1.0, 0.0)), f.x), mix(noise(i + vec2(0.0, 1.0)), noise(i + 1.0), f.x), f.y);
+vec2 slope(vec2 name) {
+    vec3 q = fract(name.xyx * vec3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.xx + q.yz) * q.zy) * 2.0 - 1.0;
 }
+// Around 0. The corners of its cells have slopes, not heights: heights would be flat around each corner, and what
+// follows them would run straight and then turn at once.
+float swell(vec2 p) {
+    vec2 i = floor(p), f = fract(p), k = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    const vec2 s = vec2(1.0, 0.0);
+    return mix(mix(dot(slope(i), f), dot(slope(i + s), f - s), k.x), mix(dot(slope(i + s.yx), f - s.yx), dot(slope(i + 1.0), f - 1.0), k.x), k.y);
+}
+// Between 0 and 1, which it nears without ever being cut off: that would be a corner in all that follows it.
+float soft(vec2 p) {
+    float s = 2.8 * swell(p * 0.65);
+    return 0.5 + 0.5 * s / sqrt(1.0 + s * s);
+}
+// Not cut off anywhere, but hardly ever beyond 0 and 1.
 float folds(vec2 p) {
     float all = 0.0, part = 0.5;
+    p *= 0.65;
     for (int i = 0; i < 4; i++) {
-        all += part * soft(p);
+        all += part * swell(p);
         p = spun(p, 0.6) * 2.03 + 17.1;
         part *= 0.5;
     }
-    return all / 0.9375;
+    return 0.5 + 1.36 * all;
 }
 // Something with this name that lights up and goes out, 0 to 1.
 float blink(vec2 name, float rate) {

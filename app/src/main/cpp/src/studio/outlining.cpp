@@ -159,7 +159,9 @@ void become(Clip& clip, const TextContent& text, TracedText traced, Micros local
 
     timeline::Transform& t = clip.look.transform;
     const float scale = t.scale.at(local), angle = t.rotation.at(local) * std::numbers::pi_v<float> / 180;
-    const Point by{traced.middle.x * scale * (t.flipX ? -1.0f : 1.0f), traced.middle.y * scale * (t.flipY ? -1.0f : 1.0f)};
+    const auto [across, down] = timeline::Slant::ofDegrees(t.slantX.at(local), t.slantY.at(local))
+                                    .place(traced.middle.x * scale * t.stretchX.at(local) * (t.flipX ? -1.0f : 1.0f), traced.middle.y * scale * t.stretchY.at(local) * (t.flipY ? -1.0f : 1.0f));
+    const Point by{across, down};
     const auto shift = [](timeline::Animated& value, float by) {
         if (!value.isAnimated()) value = value.base() + by;
         else for (const timeline::Keyframe& key : std::vector<timeline::Keyframe>(value.keys())) value.addKey({key.at, key.value + by, {}});

@@ -16,6 +16,7 @@ constexpr float kTransport = 40, kTimeline = 208, kPanelBar = 38;
 
 // What a keyframe of the picture holds.
 constexpr timeline::Animated timeline::Transform::* kKeyed[] = {&timeline::Transform::x, &timeline::Transform::y, &timeline::Transform::scale, &timeline::Transform::rotation,
+                                                                 &timeline::Transform::stretchX, &timeline::Transform::stretchY, &timeline::Transform::slantX, &timeline::Transform::slantY,
                                                                  &timeline::Transform::opacity};
 
 bool isSoundOnly(const timeline::Project& project, const timeline::Clip& clip) { return project.trackOf(clip.id)->kind == timeline::TrackKind::Audio; }

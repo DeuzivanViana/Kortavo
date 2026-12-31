@@ -57,6 +57,7 @@ uniform vec2 center, extent;  // in canvas heights; the extent is half the size
 uniform float angle, aspect;
 uniform vec2 more;  // how much is drawn beyond the edges, as a part of the size
 uniform vec2 tilt;  // into the depth, around the lying and the standing axis
+uniform vec2 slant;  // rows pushed aside, columns pushed down: timeline/slant.h
 uniform float lean;  // the upper edge to the right, by so much of the height
 uniform float inSpace;  // 1: `place` says where it is, and not the center, the angle and the tilt
 uniform mat4 place;
@@ -65,6 +66,8 @@ void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 p = (corner * 2.0 - 1.0) * extent * (1.0 + more);
     uv = 0.5 + (corner - 0.5) * (1.0 + more);
+    p.y += p.x * slant.y;
+    p.x += p.y * slant.x;
     if (inSpace > 0.5) {
         gl_Position = place * vec4(p, 0.0, 1.0);
         return;

@@ -3,7 +3,6 @@
 #include <cmath>
 #include <numbers>
 
-#include "edit/together.h"
 #include "render/scopes.h"
 
 namespace kortavo::ui {
@@ -16,16 +15,11 @@ constexpr double kStill = 0.15;  // seconds without a new time, after which the 
 constexpr double kQuiet = 1.5;  // seconds without a new picture, after which work nobody waits for goes on
 constexpr float kOrbit = 180, kHalfTurn = 180, kOverhead = 89;  // degrees; the first for a finger that crosses the movie
 constexpr float kDeepest = 6;  // as far as the slider goes
-constexpr float kStickMove = 0.012f, kStickTurn = 3, kSmallest = 0.05f, kLargest = 12;
+constexpr float kStickTurn = 3, kSmallest = 0.05f, kLargest = 12;
 constexpr float kHandle = 22;
 constexpr float kClosest = 16, kClosestAtFirst = 5;
 
 float degrees(float radians) { return radians * 180 / std::numbers::pi_v<float>; }
-
-Point turned(Point p, float degrees) {
-    const float angle = degrees * std::numbers::pi_v<float> / 180, c = std::cos(angle), s = std::sin(angle);
-    return {p.x * c - p.y * s, p.x * s + p.y * c};
-}
 
 float stickToQuarters(float rotation) {
     const float quarter = std::round(rotation / 90) * 90;
@@ -52,8 +46,7 @@ void PreviewView::draw(Painter& p, const Rect& rect, Use use) {
     if (session_.selected() != nullptr && session_.selected()->as<timeline::CameraContent>() != nullptr) return noteCamera(p, rect);
     noteTouches(p, rect);
     if (const render::Outline* outline = outlineOf(session_.selection())) drawSelection(p, *outline);
-    if (guideX_) p.canvas.line({movie_.center().x, movie_.y}, {movie_.center().x, movie_.bottom()}, color::key, p.u(1));
-    if (guideY_) p.canvas.line({movie_.x, movie_.center().y}, {movie_.right(), movie_.center().y}, color::key, p.u(1));
+    drag_.drawGuides(p, movie_);
 }
 
 // Lines that help to place things. They are not in the movie.
@@ -158,11 +151,7 @@ const render::Outline* PreviewView::outlineOf(timeline::ClipId clip) const {
 }
 
 const render::Outline* PreviewView::hit(Point at) const {
-    const auto contains = [&](const render::Outline& outline) {
-        const Point middle = toScreen(outline.x, outline.y);
-        const Point inside = turned({at.x - middle.x, at.y - middle.y}, -outline.rotation);
-        return std::abs(inside.x) <= outline.width * movie_.h / 2 && std::abs(inside.y) <= outline.height * movie_.h / 2;
-    };
+    const auto contains = [place = timeline::Point{(at.x - movie_.center().x) / movie_.h, (at.y - movie_.center().y) / movie_.h}](const render::Outline& outline) { return outline.contains(place); };
     const render::Outline* selected = outlineOf(session_.selection());
     if (selected != nullptr && contains(*selected)) return selected;
     const std::vector<render::Outline>& all = session_.stage().outlines();
@@ -172,13 +161,10 @@ const render::Outline* PreviewView::hit(Point at) const {
 
 void PreviewView::drawSelection(Painter& p, const render::Outline& outline) {
     const Point middle = toScreen(outline.x, outline.y);
-    const float w = outline.width * movie_.h / 2, h = outline.height * movie_.h / 2;
-    Point corners[4] = {{-w, -h}, {w, -h}, {w, h}, {-w, h}};
-    for (Point& corner : corners) {
-        corner = turned(corner, outline.rotation);
-        corner = {corner.x + middle.x, corner.y + middle.y};
-    }
-    for (int i = 0; i < 4; i++) p.canvas.line(corners[i], corners[(i + 1) % 4], color::onPicture, p.u(1.4f));
+    std::array<Point, 4> corners;
+    const std::array<timeline::Point, 4> places = outline.corners();
+    for (size_t i = 0; i < 4; i++) corners[i] = toScreen(places[i].x, places[i].y);
+    for (size_t i = 0; i < 4; i++) p.canvas.line(corners[i], corners[(i + 1) % 4], color::onPicture, p.u(1.4f));
 
     // The corner that makes it larger and turns it stays within reach.
     const float side = p.u(kHandle);
@@ -212,35 +198,17 @@ void PreviewView::noteTouches(Painter& p, const Rect& rect) {
     p.onDrag(rect, {.begin = [this](Point at) {
                         const render::Outline* layer = hit(at);
                         session_.select(layer == nullptr ? timeline::ClipId::None : layer->clip);
-                        held_ = !session_.mayMove(session_.selection());
-                        transform({});
+                        drag_.begin();
                     },
-                    .move = [this](Point, Point delta) { if (!held_) move(delta); },
-                    .end = [this](Point) {
-                        guideX_ = guideY_ = false;
-                        session_.release();
-                    }});
+                    .move = [this](Point, Point delta) { drag_.move({delta.x / movie_.h, delta.y / movie_.h}); },
+                    .end = [this](Point) { drag_.end(); }});
     p.touch.onPinch(rect, {.move = [this](const Pinch& pinch) {
                                if (session_.selected() == nullptr) {
                                    if (const render::Outline* layer = hit(pinch.from)) session_.select(layer->clip);
                                }
-                               if (session_.project().isLocked(session_.selection())) return;
-                               session_.tweak("pinch", [&](timeline::Clip& clip, Micros local) {
-                                   timeline::Transform& t = clip.look.transform;
-                                   t.scale.set(local, std::clamp(t.scale.at(local) * pinch.scale, kSmallest, kLargest));
-                                   t.rotation.set(local, t.rotation.at(local) + pinch.turn);
-                                   t.x.set(local, t.x.at(local) + (pinch.to.x - pinch.from.x) / movie_.h);
-                                   t.y.set(local, t.y.at(local) + (pinch.to.y - pinch.from.y) / movie_.h);
-                               });
+                               drag_.pinch(pinch, movie_.h);
                            },
-                           .end = [this] {
-                               if (session_.project().isLocked(session_.selection())) return;
-                               session_.tweak("pinch", [](timeline::Clip& clip, Micros local) {
-                                   timeline::Animated& rotation = clip.look.transform.rotation;
-                                   if (const float straight = stickToQuarters(rotation.at(local)); straight != rotation.at(local)) rotation.set(local, straight);
-                               });
-                               session_.release();
-                           }});
+                           .end = [this] { drag_.endPinch(); }});
 }
 
 // With a camera selected, one finger goes around the scene, and two go nearer and roll.
@@ -306,41 +274,12 @@ void PreviewView::transform(const std::function<void(timeline::Transform&, Micro
     const Micros local = session_.localTime(*clip);
     if (!change) {  // a finger came down
         const timeline::Transform& t = clip->look.transform;
-        start_ = {t.x.at(local), t.y.at(local), t.scale.at(local), t.rotation.at(local), {}, 1, 0, std::nullopt};
-        // Seen through a camera, what is near goes faster than what is far.
-        if (const render::Outline* outline = outlineOf(clip->id)) start_.closeness = std::max(outline->closeness, 0.05f);
-        start_.z = t.z.at(local);
-        if (!t.onScreen) start_.view = render::sceneAt(session_.project(), session_.playhead()).view;
+        start_ = {t.scale.at(local), t.rotation.at(local), {}};
         return;
     }
     session_.drag([&, id = clip->id](timeline::Project& project) {
         change(project.clip(id)->look.transform, local);
         return Status::success();
-    });
-}
-
-void PreviewView::move(Point delta) {
-    const float whole = movie_.h * start_.closeness;
-    if (start_.view && start_.view->isTurned()) {
-        const render::Vector way = start_.view->matrix.undone({delta.x / whole, delta.y / whole, 0});
-        return session_.drag([&, id = session_.selection()](timeline::Project& project) {
-            timeline::Clip* clip = project.clip(id);
-            if (clip == nullptr) return Status::success();
-            const edit::Numbers place = edit::placeOf(*clip);
-            edit::setTogether(place, place, std::array{start_.x + way[0], start_.y + way[1], start_.z + way[2]}, session_.localTime(*clip));
-            return Status::success();
-        });
-    }
-    float x = start_.x + delta.x / whole, y = start_.y + delta.y / whole;
-    const bool middleX = std::abs(x) < kStickMove, middleY = std::abs(y) < kStickMove;
-    if ((middleX && !guideX_) || (middleY && !guideY_)) session_.tools().tick();
-    guideX_ = middleX && session_.selected() != nullptr;
-    guideY_ = middleY && session_.selected() != nullptr;
-    if (middleX) x = 0;
-    if (middleY) y = 0;
-    transform([x, y](timeline::Transform& t, Micros local) {
-        t.x.set(local, x);
-        t.y.set(local, y);
     });
 }
 

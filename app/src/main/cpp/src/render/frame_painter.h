@@ -14,6 +14,11 @@ struct Outline {
     timeline::ClipId clip;
     float x, y, width, height, rotation;
     float closeness = 1;  // how far it goes on the canvas when its place changes by 1
+    timeline::Slant slant{};
+
+    // Its corners, from the upper left one on clockwise.
+    std::array<timeline::Point, 4> corners() const;
+    bool contains(timeline::Point at) const;
 };
 
 // Carries out frame plans on the GPU. Belongs to the thread and the OpenGL context it was made in.

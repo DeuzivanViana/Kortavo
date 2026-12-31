@@ -224,8 +224,8 @@ void Compositor::drawLayer(const Layer& given, Target& target) {
     const std::optional<Picture> picture = pictureOf(given);
     if (!picture) return;
     const float width = picture->seenWidth > 0 ? picture->seenWidth : picture->width, height = picture->seenHeight > 0 ? picture->seenHeight : picture->height;
-    render::Outline outline{given.clip, given.x, given.y, width * given.scale, height * given.scale, given.rotation};
-    if (const auto& placement = given.placement) outline = {given.clip, placement->x, placement->y, outline.width * placement->closeness, outline.height * placement->closeness, placement->rotation(), placement->closeness};
+    render::Outline outline{given.clip, given.x, given.y, width * given.scale * given.stretchX, height * given.scale * given.stretchY, given.rotation, 1, given.slant};
+    if (const auto& placement = given.placement) outline = {given.clip, placement->x, placement->y, outline.width * placement->closeness, outline.height * placement->closeness, placement->rotation(), placement->closeness, given.slant};
     outlines_.push_back(outline);
     // A body was drawn where it is already, on a picture as large as the canvas.
     const bool isBody = std::holds_alternative<render::ModelSource>(given.source);
@@ -245,7 +245,7 @@ void Compositor::drawLayer(const Layer& given, Target& target) {
 }
 
 void Compositor::drawPicture(const Layer& layer, const Picture& picture, float opacity, Target& target, Blend blend) {
-    const float width = picture.width * std::fabs(layer.scale), height = picture.height * std::fabs(layer.scale);
+    const float width = picture.width * std::fabs(layer.scale) * layer.stretchX, height = picture.height * std::fabs(layer.scale) * layer.stretchY;
     if (width <= 0 || height <= 0 || opacity <= 0) return;
     target.bind();
     setBlend(blend);
@@ -253,7 +253,7 @@ void Compositor::drawPicture(const Layer& layer, const Picture& picture, float o
     setTools(p, layer.seconds, target);
     setLook(p, layer.adjust, layer.filter);
     p.setTexture("picture", 0, picture.texture);
-    p.set("center", layer.x, layer.y).set("extent", width / 2, height / 2).set("angle", layer.rotation * kRadians).set("tilt", layer.tiltX * kRadians, layer.tiltY * kRadians).set("shape", width, height);
+    p.set("center", layer.x, layer.y).set("extent", width / 2, height / 2).set("slant", layer.slant.x, layer.slant.y).set("angle", layer.rotation * kRadians).set("tilt", layer.tiltX * kRadians, layer.tiltY * kRadians).set("shape", width, height);
     p.set("inSpace", layer.placement ? 1 : 0).set("fog", layer.placement ? view_.fog : 0).set("eye", render::kEye).set("fogColor", unit(view_.fogColor.r), unit(view_.fogColor.g), unit(view_.fogColor.b));
     if (layer.placement) p.setMatrix("place", (view_.lensMatrix(aspect()) * layer.placement->body).numbers.data());
     p.set("crop", layer.crop.left, layer.crop.top, 1 - layer.crop.left - layer.crop.right, 1 - layer.crop.top - layer.crop.bottom);
@@ -491,7 +491,7 @@ TargetPool::Lent Compositor::drawShape(const render::ShapeSource& source, float 
 
 std::optional<Compositor::Picture> Compositor::shapePicture(const Layer& layer, const render::ShapeSource& source) {
     if (source.area.empty() && source.line.empty()) return std::nullopt;
-    const float density = std::max(layer.scale, 0.01f) * finer(layer) * static_cast<float>(height_);
+    const float density = std::max(layer.scale * layer.stretched(), 0.01f) * finer(layer) * static_cast<float>(height_);
     KeptShape& kept = keptShapes_[layer.clip];
     kept.used = true;
     if (!kept.target || kept.density != density || !(kept.source == source)) {
@@ -540,7 +540,7 @@ std::optional<Compositor::Picture> Compositor::groupPicture(const Layer& layer, 
     std::optional<render::FramePlan> withRoom;
     if (layer.mask.shape == timeline::MaskShape::None && layer.crop == timeline::Crop{}) withRoom = render::planWithRoom(*source.plan, aspect(), 2);
     if (withRoom && !enlarge()) withRoom.reset();
-    if (layer.scale * finer(layer) > kEnlarged) (void)enlarge();  // seen large, it is drawn finer
+    if (layer.scale * layer.stretched() * finer(layer) > kEnlarged) (void)enlarge();  // seen large, it is drawn finer
     const render::FramePlan& plan = withRoom ? *withRoom : *source.plan;
     const float room = withRoom ? 2.0f : 1.0f;
     canvas_ = pool_.take(width_, height_);
@@ -570,7 +570,7 @@ size_t Compositor::carryOutBodies(const std::vector<render::Step>& steps, size_t
     for (const Layer* layer : together) {
         const render::Vector& size = std::get<render::ModelSource>(layer->source).size;
         const render::Placement& at = *layer->placement;
-        outlines_.push_back({layer->clip, at.x, at.y, size[0] * layer->scale * at.closeness, size[1] * layer->scale * at.closeness, at.rotation(), at.closeness});
+        outlines_.push_back({layer->clip, at.x, at.y, size[0] * layer->scale * at.closeness, size[1] * layer->scale * at.closeness, at.rotation(), at.closeness, {}});
     }
     const auto drawn = drawBodies(together);
     canvas_->bind();
