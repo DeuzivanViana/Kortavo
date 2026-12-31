@@ -28,6 +28,12 @@ Carry::Place Carry::undone(float x, float y) const {
     return {way.x / scale, way.y / scale};
 }
 
+Carry::Place Carry::own(float x, float y) const {
+    if (!moves) return {x, y};
+    const Place way = undone(x - toX, y - toY);
+    return {fromX + way.x, fromY + way.y};
+}
+
 Carry carryOf(const Pin& pin, const Spot& now) {
     Carry carry{pin.from.x, pin.from.y, now.x, now.y};
     if (pin.size) carry.scale = std::max(now.size, kSmallest) / std::max(pin.from.size, kSmallest);

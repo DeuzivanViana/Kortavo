@@ -144,7 +144,7 @@ TEST(a_bare_wall_cannot_be_followed) {
 TEST(a_video_is_followed_from_its_middle_both_ways_and_the_layer_is_pinned) {
     fakes::Device device;
     BallGraphics graphics;
-    studio::Tools tools{device.library, device.writers, graphics, device.output, device.recorder, device.store, device.phone, device.preferences, {}, [] {}};
+    studio::Tools tools{device.library, device.writers, graphics, device.output, device.recorder, device.store, device.phone, device.preferences, device.backdropStyles, {}, [] {}};
     studio::Worker worker(tools.wake);
     Pinned movie;
     edit::removeTarget(movie.project, movie.target);
@@ -293,4 +293,26 @@ TEST(a_target_that_is_deleted_leaves_no_pin) {
     s.pinAt(0);
     edit::removeTarget(s.project, s.target);
     CHECK(!s.clip().pin && s.project.target(s.target) == nullptr);
+}
+
+TEST(a_video_that_leans_and_is_stretched_takes_a_pinned_layer_along) {
+    Pinned s;
+    s.pinAt(0);
+    timeline::Transform& video = s.project.clip(s.video)->look.transform;
+    video.stretchX = 0.5f;
+    CHECK(near(0.3f, s.seen(6 * kSecond).x));
+    video.slantY = 45.0f;
+    CHECK(near(0.3f, s.seen(6 * kSecond).x) && near(0.05f, s.seen(6 * kSecond).y));
+}
+
+TEST(a_pinned_layer_is_put_at_a_place_of_the_canvas) {
+    Pinned s;
+    s.pinAt(0);
+    s.clip().pin.size = true;
+    s.clip().pin.from.size = 0.5f;
+    const timeline::Carry carry = render::carryAt(s.project, s.clip(), 6 * kSecond);
+    const auto [x, y] = carry.own(0.1f, 0.2f);
+    s.clip().look.transform.x = x;
+    s.clip().look.transform.y = y;
+    CHECK(near(0.1f, s.seen(6 * kSecond).x) && near(0.2f, s.seen(6 * kSecond).y));
 }

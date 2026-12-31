@@ -68,6 +68,8 @@ struct Carry {
     Place carried(float x, float y) const;
     // The way on the canvas as a way of the layer's own.
     Place undone(float x, float y) const;
+    // The layer's own place for one on the canvas.
+    Place own(float x, float y) const;
 };
 Carry carryOf(const Pin& pin, const Spot& now);
 

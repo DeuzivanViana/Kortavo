@@ -42,7 +42,7 @@ void flow(Animated& number) {
 Numbers poseOf(timeline::Clip& clip) {
     if (auto* c = clip.as<timeline::CameraContent>()) return {&c->x, &c->y, &c->depth, &c->z, &c->orbitX, &c->orbitY, &c->lookX, &c->lookY, &c->roll, &c->lens};
     timeline::Transform& t = clip.look.transform;
-    return {&t.x, &t.y, &t.z, &t.rotation, &t.tiltX, &t.tiltY, &t.scale};
+    return {&t.x, &t.y, &t.z, &t.rotation, &t.tiltX, &t.tiltY, &t.scale, &t.stretchX, &t.stretchY, &t.slantX, &t.slantY};
 }
 
 Numbers placeOf(timeline::Clip& clip) {

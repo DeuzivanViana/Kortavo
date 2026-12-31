@@ -53,6 +53,7 @@ void runProgram() {
     const std::string folder = dataFolder();
     storage::ProjectStore store(files::join(folder, "projects"));
     storage::PreferencesFile preferences(files::join(folder, "preferences.json"));
+    storage::BackdropStyles backdropStyles(preferences.beside("backgrounds.json"));
 
     ui::App app({.library = *library,
                  .writers = *writers,
@@ -62,6 +63,7 @@ void runProgram() {
                  .store = store,
                  .phone = *phone,
                  .preferences = preferences,
+                 .backdropStyles = backdropStyles,
                  .transcribers = transcribers(preferences),
                  .wake = platform::SdlWindow::wake});
     window.run(app, *phone, mailbox);

@@ -7,6 +7,7 @@
 
 #include "studio/session.h"
 #include "ui/frame_pace.h"
+#include "ui/layer_drag.h"
 #include "ui/painter.h"
 
 namespace kortavo::ui {
@@ -40,9 +41,6 @@ private:
     void noteTouches(Painter& p, const Rect& rect);
     void noteCamera(Painter& p, const Rect& rect);
     void lookClosely(Painter& p, const Rect& rect);
-    // A way on the canvas as one of the selected clip's own, which may be pinned to something that turned and grew.
-    Point own(Point way) const;
-    void move(Point delta);
     void turn(Point from, Point to);
     // Changes where the selected clip is, from how it was when the finger came down.
     void transform(const std::function<void(timeline::Transform&, Micros local)>& change);
@@ -77,17 +75,12 @@ private:
 
     // While a finger moves.
     struct Start {
-        float x = 0, y = 0, scale = 1, rotation = 0;
+        float scale = 1, rotation = 0;
         Point middle;
-        float closeness = 1;
-        // Seen from aside, what follows the finger also goes into the depth.
-        float z = 0;
-        std::optional<render::View> view;
-        timeline::Carry carry;  // by what it is pinned to
     };
     Start start_;
-    bool held_ = false;  // on a locked layer: nothing moves
-    bool guideX_ = false, guideY_ = false;
+    bool held_ = false;  // on a locked camera: nothing moves
+    LayerDrag drag_{session_};
 };
 
 }  // namespace kortavo::ui

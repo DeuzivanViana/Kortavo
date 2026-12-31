@@ -16,10 +16,10 @@
 
 namespace kortavo::engine {
 
-enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, Pattern, Warp, Font, TextPreset, Body, Entrance, Loop, Spoken };
+enum class SampleKind { Filter, Effect, Transition, Shape, Backdrop, OwnBackdrop, Pattern, Warp, Font, TextPreset, Body, Entrance, Loop, Spoken };
 // Those of backdrops never end where they began: whoever shows them goes back the way they came.
 // Whether a picture that stands still would not show what it is.
-constexpr bool isBackdrop(SampleKind kind) { return kind == SampleKind::Backdrop || kind == SampleKind::Pattern || kind == SampleKind::Warp; }
+constexpr bool isBackdrop(SampleKind kind) { return kind == SampleKind::Backdrop || kind == SampleKind::OwnBackdrop || kind == SampleKind::Pattern || kind == SampleKind::Warp; }
 constexpr bool isFilm(SampleKind kind) { return kind == SampleKind::Entrance || kind == SampleKind::Loop || kind == SampleKind::TextPreset || kind == SampleKind::Spoken || isBackdrop(kind); }
 
 // Small pictures that show what each entry of the catalogs does, painted by the same code as the movie, on a thread of
@@ -34,6 +34,9 @@ public:
 
     // The picture that filters, effects and transitions are tried on.
     void setBase(std::shared_ptr<const Pixels> base);
+    // What the ids of the backgrounds that the user keeps stand for. One id always stands for the same.
+    using Backdrops = std::map<std::string, timeline::BackdropContent>;
+    void setOwnBackdrops(Backdrops backdrops);
     // Null until it is there.
     std::shared_ptr<const Pixels> get(SampleKind kind, std::string_view id);
     // Of what moves, all kMoments pictures, so that nothing flickers. Of an entrance, the last one is when it has arrived.
@@ -72,6 +75,7 @@ private:
     std::mutex mutex_;  // of everything below
     std::condition_variable wished_;
     std::shared_ptr<const Pixels> base_;
+    std::shared_ptr<const Backdrops> own_ = std::make_shared<Backdrops>();
     std::vector<Key> wishes_;
     std::map<Key, Slot> done_;
     bool gentle_ = false;

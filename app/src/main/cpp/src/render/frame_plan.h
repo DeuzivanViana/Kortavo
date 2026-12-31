@@ -2,6 +2,7 @@
 // of which file, and in which order. The compositor only carries it out.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <optional>
@@ -15,6 +16,7 @@
 #include "render/space.h"
 #include "render/steady.h"
 #include "timeline/project.h"
+#include "timeline/slant.h"
 
 namespace kortavo::render {
 
@@ -94,6 +96,9 @@ struct Layer {
     bool flipX = false, flipY = false;
     float tiltX = 0, tiltY = 0;
     std::optional<Placement> placement;  // when there is depth; x, y, the rotation and the tilts are in it
+    float stretchX = 1, stretchY = 1;     // of its width and height, besides the scale
+    timeline::Slant slant;
+    float stretched() const { return std::max(stretchX, stretchY); }  // the larger one: so fine it has to be drawn
     float blur = 0, shown = 1;
     // Of a text whose words or letters move on their own: where each is. Empty: they stay.
     std::vector<Pose> words, letters;

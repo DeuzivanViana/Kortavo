@@ -215,6 +215,46 @@ TEST(preferences_stay_and_damaged_ones_do_not_matter) {
     CHECK(!PreferencesFile(path).get().sixtyFrames);
 }
 
+TEST(backgrounds_the_user_saves_stay) {
+    TempFolder temp;
+    std::filesystem::create_directories(temp.path);
+    const std::string path = (temp.path / "backgrounds.json").string();
+    timeline::BackdropContent rings;
+    rings.pattern = "rings";
+    rings.warp = "swirl";
+    rings.dials = {21, 3, 0.5f};
+    rings.zoom.addKey({0, 1});
+    rings.zoom.addKey({kSecond, 2});
+    BackdropStyles styles(path);
+    CHECK(styles.all().empty());
+    CHECK(styles.add("Mine", rings).ok());
+    CHECK_EQ(std::string("Mine 2"), styles.freeName("Mine"));
+    CHECK(styles.add("Other", {}).ok());
+    CHECK_EQ(std::string("Other"), styles.all().front().name);
+    const int mine = styles.all().back().id;
+    CHECK(styles.rename(mine, "Best").ok());
+
+    const BackdropStyles read(path);
+    CHECK_EQ(size_t{2}, read.all().size());
+    CHECK(read.find(mine) != nullptr && read.find(mine)->name == "Best" && read.find(mine)->content == rings);
+
+    // Another look is another number: pictures of the old one are of no use. A number never comes back.
+    CHECK(styles.replace(mine, {}).ok());
+    CHECK(styles.find(mine) == nullptr && styles.all().back().name == "Best");
+    const int latest = styles.all().back().id;
+    CHECK(styles.remove(latest).ok());
+    BackdropStyles again(path);
+    CHECK(again.add("New", rings).ok());
+    CHECK(again.all().front().id > latest);
+
+    CHECK(files::write(path, "{\"styles\": 7").ok());
+    CHECK(BackdropStyles(path).all().empty());
+    CHECK(files::write(path, R"({"lastId": -5, "styles": [{"id": 3, "name": "a", "content": {"speed": 1e30}}, {"id": 3}, {"id": -1}, 8]})").ok());
+    const BackdropStyles repaired(path);
+    CHECK_EQ(size_t{1}, repaired.all().size());
+    CHECK(repaired.all().front().content.speed <= timeline::kFastestBackdrop);
+}
+
 TEST(the_one_effect_of_older_projects_begins_the_stack) {
     timeline::Project project;
     CHECK(fromJson(R"({"version": 1, "tracks": [{"id": 1, "kind": 0, "clips": []}, {"id": 2, "kind": 1, "clips": [

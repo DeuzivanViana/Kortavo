@@ -13,6 +13,10 @@ bool isCamera(const Clip& clip) { return clip.as<CameraContent>() != nullptr; }
 template <Animated Transform::* member>
 Animated* place(Clip& clip) { return clip.as<EffectContent>() == nullptr && !isCamera(clip) ? &(clip.look.transform.*member) : nullptr; }
 
+// Of what is flat: a body has its own width, height and thickness.
+template <Animated Transform::* member>
+Animated* flat(Clip& clip) { return clip.as<ModelContent>() == nullptr ? place<member>(clip) : nullptr; }
+
 template <Animated AdjustmentsOf<Animated>::* member>
 Animated* adjust(Clip& clip) { return clip.as<TextContent>() == nullptr && !isCamera(clip) ? &(clip.look.adjust.*member) : nullptr; }
 
@@ -52,13 +56,17 @@ bool hasCopies(const Clip& clip) { return clip.as<ShapeContent>()->copies.isAnim
 bool hasGradient(const Clip& clip) { return clip.as<ShapeContent>()->fill == Fill::Linear; }
 
 constexpr Property kProperties[] = {
-    {"x", "Across", -1, 1, 0, Unit::Signed, place<&Transform::x>},
-    {"y", "Down", -1, 1, 0, Unit::Signed, place<&Transform::y>},
-    {"scale", "Size", 0.05f, 8, 1, Unit::Factor, place<&Transform::scale>},
-    {"rotation", "Turn", -180, 180, 0, Unit::Degrees, place<&Transform::rotation>},
+    {"x", "Position X", -2, 2, 0, Unit::Signed, place<&Transform::x>},
+    {"y", "Position Y", -2, 2, 0, Unit::Signed, place<&Transform::y>},
+    {"scale", "Size", 0.05f, 12, 1, Unit::Factor, place<&Transform::scale>},
+    {"stretch-x", "Stretch X", 0.05f, 8, 1, Unit::Factor, flat<&Transform::stretchX>},
+    {"stretch-y", "Stretch Y", 0.05f, 8, 1, Unit::Factor, flat<&Transform::stretchY>},
+    {"rotation", "Angle", -180, 180, 0, Unit::Degrees, place<&Transform::rotation>},
+    {"slant-x", "Skew X", -80, 80, 0, Unit::Degrees, flat<&Transform::slantX>},
+    {"slant-y", "Skew Y", -80, 80, 0, Unit::Degrees, flat<&Transform::slantY>},
     {"opacity", "Opacity", 0, 1, 1, Unit::Percent, [](Clip& clip) { return isCamera(clip) ? nullptr : &clip.look.transform.opacity; }},
-    {"tilt-x", "Tilt back", -180, 180, 0, Unit::Degrees, place<&Transform::tiltX>},
-    {"tilt-y", "Tilt aside", -180, 180, 0, Unit::Degrees, place<&Transform::tiltY>},
+    {"tilt-x", "Tilt X", -180, 180, 0, Unit::Degrees, place<&Transform::tiltX>},
+    {"tilt-y", "Tilt Y", -180, 180, 0, Unit::Degrees, place<&Transform::tiltY>},
     {"z", "Depth", -5, 5, 0, Unit::Signed, place<&Transform::z>},
     {"blur", "Blur", 0, 1, 0, Unit::Percent, place<&Transform::blur>},
     {"volume", "Volume", 0, 2, 1, Unit::Percent, [](Clip& clip) { return clip.as<MediaContent>() == nullptr && clip.as<GroupContent>() == nullptr ? nullptr : &clip.sound.volume; }},
@@ -101,8 +109,8 @@ constexpr Property kProperties[] = {
     {"model-depth", "Thickness", 0.02f, 4, 1, Unit::Factor, model<&ModelContent::depth>},
     {"shine", "Shine", 0, 1, 0.4f, Unit::Percent, model<&ModelContent::shine>},
 
-    {"camera-x", "Across", -10, 10, 0, Unit::Signed, camera<&CameraContent::x>},
-    {"camera-y", "Down", -10, 10, 0, Unit::Signed, camera<&CameraContent::y>},
+    {"camera-x", "Position X", -10, 10, 0, Unit::Signed, camera<&CameraContent::x>},
+    {"camera-y", "Position Y", -10, 10, 0, Unit::Signed, camera<&CameraContent::y>},
     {"camera-depth", "Depth", -10, 10, 0, Unit::Signed, camera<&CameraContent::depth>},
     {"camera-z", "Forward", -6, 6, 0, Unit::Signed, camera<&CameraContent::z>},
     {"orbit-y", "Around", -180, 180, 0, Unit::Degrees, camera<&CameraContent::orbitY>},
@@ -120,8 +128,8 @@ constexpr Property kProperties[] = {
 
     {"mask-size", "Mask size", 0.05f, 2, 0.6f, Unit::Percent, mask<&MaskOf<Animated>::size>, isMasked},
     {"mask-feather", "Soft edge", 0, 1, 0, Unit::Percent, mask<&MaskOf<Animated>::feather>, isMasked},
-    {"mask-x", "Mask across", -1, 1, 0, Unit::Signed, mask<&MaskOf<Animated>::x>, isMasked},
-    {"mask-y", "Mask down", -1, 1, 0, Unit::Signed, mask<&MaskOf<Animated>::y>, isMasked},
+    {"mask-x", "Mask X", -1, 1, 0, Unit::Signed, mask<&MaskOf<Animated>::x>, isMasked},
+    {"mask-y", "Mask Y", -1, 1, 0, Unit::Signed, mask<&MaskOf<Animated>::y>, isMasked},
     {"mask-turn", "Mask turn", -180, 180, 0, Unit::Degrees, mask<&MaskOf<Animated>::rotation>, isMasked},
 
     {"exposure", "Exposure", -1, 1, 0, Unit::Signed, adjust<&AdjustmentsOf<Animated>::exposure>},

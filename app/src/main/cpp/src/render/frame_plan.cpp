@@ -247,6 +247,11 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
     layer.x = x + pose.x;
     layer.y = y + pose.y;
     layer.scale = std::max(transform.scale.at(inside), 0.0f) * carry.scale * pose.scale;
+    if (clip.as<timeline::ModelContent>() == nullptr) {
+        layer.stretchX = std::max(transform.stretchX.at(inside), 0.0f);
+        layer.stretchY = std::max(transform.stretchY.at(inside), 0.0f);
+        layer.slant = timeline::Slant::ofDegrees(transform.slantX.at(inside), transform.slantY.at(inside));
+    }
     layer.rotation = transform.rotation.at(inside) + carry.turn + pose.rotation;
     layer.opacity = carry.hidden ? 0 : std::clamp(transform.opacity.at(inside) * pose.opacity, 0.0f, 1.0f);
     layer.flipX = transform.flipX;
@@ -284,7 +289,7 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
         }
         if (isMain) layer.backdrop = project.canvas.blur;
     } else if (const auto* text = clip.as<timeline::TextContent>()) {
-        layer.source = textOf(*text, clip, inside, pose, transform.scale.at(inside) * carry.scale, canvas * kTextRoom);
+        layer.source = textOf(*text, clip, inside, pose, transform.scale.at(inside) * carry.scale * layer.stretched(), canvas * kTextRoom);
         moveUnits(*text, clip, comings, inside, layer);
     } else if (const auto* shape = clip.as<timeline::ShapeContent>()) {
         layer.source = shapeAt(*shape, inside);
@@ -401,7 +406,7 @@ Layer seenLayer(const Project& project, const std::vector<Track>& tracks, const 
     layer.placement = placementOf(stays ? View{} : space.view, layer.x, layer.y, z, layer.rotation, layer.tiltX, layer.tiltY, !isModel);
     const float closeness = layer.placement->closeness;
     if (!stays && closeness > 0) layer.blur = std::min(layer.blur + space.view.soften * std::fabs(layer.placement->middle()[2] - space.view.focus) / kEye, 1.0f);
-    if (auto* text = std::get_if<TextSource>(&layer.source)) refine(*text, layer.scale * std::min(closeness, kMostCloseness));
+    if (auto* text = std::get_if<TextSource>(&layer.source)) refine(*text, layer.scale * layer.stretched() * std::min(closeness, kMostCloseness));
     return layer;
 }
 
@@ -511,8 +516,8 @@ Scene sceneAt(const Project& project, Micros time) {
         const auto* model = std::get_if<ModelSource>(&layer.source);
         Stand stand{clip->id, placementOf(outside, layer.x, layer.y, clip->look.transform.z.at(local), layer.rotation, layer.tiltX, layer.tiltY, model == nullptr).body, layer.width, layer.height, model == nullptr ? 0 : model->size[2]};
         if (const auto* text = std::get_if<TextSource>(&layer.source)) measureText(*text, stand.width, stand.height);
-        stand.width *= layer.scale;
-        stand.height *= layer.scale;
+        stand.width *= layer.scale * layer.stretchX;
+        stand.height *= layer.scale * layer.stretchY;
         stand.thickness *= layer.scale;
         scene.stands.push_back(stand);
     }
@@ -551,8 +556,7 @@ std::optional<FramePlan> planWithRoom(const FramePlan& plan, float canvasAspect,
             width = text->maxWidth;
             height = 2 * text->style.size;
         }
-        const float angle = layer.rotation * std::numbers::pi_v<float> / 180, across = std::fabs(std::cos(angle)), down = std::fabs(std::sin(angle));
-        const float halfWidth = (width * across + height * down) * layer.scale / 2, halfHeight = (width * down + height * across) * layer.scale / 2;
+        const auto [halfWidth, halfHeight] = timeline::reachOf(width * layer.scale * layer.stretchX, height * layer.scale * layer.stretchY, layer.slant, layer.rotation);
         sticksOut |= std::fabs(layer.x) + halfWidth > canvasAspect / 2 + kSlack || std::fabs(layer.y) + halfHeight > 0.5f + kSlack;
         layer.x /= times;
         layer.y /= times;

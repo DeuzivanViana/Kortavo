@@ -6,6 +6,8 @@
 #include <set>
 
 #include "edit/operations.h"
+#include "edit/together.h"
+#include "timeline/slant.h"
 
 namespace kortavo::edit {
 namespace {
@@ -80,24 +82,73 @@ void changeOne(Animated& value, Change change) {
     for (const timeline::Keyframe& key : std::vector<timeline::Keyframe>(value.keys())) value.addKey({key.at, change(key.value), key.easing});
 }
 
+// How the picture of a clip lies on the canvas, without its place and its scale: first stretched, then slanted, then turned.
+struct Shape {
+    float a = 1, b = 0, c = 0, d = 1;  // where a step aside goes, and where a step down goes
+
+    static Shape of(float stretchX, float stretchY, const timeline::Slant& slant, float rotation) {
+        const float angle = rotation * std::numbers::pi_v<float> / 180, cosine = std::cos(angle), sine = std::sin(angle);
+        const auto [acrossX, acrossY] = slant.place(stretchX, 0);
+        const auto [downX, downY] = slant.place(0, stretchY);
+        return {acrossX * cosine - acrossY * sine, acrossX * sine + acrossY * cosine, downX * cosine - downY * sine, downX * sine + downY * cosine};
+    }
+    std::pair<float, float> place(float x, float y) const { return {a * x + c * y, b * x + d * y}; }
+    Shape operator*(const Shape& first) const {
+        const auto [acrossX, acrossY] = place(first.a, first.b);
+        const auto [downX, downY] = place(first.c, first.d);
+        return {acrossX, acrossY, downX, downY};
+    }
+};
+
+// Gives the transform the numbers that make this shape. They always exist: a turn, one slant and two stretches.
+void takeShape(Transform& to, const Shape& shape, Micros at) {
+    const float wide = std::max(std::hypot(shape.a, shape.b), 0.0001f), high = std::max((shape.a * shape.d - shape.b * shape.c) / wide, 0.0001f);
+    const float slant = (shape.a * shape.c + shape.b * shape.d) / wide / high;
+    constexpr float kDegrees = 180 / std::numbers::pi_v<float>;
+    to.stretchX.set(at, wide);
+    to.stretchY.set(at, high);
+    to.slantX.set(at, std::atan(slant) * kDegrees);
+    to.slantY.set(at, 0);
+    const float turn = std::atan2(shape.b, shape.a) * kDegrees, now = to.rotation.at(at);
+    to.rotation.set(at, now + std::remainder(turn - now, 360.0f));
+}
+
 // What was done to the group as a whole, as it is at `at`, done to one of its clips.
 void passOn(const Transform& group, Micros at, Clip& clip) {
     Transform& own = clip.look.transform;
-    const float scale = group.scale.at(at), turn = group.rotation.at(at), angle = turn * std::numbers::pi_v<float> / 180, opacity = group.opacity.at(at);
+    const float scale = group.scale.at(at), turn = group.rotation.at(at), opacity = group.opacity.at(at);
     const float x = group.x.at(at), y = group.y.at(at);
+    const Shape whole = Shape::of(group.stretchX.at(at), group.stretchY.at(at), timeline::Slant::ofDegrees(group.slantX.at(at), group.slantY.at(at)), turn);
     const float mirrorX = group.flipX ? -1.0f : 1.0f, mirrorY = group.flipY ? -1.0f : 1.0f;
     changeBoth(own.x, own.y, [&](float fromX, float fromY) {
-        const float acrossX = fromX * scale * mirrorX, downY = fromY * scale * mirrorY;
-        return std::pair{x + acrossX * std::cos(angle) - downY * std::sin(angle), y + acrossX * std::sin(angle) + downY * std::cos(angle)};
+        const auto [toX, toY] = whole.place(fromX * scale * mirrorX, fromY * scale * mirrorY);
+        return std::pair{x + toX, y + toY};
     });
     changeOne(own.scale, [&](float from) { return from * scale; });
-    changeOne(own.rotation, [&](float from) { return from * mirrorX * mirrorY + turn; });
+    const float mirrored = mirrorX * mirrorY;
+    const bool isEven = group.stretchX.at(at) == group.stretchY.at(at) && group.slantX.at(at) == 0 && group.slantY.at(at) == 0;
+    if (isEven || clip.as<timeline::ModelContent>() != nullptr) {
+        changeOne(own.rotation, [&](float from) { return from * mirrored + turn; });
+        for (Animated* slant : {&own.slantX, &own.slantY}) changeOne(*slant, [&](float from) { return from * mirrored; });
+        for (Animated* stretch : {&own.stretchX, &own.stretchY}) changeOne(*stretch, [&](float from) { return from * group.stretchX.at(at); });
+    } else {
+        const Transform before = own;
+        // At every moment something of it has a keyframe, or once when nothing moves.
+        const Numbers numbers{&own.rotation, &own.stretchX, &own.stretchY, &own.slantX, &own.slantY};
+        std::vector<Micros> times = keyTimes(numbers);
+        if (times.empty()) times.push_back(0);
+        else for (const Micros time : times) keyTogether(numbers, time, true);
+        for (const Micros time : times) {
+            const timeline::Slant slant = timeline::Slant::ofDegrees(before.slantX.at(time) * mirrored, before.slantY.at(time) * mirrored);
+            takeShape(own, whole * Shape::of(before.stretchX.at(time), before.stretchY.at(time), slant, before.rotation.at(time) * mirrored), time);
+        }
+    }
     changeOne(own.opacity, [&](float from) { return from * opacity; });
     if (clip.pin) {
         // What it is pinned to goes the same way.
         timeline::Spot& from = clip.pin.from;
-        const float acrossX = from.x * scale * mirrorX, downY = from.y * scale * mirrorY;
-        from = {x + acrossX * std::cos(angle) - downY * std::sin(angle), y + acrossX * std::sin(angle) + downY * std::cos(angle), from.size * scale, from.turn * mirrorX * mirrorY + turn, from.seen};
+        const auto [toX, toY] = whole.place(from.x * scale * mirrorX, from.y * scale * mirrorY);
+        from = {x + toX, y + toY, from.size * scale, from.turn * mirrorX * mirrorY + turn, from.seen};
     }
     own.flipX ^= group.flipX;
     own.flipY ^= group.flipY;

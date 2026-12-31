@@ -36,7 +36,7 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
 - **A timeline with layers**: videos and photos on the main track, and over them more videos, photos, texts, shapes,
   backgrounds and effects, with as many sounds as you like.
 - **Moving backgrounds**: made on the phone, with no file. 35 patterns, such as grids, tunnels, contour lines, auroras and marble, 12 ways to
-  bend them softly, 24 palettes, 40 ready ones, and a die for the countless others. Lines, glow, speed and size are yours, and keyframes move them.
+  bend them softly, 24 palettes, 40 ready ones, and a die for the countless others. Lines, glow, speed and size are yours, keyframes move them, and what you make can be saved for all your projects.
 - **Cutting**: split, trim, reorder by holding, duplicate, freeze, replace, reverse, slow motion and speed up to 8x with the pitch of
   voices kept. Edges snap to other clips, to the playhead, to your marks and to the beats of the music.
 - **Tracking**: put a box over a face or a thing that moves, and pin texts, shapes and pictures to it: position, size and rotation,

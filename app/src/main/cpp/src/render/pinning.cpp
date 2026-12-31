@@ -62,7 +62,7 @@ Ground groundOf(const Layer& video, float aspect) {
         float acrossX = (heldX / std::max(aspect, 0.01f) + 0.5f - video.crop.left) / seenWidth - 0.5f, downY = (heldY + 0.5f - video.crop.top) / seenHeight - 0.5f;
         if (video.flipX) acrossX = -acrossX;
         if (video.flipY) downY = -downY;
-        return std::pair{acrossX * video.width * video.scale, downY * video.height * video.scale};
+        return video.slant.place(acrossX * video.width * video.scale * video.stretchX, downY * video.height * video.scale * video.stretchY);
     };
     const float angle = video.rotation * std::numbers::pi_v<float> / 180, c = std::cos(angle), s = std::sin(angle);
     const auto canvas = [&](float x, float y) {
