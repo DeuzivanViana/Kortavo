@@ -1,8 +1,10 @@
 #include "ui/app.h"
 
+#include <iterator>
 #include <utility>
 
 #include "base/memory.h"
+#include "studio/new_project.h"
 #include "ui/editor_screen.h"
 #include "ui/home_screen.h"
 #include "ui/job_facts.h"
@@ -75,6 +77,7 @@ void App::update(uint64_t now) {
     if (!worker_.busy() || viewed_ != worker_.number()) jobView_.reset();
     background_.update();
     screen_->update();
+    takeHandedOver();
     // Newer versions of Android say nothing before it is too late.
     if (now >= memoryAt_) {
         memoryAt_ = now + kMemoryEvery;
@@ -150,13 +153,35 @@ void App::show(std::unique_ptr<Screen> screen) {
     oldScreens_.push_back(std::exchange(screen_, std::move(screen)));
 }
 
-void App::openProject(const std::string& id) {
+EditorScreen* App::openEditor(const std::string& id) {
     timeline::Project project;
     if (const Status status = tools_.store.load(id, project); !status.ok()) {
         say(status.message());
-        return;
+        return nullptr;
     }
-    show(std::make_unique<EditorScreen>(*this, id, std::move(project)));
+    auto editor = std::make_unique<EditorScreen>(*this, id, std::move(project));
+    EditorScreen* const shown = editor.get();
+    show(std::move(editor));
+    return shown;
+}
+
+void App::openProject(const std::string& id) { openEditor(id); }
+
+// What another app shares begins a new project, once nothing is in the way.
+void App::takeHandedOver() {
+    if (std::vector<studio::PickedFile> files = tools_.phone.handedOver(); !files.empty()) {
+        if (screen_->isAtWork()) say("What you shared gets a project of its own when this is done");
+        std::move(files.begin(), files.end(), std::back_inserter(handedOver_));
+    }
+    if (handedOver_.empty() || worker_.busy() || screen_->isAtWork() || isTouched()) return;
+    const std::vector<studio::PickedFile> files = std::exchange(handedOver_, {});
+    closeDialog();
+    screen_->onPause();  // keeps the project that is open
+    std::string id;
+    timeline::Canvas canvas;
+    canvas.asFirst = true;
+    if (const Status status = studio::newProject(tools_, canvas, id); !status.ok()) return say(status.message());
+    if (EditorScreen* const editor = openEditor(id)) editor->addMedia(files);
 }
 
 void App::goHome() { show(std::make_unique<HomeScreen>(*this)); }

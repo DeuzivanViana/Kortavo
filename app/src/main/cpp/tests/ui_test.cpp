@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -515,6 +516,40 @@ TEST(the_bars_of_the_phone_stay) {
     CHECK(user.device.phone.bars);
     user.beginProject();
     CHECK(user.device.phone.bars);
+}
+
+TEST(what_another_app_shares_begins_a_project) {
+    User user;
+    user.beginProject();
+    user.device.phone.handed = {{"content://1", "video.mp4"}, {"content://2", "video.mp4"}};
+    user.look();
+    CHECK(user.waitsFor("0:00.0 / 0:20"));
+    CHECK_EQ(size_t{2}, user.device.store.list().size());
+    CHECK(user.sees("Project 2"));
+}
+
+TEST(shared_files_wait_for_the_export) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    std::atomic<bool> goesOn = false;
+    user.device.phone.onPublish = [&] {
+        while (!goesOn) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    };
+    user.tap("Export");
+    user.tap("Export");
+    CHECK(user.sees("Exporting") && user.device.phone.asked);
+    user.device.phone.handed = {{"content://2", "video.mp4"}};
+    user.look();
+    user.look();
+    CHECK_EQ(size_t{1}, user.device.store.list().size());
+    goesOn = true;
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    CHECK_EQ(size_t{2}, user.device.store.list().size());
+    CHECK_EQ(std::string("Your movie is ready: Project 1"), user.device.phone.ended);
+    CHECK(!user.device.phone.worked.empty());
 }
 
 TEST(an_empty_project_is_not_exported) {

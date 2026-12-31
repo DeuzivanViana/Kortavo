@@ -37,8 +37,10 @@ object ProgramLauncher {
      * never shows there: the program is in the browser. Exported apps drop that affinity in
      * their manifest (runtime-template), so there the host replaces the launcher in the
      * app's own task and the app has a single entry in the recent apps.
+     *
+     * [extend] adds to the intent what the app itself wants to give its program.
      */
-    fun launch(context: Context, spec: LaunchSpec, remote: RemoteRun? = null): LaunchResult {
+    fun launch(context: Context, spec: LaunchSpec, remote: RemoteRun? = null, extend: Intent.() -> Unit = {}): LaunchResult {
         val host = hostFor(spec.runtime)
             ?: return LaunchResult.Unsupported(unsupportedReason(spec.runtime))
         stopRunningProgram(context)
@@ -48,6 +50,7 @@ object ProgramLauncher {
             RemoteHost.putInto(intent, it)
             intent.addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
         }
+        intent.extend()
         context.startActivity(intent)
         return LaunchResult.Started
     }

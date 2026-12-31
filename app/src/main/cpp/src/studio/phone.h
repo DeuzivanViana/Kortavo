@@ -47,6 +47,17 @@ public:
     virtual std::string language() const = 0;
     // Brings a file from an https address. From any thread; nothing is left when it fails.
     virtual Status download(const std::string& address, const std::string& path, Progress& progress) = 0;
+    // Files another app handed over since the last call, such as with "Share" in the gallery.
+    virtual std::vector<PickedFile> handedOver() = 0;
+
+    // Long work, told outside of the program as well, and kept alive while another app is on the screen. Begun while the
+    // program is on it. From any thread.
+    virtual void showWork(const std::string& title, int percent) = 0;
+    // What stays to be read by who is not looking; without a title nothing does.
+    virtual void endWork(const std::string& title, const std::string& text) = 0;
+    // Where the phone wants the user to allow that. The answer changes nothing for the program.
+    virtual void askToNotify() = 0;
+
     virtual Status openPage(const std::string& address) = 0;  // in the browser
 };
 

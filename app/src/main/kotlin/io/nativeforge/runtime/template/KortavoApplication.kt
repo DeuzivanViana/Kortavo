@@ -13,29 +13,57 @@ import java.lang.ref.WeakReference
 
 /**
  * Keeps the splash screen over the program until it has drawn. Its surface is black before that, whatever the window
- * behind it shows. The program's process has an instance of its own.
+ * behind it shows, and hands on what comes for it. The program's process has an instance of its own.
  */
 class KortavoApplication : Application(), Application.ActivityLifecycleCallbacks {
 
     override fun onCreate() {
         super.onCreate()
+        current = this
         registerActivityLifecycleCallbacks(this)
+        SdlProgramActivity.onLaterIntent = SharedMedia::receive
+    }
+
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        if (activity !is SdlProgramActivity) return
+        shown = WeakReference(activity)
+        // One that Android brings back has had its files before.
+        if (savedInstanceState == null) SharedMedia.receive(activity.intent)
     }
 
     /** After onCreate, so that the splash lies over the content SDL has set. */
     override fun onActivityStarted(activity: Activity) {
-        if (activity is SdlProgramActivity) SplashCover.show(activity)
+        if (activity !is SdlProgramActivity) return
+        isSeen = true
+        WorkNotice.forgetEnded(this)
+        SplashCover.show(activity)
     }
 
     override fun onActivityDestroyed(activity: Activity) {
         if (activity is SdlProgramActivity) SplashCover.forget()
     }
 
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
     override fun onActivityResumed(activity: Activity) = Unit
     override fun onActivityPaused(activity: Activity) = Unit
-    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) {
+        if (activity is SdlProgramActivity) isSeen = false
+    }
+
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+    companion object {
+        /** Of this process. */
+        @Volatile
+        internal var current: KortavoApplication? = null
+            private set
+
+        /** Whether the program is on the screen. */
+        internal var isSeen = false
+            private set
+
+        private var shown = WeakReference<Activity>(null)
+        internal val program: Activity? get() = shown.get()
+    }
 }
 
 object SplashCover {

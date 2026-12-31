@@ -55,6 +55,8 @@ public:
     // Without the bars of the phone.
     virtual bool wantsWholeScreen() const { return false; }
 
+    // At work that would be lost if another screen took its place.
+    virtual bool isAtWork() const { return false; }
     // The program goes out of sight and may be ended without another word.
     virtual void onPause() {}
     virtual void onGraphicsLost() {}

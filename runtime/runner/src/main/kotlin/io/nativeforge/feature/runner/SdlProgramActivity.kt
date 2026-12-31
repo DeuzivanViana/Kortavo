@@ -77,6 +77,7 @@ class SdlProgramActivity : SDLActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         NotifyBridge.onIntent(intent)
+        onLaterIntent?.invoke(intent)
     }
 
     override fun getLibraries(): Array<String> = arrayOf("SDL3")
@@ -92,6 +93,11 @@ class SdlProgramActivity : SDLActivity() {
         remote?.close()
         super.onDestroy()
         SdlHosts.endProcessIfFinishing(this)
+    }
+
+    companion object {
+        /** For the app around the program: gets each intent that comes while it runs. */
+        var onLaterIntent: ((Intent) -> Unit)? = null
     }
 }
 

@@ -39,6 +39,12 @@ activity that starts it. The `CMakeLists.txt` and `nativeforge.json` at the top 
 
 Some settings are therefore in two places. Change both:
 
+Three things around the program are Kortavo's own, in `app/src/main/kotlin`: the splash screen, `SharedMedia`, which brings what other apps
+share, and `WorkService`, which keeps an export alive while another app is on the screen. The launcher runs in the main process and the
+program in `:runner`, so shared files travel with the intent that starts the program, or with a later one when it runs already. For that
+`runtime/` has two small changes that an export from NativeForge does not have: `extend` in `ProgramLauncher.launch` and
+`SdlProgramActivity.onLaterIntent`. Google Play asks for a declaration of what the foreground service is for.
+
 | Setting | Gradle | NativeForge |
 | --- | --- | --- |
 | id, version, target API | `app/build.gradle.kts` | `nativeforge.json`, `export` |
@@ -127,6 +133,7 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | the loudspeaker's | takes from that buffer, and fades where there is nothing more, so that no gap clicks |
 | one that saves | `studio::Saver` writes the project |
 | one for each 3D file | `engine::ModelShelf` reads it once |
+| one for each export's notice | `studio::WorkNotice` tells the notification how far it is; the screen's thread stands still out of sight |
 | workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer |
 
 Those that are not urgent step back (`base/threads.h`), so that the finger and the sound come first.
@@ -157,6 +164,9 @@ gives them for one moment, and `gl/pattern_shader.cpp` makes one program of the 
 asked for, and the pattern measures its lines on the canvas afterwards, so they are as thick and as soft however much they are bent and
 however large the movie is. Any pattern therefore goes with any warp. `start` counts in the time of the movement, which is why both
 halves of a cut backdrop go on where the other ends. The panel of a backdrop plays its clip over and over (`Panel::update`).
+
+Favorites and what was used last are kept by `storage::Shelf`, in `shelf.json` beside the preferences. `ui::StorageView` measures the
+projects on a worker and clears only what can be made again or is a copy, and only while no project is open.
 
 Backgrounds the user saves are kept by `storage::BackdropStyles` for all projects, in `backgrounds.json` beside the preferences.
 
@@ -201,7 +211,10 @@ a finger, which starts from the same project every time. The last two are one st
 | a language to choose | an entry | `captions/languages.cpp` |
 | a speech recognizer | a `captions::Transcriber` | `transcribers()` in `main.cpp`; see [CAPTIONS.md](CAPTIONS.md) |
 | a subtitle format | a reader and a writer | `captions/subtitle_file.cpp` |
-| something to ask the phone | a method in `studio/phone.h` | both phones in `platform/`; what only Java can do goes into NativeForge's android-bridge first |
+| a part of a look to copy | an entry that says which clips take it, and gives it | `edit/look_parts.cpp` |
+| something to do with several clips | a function, and a button | `edit/several.cpp`, `ui/together_panels.cpp` |
+| favorites for another list of pictures | a `Front` in its panel | `ui/panel.h`; the name in the file is in `nameOf`, `ui/panel.cpp` |
+| something to ask the phone | a method in `studio/phone.h` | both phones in `platform/`; what only Java can do goes into NativeForge's android-bridge first, or, when only Kortavo needs it, into a Kotlin object that `platform/android_class.h` calls |
 | a color, a corner radius | | `ui/theme.h` |
 | another theme | an entry in the file of its family; a family is a line in `kThemeFamilies` | `ui/*_themes.h`, `ui/theme.h` |
 

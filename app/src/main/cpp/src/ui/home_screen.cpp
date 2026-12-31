@@ -5,6 +5,7 @@
 #include <ctime>
 
 #include "base/files.h"
+#include "studio/new_project.h"
 #include "studio/cover.h"
 #include "studio/portable.h"
 #include "ui/formats.h"
@@ -73,12 +74,11 @@ void HomeScreen::create(int ratioWidth, int ratioHeight, bool asFirst) {
         to.ratioHeight = ratioHeight;
     });
     std::string id;
-    timeline::Project project;
-    project.name = "Project " + std::to_string(projects_.size() + 1);
-    project.canvas.ratioWidth = ratioWidth;
-    project.canvas.ratioHeight = ratioHeight;
-    project.canvas.asFirst = asFirst;
-    const Status status = host_.tools().store.create(project, id);
+    timeline::Canvas canvas;
+    canvas.ratioWidth = ratioWidth;
+    canvas.ratioHeight = ratioHeight;
+    canvas.asFirst = asFirst;
+    const Status status = studio::newProject(host_.tools(), canvas, id);
     if (status.ok()) host_.openProject(id);
     else host_.say(status.message());
 }

@@ -7,12 +7,14 @@
 #include <filesystem>
 
 #include "base/files.h"
+#include "base/text.h"
+#include "platform/android_class.h"
 #include "platform/sdl_phone.h"
 
 namespace kortavo::platform {
 namespace {
 
-constexpr int kSaveRequest = 1;
+constexpr int kSaveRequest = 1, kNotifyRequest = 2, kWorkNotice = 1;
 constexpr char kGallery[] = "Kortavo";
 
 const char* typeOf(const std::string& path) {
@@ -65,6 +67,29 @@ public:
         while (nf::poll()) {}
     }
     int keyboardHeight() const override { return nf::device::keyboardHeight(); }
+
+    std::vector<studio::PickedFile> handedOver() override {
+        const std::vector<std::string> texts = shared_.texts("take");  // an address and a name for each
+        std::vector<studio::PickedFile> files;
+        for (size_t i = 0; i + 1 < texts.size(); i += 2) files.push_back({texts[i], validUtf8(texts[i + 1])});
+        return files;
+    }
+    void askToNotify() override {
+        if (nf::notify::status() == NF_NO_PERMISSION) nf::notify::request(kNotifyRequest);
+    }
+    // Inside of NativeForge there is only a notification, and nothing that keeps the work alive.
+    void showWork(const std::string& title, int percent) override {
+        if (notice_.exists()) notice_.call("show", title, percent);
+        else nf::notify::progress(kWorkNotice, title, std::to_string(percent) + " %", percent);
+    }
+    void endWork(const std::string& title, const std::string& text) override {
+        if (notice_.exists()) return notice_.call("end", title, text);
+        if (title.empty()) nf::notify::cancel(kWorkNotice);
+        else nf::notify::show(kWorkNotice, title, text);
+    }
+
+private:
+    const AndroidClass shared_{"SharedMedia"}, notice_{"WorkNotice"};
 };
 
 }  // namespace

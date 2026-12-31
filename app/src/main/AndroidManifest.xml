@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- An export goes on while another app is on the screen, and tells how far it is: see WorkService. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
 
     <application
         android:name="io.nativeforge.runtime.template.KortavoApplication"
@@ -43,6 +48,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- "Share" in the gallery: a new project begins with what is chosen. See SharedMedia. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         </activity>
 
         <!-- In the IDE the graphical hosts get their own ":runner" task, so a program shows up next
@@ -66,6 +79,13 @@
             android:screenOrientation="unspecified"
             tools:replace="android:screenOrientation"
             tools:remove="android:taskAffinity" />
+
+        <!-- In the process of the program, whose work it keeps alive. -->
+        <service
+            android:name="io.nativeforge.runtime.template.WorkService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing"
+            android:process=":runner" />
 
         <!-- Exported programs run in ConsoleActivity; the IDE's shell tabs are not needed here. -->
         <activity

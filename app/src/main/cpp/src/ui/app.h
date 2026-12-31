@@ -10,6 +10,8 @@
 
 namespace kortavo::ui {
 
+class EditorScreen;
+
 // The program as the window sees it: events go in, pictures come out. Shows one screen, and dialogs, progress and
 // messages over it.
 class App final : public Host {
@@ -54,6 +56,9 @@ public:
 private:
     void show(std::unique_ptr<Screen> screen);
     void closeDialog();
+    // Null when it cannot be read; then that is said.
+    EditorScreen* openEditor(const std::string& id);
+    void takeHandedOver();
     void updateSystemBars();
     void drawProgress(Painter& p, const Rect& safe);
     void drawMessage(Painter& p, const Rect& safe);
@@ -70,6 +75,7 @@ private:
     std::vector<std::unique_ptr<Dialog>> oldDialogs_;
     std::unique_ptr<JobView> jobView_;  // null: the one for all jobs is made when it is drawn
     int viewed_ = 0;                    // the job it is for
+    std::vector<studio::PickedFile> handedOver_;  // wait for a project of their own
     std::string message_;
     uint64_t memoryAt_ = 0;  // when it is looked at again
     uint64_t messageUntil_ = 0, now_ = 0, lastDraw_ = 0;

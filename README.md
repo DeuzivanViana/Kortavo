@@ -68,7 +68,11 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   listening, also when both are spoken in one movie, and can add an English translation. Any other language goes through the clipboard: copy the lines, translate them where you like,
   paste them back. Each language has its own track and look.
 - **Sound**: volume, leveling, fades, the sound taken off a video, voice-over, beats.
-- **Export** up to 4K at 60 frames a second, in H.264 or H.265, to the gallery. While it works, its frames appear
+- **Less to do twice**: copy the whole look of a clip, or only the parts you pick, to any number of others. Hold a filter, an effect, a
+  transition, a font or a background to keep it with your favorites, at the top of its list with those used last. Tap the number of any slider to type it.
+- **Several clips at once**: *Select* picks as many as you like, to move, duplicate, group, lock or delete them together, or to set their volume or opacity.
+- **From the gallery**: choose videos and photos there, *Share*, *Kortavo*, and a new project begins with them.
+- **Export** up to 4K at 60 frames a second, in H.264 or H.265, to the gallery. It goes on while you use another app; a notification shows how far it is and says when it is done. While it works, its frames appear
   square by square, with the frame, the speed, the bit rate and more beside it.
 - **Utilities**: cut the silences out, save a picture, step frame by frame, scopes for light and colors, guides for thirds and
   for what the apps cover, and more.
@@ -77,6 +81,7 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   always reads the originals.
 - **Take a project to another device**: one `.kortavo` file holds the timeline, the settings of the project and every video, photo
   and sound in it. The import button at the top of the first page of the other device goes on from there.
+- **Storage**, in the settings of the first page: what each project takes, and a button for the copies that can go.
 - Every change can be undone, and projects save themselves.
 
 ## Use it
@@ -90,7 +95,8 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
    change becomes another keyframe.
 5. **Points**, for a text or a shape: tap a point on the picture and drag it, or swipe on the pad below for small steps. Two
    fingers enlarge the picture. A box drawn around points selects them all.
-6. **Export**.
+6. **Copy look** on a clip, then **Paste look** on another, or on several that *Select* picked: a list asks which parts.
+7. **Export**. The first time, Android asks whether Kortavo may show notifications; without them the export goes on all the same.
 
 ### Captions that write themselves
 

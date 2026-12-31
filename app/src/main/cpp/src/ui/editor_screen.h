@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "studio/importer.h"
 #include "ui/desk.h"
 #include "ui/export_screen.h"
 #include "ui/panel.h"
@@ -17,12 +18,16 @@ class EditorScreen final : public Screen, private Desk {
 public:
     EditorScreen(Host& host, std::string id, timeline::Project project);
 
+    // As if they were chosen with "Add media".
+    void addMedia(std::vector<studio::PickedFile> files) { studio::importFiles(session_, host_.worker(), std::move(files), studio::ImportAs::Main); }
+
     void update() override;
     void draw(Painter& p, const Rect& safe) override;
     bool onKey(Key key) override;
     void onText(std::string_view text) override;
     bool wantsKeyboard() const override;
     bool wantsWholeScreen() const override { return wide_ && !export_; }
+    bool isAtWork() const override { return export_ && export_->isRunning(); }
     void onPause() override;
     void onLowMemory() override;
     void onGraphicsLost() override;

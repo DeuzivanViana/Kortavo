@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.widget.Toast
 import io.nativeforge.core.project.model.AppPermission
 import io.nativeforge.core.project.model.RuntimeKind
+import io.nativeforge.core.project.runtime.LaunchSpec
 import io.nativeforge.feature.runner.BundledAssets
 import io.nativeforge.feature.runner.LaunchResult
 import io.nativeforge.feature.runner.LaunchSpecs
@@ -24,6 +25,8 @@ class LauncherActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The program runs already: starting it anew would end what it does.
+        if (SharedMedia.isIn(intent) && SharedMedia.handToRunning(this)) return finish()
         // After a configuration change the earlier request is still on screen.
         if (savedInstanceState?.getBoolean(KEY_ASKING) == true) {
             asking = true
@@ -61,7 +64,7 @@ class LauncherActivity : Activity() {
             packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
         }.getOrNull() ?: emptyArray<String>()
         return declared.filter {
-            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED && isRuntime(it) &&
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED && isRuntime(it) && it != LATER &&
                 !AppPermission.isObsoleteOn(it, Build.VERSION.SDK_INT, applicationInfo.targetSdkVersion)
         }.toTypedArray()
     }
@@ -104,15 +107,25 @@ class LauncherActivity : Activity() {
                     ),
                 ),
             )
-            else -> (ProgramLauncher.launch(this, spec) as? LaunchResult.Unsupported)?.let { toast(it.reason) }
+            else -> (launchWithShared(spec) as? LaunchResult.Unsupported)?.let { toast(it.reason) }
         }
         finish()
+    }
+
+    private fun launchWithShared(spec: LaunchSpec): LaunchResult = try {
+        ProgramLauncher.launch(this, spec) { SharedMedia.handOn(intent, this) }
+    } catch (_: SecurityException) {
+        // The other app named files it may not give away.
+        ProgramLauncher.launch(this, spec)
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     private companion object {
         const val REQUEST_PERMISSIONS = 1
+
+        /** Asked for by the program when there is something to notify about. */
+        const val LATER = "android.permission.POST_NOTIFICATIONS"
         const val KEY_ASKING = "asking_permissions"
     }
 }

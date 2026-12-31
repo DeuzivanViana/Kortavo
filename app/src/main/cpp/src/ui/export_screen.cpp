@@ -4,6 +4,7 @@
 
 #include "base/files.h"
 #include "edit/operations.h"
+#include "studio/work_notice.h"
 #include "ui/export_choices.h"
 #include "ui/facts.h"
 
@@ -54,18 +55,22 @@ void ExportSheet::start() {
     const std::string name = session_.project().name.empty() ? "Movie" : session_.project().name;
     path_ = files::freePath(tools.store.exportFolder(), files::safeName(name + ".mp4"));
     tools.phone.keepAwake(true);
+    tools.phone.askToNotify();
     step_ = Step::Running;
     watch_->begin(0);
     progress_.emplace(ExportProgress::Movie{format, session_.project().duration(), path_, tools.writers.encoderName(format.codec), tools.graphics.name()});
     found_->clear();
     job_ = std::make_unique<Job>(
         "Exporting",
-        [&tools, project = session_.project(), format, path = path_, found = found_, watch = watch_](Progress& progress) {
+        [&tools, name, project = session_.project(), format, path = path_, found = found_, watch = watch_](Progress& progress) {
+            studio::WorkNotice notice(tools.phone, progress, "Exporting " + name);
             progress.beginPart(0, kMovieShare);
             Status status = engine::exportMovie(project, format, path, {tools.library, tools.writers, tools.graphics, watch.get()}, progress);
             progress.beginPart(kMovieShare, 1);
             // A movie the gallery refuses is still there: the user can keep it another way.
             if (status.ok() && !tools.phone.publish(path, progress, *found).ok()) found->clear();
+            if (status.ok()) notice.end("Your movie is ready", name);
+            else if (!status.wasCancelled()) notice.end("The export did not work", status.message());
             return status;
         },
         [this](const Status& status) { finished(status); }, tools.wake);

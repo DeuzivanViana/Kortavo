@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "base/files.h"
@@ -144,6 +145,11 @@ public:
     std::vector<float> copying;              // how far the work was in the middle of each copy
     float publishing = -1;                   // and when the gallery got something
     std::function<void(Progress&)> onCopy;   // in the middle of a copy
+    std::function<void()> onPublish;         // while the gallery gets something
+    std::vector<studio::PickedFile> handed;  // by another app
+    std::vector<int> worked;                 // the percents of the last work
+    std::string ended;                       // how it was told to end
+    bool asked = false;                      // whether it may be told
 
     void pick(studio::PickKind, bool, std::function<void(std::vector<studio::PickedFile>)> picked) override {
         if (!choice.empty()) picked(choice);
@@ -157,6 +163,7 @@ public:
     Status publish(const std::string&, Progress& progress, std::string& place) override {
         progress.report(0);
         publishing = progress.fraction();
+        if (onPublish) onPublish();
         place = "Gallery";
         return Status::success();
     }
@@ -180,6 +187,10 @@ public:
         page = address;
         return files::write(path, served);
     }
+    std::vector<studio::PickedFile> handedOver() override { return std::exchange(handed, {}); }
+    void showWork(const std::string&, int percent) override { worked.push_back(percent); }
+    void endWork(const std::string& title, const std::string& text) override { ended = title + ": " + text; }
+    void askToNotify() override { asked = true; }
     Status openPage(const std::string& address) override {
         page = address;
         return Status::success();

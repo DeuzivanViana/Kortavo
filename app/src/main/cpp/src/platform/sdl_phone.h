@@ -22,6 +22,10 @@ public:
     std::string clipboard() const override;
     void setClipboard(const std::string& text) override;
     std::string language() const override;
+    std::vector<studio::PickedFile> handedOver() override { return {}; }
+    void showWork(const std::string&, int) override {}
+    void endWork(const std::string&, const std::string&) override {}
+    void askToNotify() override {}
     Status openPage(const std::string& address) override;
 
     // With every frame.
