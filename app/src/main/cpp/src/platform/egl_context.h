@@ -22,9 +22,10 @@ public:
     bool present(int64_t nanoseconds) const;
 
 private:
-    EglContext() = default;
+    explicit EglContext(EGLDisplay display) : display_(display) {}
+    bool start(EGLNativeWindowType window);
 
-    EGLDisplay display_ = EGL_NO_DISPLAY;
+    EGLDisplay display_;
     EGLSurface surface_ = EGL_NO_SURFACE;
     EGLContext context_ = EGL_NO_CONTEXT;
 };

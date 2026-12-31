@@ -4,6 +4,8 @@
 #include <GLES3/gl3.h>
 
 #include <algorithm>
+#include <string_view>
+#include <vector>
 
 #include "gl/compositor.h"
 #include "platform/text_artist.h"
@@ -11,15 +13,30 @@
 namespace kortavo::platform {
 namespace {
 
-EGLDisplay openDisplay() {
-    EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    if (display != EGL_NO_DISPLAY && eglInitialize(display, nullptr, nullptr) == EGL_TRUE) return display;
+// The displays to look for a context on, the best one first.
+std::vector<EGLDisplay> displays() {
+    std::vector<EGLDisplay> found{eglGetDisplay(EGL_DEFAULT_DISPLAY)};
 #ifndef __ANDROID__
-    // A computer without a screen, such as a build server.
-    display = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
-    if (display != EGL_NO_DISPLAY && eglInitialize(display, nullptr, nullptr) == EGL_TRUE) return display;
+    // The one of a computer without a screen, such as a build server. It also draws where the screen's own cannot.
+    found.push_back(eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr));
 #endif
-    return EGL_NO_DISPLAY;
+    return found;
+}
+
+bool drawsWithoutSurface(EGLDisplay display) {
+    const char* extensions = eglQueryString(display, EGL_EXTENSIONS);
+    return extensions != nullptr && std::string_view(extensions).find("EGL_KHR_surfaceless_context") != std::string_view::npos;
+}
+
+// A configuration for OpenGL ES 3 whose surfaces are of the given type, or null; 0 is for no surface at all.
+EGLConfig chooseConfig(EGLDisplay display, EGLint surfaceType) {
+    constexpr EGLint kRecordable = 0x3142;  // EGL_RECORDABLE_ANDROID
+    const bool toWindow = surfaceType == EGL_WINDOW_BIT;
+    const EGLint wanted[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, surfaceType, EGL_RED_SIZE, 8,
+                             EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, toWindow ? 0 : 8, toWindow ? kRecordable : EGL_NONE, EGL_TRUE, EGL_NONE};
+    EGLConfig config = nullptr;
+    EGLint found = 0;
+    return eglChooseConfig(display, wanted, &config, 1, &found) == EGL_TRUE && found > 0 ? config : nullptr;
 }
 
 // A compositor with the text painter it needs.
@@ -55,29 +72,38 @@ private:
 }  // namespace
 
 std::unique_ptr<EglContext> EglContext::create(EGLNativeWindowType window) {
-    std::unique_ptr<EglContext> made(new EglContext);
-    made->display_ = openDisplay();
-    if (made->display_ == EGL_NO_DISPLAY) return nullptr;
+    for (const EGLDisplay display : displays()) {
+        if (display == EGL_NO_DISPLAY || eglInitialize(display, nullptr, nullptr) != EGL_TRUE) continue;
+        std::unique_ptr<EglContext> made(new EglContext(display));
+        if (made->start(window)) return made;
+    }
+    return nullptr;
+}
+
+bool EglContext::start(EGLNativeWindowType window) {
     eglBindAPI(EGL_OPENGL_ES_API);
-    constexpr EGLint kRecordable = 0x3142;  // EGL_RECORDABLE_ANDROID
     const bool toWindow = window != EGLNativeWindowType{};
-    const EGLint wanted[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, toWindow ? EGL_WINDOW_BIT : EGL_PBUFFER_BIT, EGL_RED_SIZE, 8,
-                             EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, toWindow ? 0 : 8, toWindow ? kRecordable : EGL_NONE, EGL_TRUE, EGL_NONE};
-    EGLConfig config = nullptr;
-    EGLint found = 0;
-    if (eglChooseConfig(made->display_, wanted, &config, 1, &found) != EGL_TRUE || found == 0) return nullptr;
+    bool hasSurface = true;
+    EGLConfig config = chooseConfig(display_, toWindow ? EGL_WINDOW_BIT : EGL_PBUFFER_BIT);
+    if (config == nullptr && !toWindow && drawsWithoutSurface(display_)) {
+        // Wayland has surfaces for windows only. Framebuffers need none.
+        hasSurface = false;
+        config = chooseConfig(display_, 0);
+    }
+    if (config == nullptr) return false;
     const EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-    made->context_ = eglCreateContext(made->display_, config, EGL_NO_CONTEXT, version);
-    if (made->context_ == EGL_NO_CONTEXT) return nullptr;
-    const EGLint tiny[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
-    made->surface_ = toWindow ? eglCreateWindowSurface(made->display_, config, window, nullptr) : eglCreatePbufferSurface(made->display_, config, tiny);
-    if (made->surface_ == EGL_NO_SURFACE || eglMakeCurrent(made->display_, made->surface_, made->surface_, made->context_) != EGL_TRUE) return nullptr;
-    return made;
+    context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, version);
+    if (context_ == EGL_NO_CONTEXT) return false;
+    if (hasSurface) {
+        const EGLint tiny[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
+        surface_ = toWindow ? eglCreateWindowSurface(display_, config, window, nullptr) : eglCreatePbufferSurface(display_, config, tiny);
+        if (surface_ == EGL_NO_SURFACE) return false;
+    }
+    return eglMakeCurrent(display_, surface_, surface_, context_) == EGL_TRUE;
 }
 
 EglContext::~EglContext() {
     // The display itself stays: the window uses it as well.
-    if (display_ == EGL_NO_DISPLAY) return;
     if (context_ != EGL_NO_CONTEXT && eglGetCurrentContext() == context_) eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     if (surface_ != EGL_NO_SURFACE) eglDestroySurface(display_, surface_);
     if (context_ != EGL_NO_CONTEXT) eglDestroyContext(display_, context_);
