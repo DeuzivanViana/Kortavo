@@ -31,7 +31,7 @@ public:
         studio::Session& session = this->session();
         p.slider(rect.cutTop(p.u(44)), "Blurred", canvas.blur, {0, 1, 0}, percent(canvas.blur),
                  [&session](float to) { session.tweakProject("canvas blur", [to](timeline::Project& project) { project.canvas.blur = to; }); }, [&session] { session.release(); });
-        drawColors(p, rect.cutTop(p.u(44)), canvas.background, colors_, [this](Color to) {
+        drawColors(p, desk_, rect.cutTop(p.u(44)), canvas.background, colors_, [this](Color to) {
             this->session().change([to](timeline::Project& project) {
                 project.canvas.background = to;
                 project.canvas.blur = 0;

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <filesystem>
+#include <nlohmann/json.hpp>
 
 #include "base/files.h"
 #include "base/tar.h"
@@ -35,6 +36,11 @@ timeline::Project fullProject() {
     project.assets.front().motion.path = std::make_shared<const timeline::MotionPath>(timeline::MotionPath{.from = kSecond, .points = {{}, {0.125f, -0.25f, 0.5f}}});
     look.mask.shape = timeline::MaskShape::Heart;
     look.chroma.on = true;
+    look.chroma.more = {{1, 2, 3}, {4, 5, 6}};
+    look.chroma.method = timeline::KeyMethod::Exact;
+    look.chroma.shrink = -0.25f;
+    look.chroma.reach.addKey({0, 0.2f});
+    look.chroma.reach.addKey({kSecond, 0.6f});
     look.blend = timeline::Blend::Screen;
     look.filter = {"noir", 0.4f};
     timeline::EffectUse glow;
@@ -477,4 +483,29 @@ TEST(marks_of_captions_stay_within_reason) {
     CHECK(wild.karaoke == timeline::Karaoke::RiseFall);
     CHECK(wild.style.markCorner <= 1 && wild.style.markSize <= 3 && wild.style.markLine >= 0);
     CHECK(old.karaoke == timeline::Karaoke::Box && old.style == timeline::TextStyle{});  // of an older version: as it was
+}
+
+TEST(a_green_screen_of_an_older_project_stays_as_it_was) {
+    samples::ThreeClips s;
+    s.project.clip(s.a)->look.chroma.on = true;
+    auto json = nlohmann::json::parse(toJson(s.project));
+    for (auto& clip : json["tracks"][0]["clips"]) {
+        const bool on = clip["look"]["chroma"]["on"];
+        clip["look"]["chroma"] = {{"on", on}, {"color", 0x00C83CFFu}, {"reach", 0.35}, {"softness", 0.1}};
+    }
+    timeline::Project read;
+    CHECK(fromJson(json.dump(), read).ok());
+    const auto &used = read.main().clips[0].look.chroma, &unused = read.main().clips[1].look.chroma;
+    CHECK(used.method == timeline::KeyMethod::Exact && used.reach.base() == 0.35f && used.softness.base() == 0.1f);
+    CHECK(unused == timeline::ChromaKeyOf<timeline::Animated>{});
+}
+
+TEST(kept_colors_come_back) {
+    const std::string path = (std::filesystem::temp_directory_path() / "kortavo-colors.json").string();
+    std::filesystem::remove(path);
+    PreferencesFile(path).change([](Preferences& p) { p.colors = {0x123456, 0xFFFFFF}; });
+    CHECK(PreferencesFile(path).get().colors == std::vector<uint32_t>({0x123456, 0xFFFFFF}));
+    CHECK(files::write(path, R"({"colors": [1, -4, "red", 99999999999, 2]})").ok());
+    CHECK(PreferencesFile(path).get().colors == std::vector<uint32_t>({1, 2}));
+    std::filesystem::remove(path);
 }

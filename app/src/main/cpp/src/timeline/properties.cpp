@@ -23,6 +23,9 @@ Animated* adjust(Clip& clip) { return clip.as<TextContent>() == nullptr && !isCa
 template <Animated MaskOf<Animated>::* member>
 Animated* mask(Clip& clip) { return clip.as<TextContent>() == nullptr && clip.as<EffectContent>() == nullptr && clip.as<ModelContent>() == nullptr && !isCamera(clip) ? &(clip.look.mask.*member) : nullptr; }
 
+template <Animated ChromaKeyOf<Animated>::* member>
+Animated* key(Clip& clip) { return clip.as<MediaContent>() == nullptr && clip.as<GroupContent>() == nullptr ? nullptr : &(clip.look.chroma.*member); }
+
 template <typename Kind, Animated Kind::* member>
 Animated* of(Clip& clip) {
     auto* content = clip.as<Kind>();
@@ -51,6 +54,8 @@ Animated* patternDial(Clip& clip) {
 
 bool isBent(const Clip& clip) { return !clip.as<BackdropContent>()->warp.empty(); }
 bool isMasked(const Clip& clip) { return clip.look.mask.shape != MaskShape::None; }
+bool isKeyed(const Clip& clip) { return clip.look.chroma.on; }
+bool isKeyedExactly(const Clip& clip) { return isKeyed(clip) && clip.look.chroma.method == KeyMethod::Exact; }
 bool hasLine(const Clip& clip) { return clip.as<ShapeContent>()->stroke.isAnimated() || clip.as<ShapeContent>()->stroke.base() > 0; }
 bool hasCopies(const Clip& clip) { return clip.as<ShapeContent>()->copies.isAnimated() || clip.as<ShapeContent>()->copies.base() > 1; }
 bool hasGradient(const Clip& clip) { return clip.as<ShapeContent>()->fill == Fill::Linear; }
@@ -131,6 +136,16 @@ constexpr Property kProperties[] = {
     {"mask-x", "Mask X", -1, 1, 0, Unit::Signed, mask<&MaskOf<Animated>::x>, isMasked},
     {"mask-y", "Mask Y", -1, 1, 0, Unit::Signed, mask<&MaskOf<Animated>::y>, isMasked},
     {"mask-turn", "Mask turn", -180, 180, 0, Unit::Degrees, mask<&MaskOf<Animated>::rotation>, isMasked},
+
+    {"key-reach", "Reach", 0, 1, 0.45f, Unit::Percent, key<&ChromaKeyOf<Animated>::reach>, isKeyed},
+    {"key-soft", "Soft range", 0, 1, 0.3f, Unit::Percent, key<&ChromaKeyOf<Animated>::softness>, isKeyed},
+    {"key-light", "Light counts", 0, 1, 0, Unit::Percent, key<&ChromaKeyOf<Animated>::light>, isKeyedExactly},
+    {"key-black", "Clip black", 0, 0.95f, 0, Unit::Percent, key<&ChromaKeyOf<Animated>::black>, isKeyed},
+    {"key-white", "Clip white", 0.05f, 1, 1, Unit::Percent, key<&ChromaKeyOf<Animated>::white>, isKeyed},
+    {"key-shrink", "Shrink", -1, 1, 0, Unit::Signed, key<&ChromaKeyOf<Animated>::shrink>, isKeyed},
+    {"key-feather", "Feather", 0, 1, 0, Unit::Percent, key<&ChromaKeyOf<Animated>::feather>, isKeyed},
+    {"key-spill", "Take off", 0, 1, 1, Unit::Percent, key<&ChromaKeyOf<Animated>::spill>, isKeyed},
+    {"key-keep", "Keep hues", 0, 1, 0.5f, Unit::Percent, key<&ChromaKeyOf<Animated>::keep>, isKeyed},
 
     {"exposure", "Exposure", -1, 1, 0, Unit::Signed, adjust<&AdjustmentsOf<Animated>::exposure>},
     {"contrast", "Contrast", -1, 1, 0, Unit::Signed, adjust<&AdjustmentsOf<Animated>::contrast>},

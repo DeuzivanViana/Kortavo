@@ -1,5 +1,4 @@
 #include <array>
-#include <cmath>
 
 #include "edit/operations.h"
 #include "render/catalog.h"
@@ -165,55 +164,6 @@ private:
     float length_ = 0;
 };
 
-// ---------------------------------------------------------------- green screen
-
-class ChromaPanel final : public ClipPanel {
-public:
-    using ClipPanel::ClipPanel;
-
-    std::string_view title() const override { return "Green screen"; }
-    float height() const override { return 262; }
-
-    void draw(Painter& p, Rect rect) override {
-        const timeline::ChromaKey& key = clip().look.chroma;
-        toggle(p, rect.cutTop(p.u(Column::kRow)), "Remove a color", key.on, [](Clip& c) { c.look.chroma.on = !c.look.chroma.on; });
-        if (!key.on) {
-            p.paragraph(rect, "Film in front of an evenly lit green or blue wall, and it becomes see-through.", Font::Small, color::muted);
-            return;
-        }
-        static constexpr std::array<std::string_view, 3> kNames{"Green", "Blue", "Other"};
-        const float hue = hueOf(key.color);
-        const int known = std::abs(hue - kGreen) < 1 ? 0 : std::abs(hue - kBlue) < 1 ? 1 : 2;
-        p.chips(rect.cutTop(p.u(34)), kNames, known, chips_, [this](int i) {
-            const float to = i == 0 ? kGreen : i == 1 ? kBlue : 320;
-            apply([to](Clip& c) { c.look.chroma.color = fromHue(to); });
-        });
-        rect.cutTop(p.u(6));
-        tune(p, rect.cutTop(p.u(Column::kRow)), "Color", hue, {0, 360, kGreen}, std::to_string(std::lround(hue)) + "°", [](Clip& c, Micros, float to) { c.look.chroma.color = fromHue(to); });
-        tune(p, rect.cutTop(p.u(Column::kRow)), "Reach", key.reach, {0, 1, 0.35f}, percent(key.reach), [](Clip& c, Micros, float to) { c.look.chroma.reach = to; });
-        tune(p, rect.cutTop(p.u(Column::kRow)), "Soft edge", key.softness, {0, 0.5f, 0.1f}, percent(key.softness), [](Clip& c, Micros, float to) { c.look.chroma.softness = to; });
-    }
-
-private:
-    static constexpr float kGreen = 138, kBlue = 218;
-
-    static Color fromHue(float hue) {
-        const auto channel = [hue](float shift) {
-            const float k = std::fmod(shift + hue / 60, 6.0f);
-            return static_cast<uint8_t>(std::lround(210 - 210 * std::clamp(std::min(k, 4 - k), 0.0f, 1.0f)));
-        };
-        return {channel(5), channel(3), channel(1)};
-    }
-    static float hueOf(Color c) {
-        const float r = c.r, g = c.g, b = c.b, most = std::max({r, g, b}), range = most - std::min({r, g, b});
-        if (range == 0) return 0;
-        const float hue = most == r ? (g - b) / range : most == g ? 2 + (b - r) / range : 4 + (r - g) / range;
-        return hue < 0 ? hue * 60 + 360 : hue * 60;
-    }
-
-    Scroll chips_;
-};
-
 // ---------------------------------------------------------------- transitions
 
 class TransitionPanel final : public ClipPanel {
@@ -282,7 +232,6 @@ PanelPtr filter(Desk& desk) { return std::make_unique<FilterPanel>(desk); }
 PanelPtr adjust(Desk& desk) { return std::make_unique<AdjustPanel>(desk); }
 PanelPtr crop(Desk& desk) { return std::make_unique<CropPanel>(desk); }
 PanelPtr mask(Desk& desk) { return std::make_unique<MaskPanel>(desk); }
-PanelPtr chromaKey(Desk& desk) { return std::make_unique<ChromaPanel>(desk); }
 PanelPtr transition(Desk& desk) { return std::make_unique<TransitionPanel>(desk); }
 
 }  // namespace kortavo::ui::panels

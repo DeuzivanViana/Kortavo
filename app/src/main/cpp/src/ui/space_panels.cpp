@@ -66,7 +66,7 @@ public:
             rect.cutTop(p.u(4));
         }
         Column rows(p, rect, rows_, length_);
-        drawColors(p, rows.row(44), content.color, colors_, [this](Color to) { apply([to](Clip& c) { c.as<ModelContent>()->color = to; }); });
+        drawColors(p, desk_, rows.row(44), content.color, colors_, [this](Color to) { apply([to](Clip& c) { c.as<ModelContent>()->color = to; }); });
         Rect buttons = rows.row(46).inset(0, p.u(3));
         const float half = (buttons.w - p.u(8)) / 2;
         if (content.picture == timeline::AssetId::None) p.button(buttons.cutLeft(half), "Picture on it", [this] { dressBody(desk_); }, ButtonStyle::Plain, Icon::Picture);

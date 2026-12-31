@@ -82,7 +82,7 @@ private:
     void drawNumbers(Painter& p, const Rect& rect, std::initializer_list<std::string_view> ids) {
         Column rows(p, rect, rows_, length_);
         for (const std::string_view id : ids) animate(p, rows, id);
-        if (tab_ == Tab::Fog) drawColors(p, rows.row(44), clip().as<CameraContent>()->fogColor, colors_, [this](Color to) { apply([to](Clip& c) { c.as<CameraContent>()->fogColor = to; }); });
+        if (tab_ == Tab::Fog) drawColors(p, desk_, rows.row(44), clip().as<CameraContent>()->fogColor, colors_, [this](Color to) { apply([to](Clip& c) { c.as<CameraContent>()->fogColor = to; }); });
     }
 
     // ---------------------------------------------------------------- flying

@@ -17,6 +17,9 @@ public:
 
     // Paints with what the decoders have so far, asking them for the rest, and returns the texture.
     unsigned paint(const timeline::Project& project, Micros time, int width, int height);
+    // One clip alone, from the next picture on; none: the whole of it.
+    void inspect(const render::Inspection& inspection) { inspection_ = inspection; }
+    const render::Inspection& inspection() const { return inspection_; }
     // Asks the decoders for a moment without painting it. True when they have it.
     bool isReady(const timeline::Project& project, Micros time);
     // The last picture, made small.
@@ -46,6 +49,7 @@ private:
     engine::LightCopies copies_;
     engine::PreviewFrames frames_;
     std::unique_ptr<render::FramePainter> painter_;
+    render::Inspection inspection_;
 };
 
 }  // namespace kortavo::studio

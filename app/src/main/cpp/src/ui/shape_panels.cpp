@@ -123,8 +123,8 @@ private:
         p.chips(rect.cutTop(p.u(32)), kNames, static_cast<int>(content().fill), fills_, [this](int i) { apply([i](Clip& c) { shapeOf(c).fill = static_cast<Fill>(i); }); });
         if (content().fill == Fill::None) return;
         Column rows(p, rect, rows_, length_);
-        drawColors(p, rows.row(44), content().color, first_, [this](Color to) { apply([to](Clip& c) { shapeOf(c).color = to; }); });
-        if (content().fill != Fill::Plain) drawColors(p, rows.row(44), content().second, second_, [this](Color to) { apply([to](Clip& c) { shapeOf(c).second = to; }); });
+        drawColors(p, desk_, rows.row(44), content().color, first_, [this](Color to) { apply([to](Clip& c) { shapeOf(c).color = to; }); });
+        if (content().fill != Fill::Plain) drawColors(p, desk_, rows.row(44), content().second, second_, [this](Color to) { apply([to](Clip& c) { shapeOf(c).second = to; }); });
         animate(p, rows, "gradient");
     }
 
@@ -132,7 +132,7 @@ private:
         Column rows(p, rect, rows_, length_);
         animate(p, rows, "stroke");
         if (!timeline::property("trim-to").fits(clip())) return;
-        drawColors(p, rows.row(44), content().strokeColor, first_, [this](Color to) { apply([to](Clip& c) { shapeOf(c).strokeColor = to; }); });
+        drawColors(p, desk_, rows.row(44), content().strokeColor, first_, [this](Color to) { apply([to](Clip& c) { shapeOf(c).strokeColor = to; }); });
         for (const std::string_view id : {"trim-from", "trim-to", "trim-shift", "dash"}) animate(p, rows, id);
         p.button(rows.row(44).inset(0, p.u(3)), "Make it draw itself", [this] {
             apply([](Clip& c) {
@@ -168,7 +168,7 @@ public:
 
     void draw(Painter& p, Rect rect) override {
         p.label(rect.cutTop(p.u(30)), "Draw on the picture. Each line becomes a shape", Font::Small, color::muted);
-        drawColors(p, rect.cutTop(p.u(46)), color_, colors_, [this](Color to) { color_ = to; });
+        drawColors(p, desk_, rect.cutTop(p.u(46)), color_, colors_, [this](Color to) { color_ = to; });
         p.slider(rect.cutTop(p.u(Column::kRow)), "Width", width_, {0.004f, 0.06f, 0.014f}, partOf(width_, 0.06f), [this](float to) { width_ = to; }, [] {});
         p.toggle(rect.cutTop(p.u(Column::kRow)), "It draws itself", drawsItself_, [this] { drawsItself_ = !drawsItself_; });
     }

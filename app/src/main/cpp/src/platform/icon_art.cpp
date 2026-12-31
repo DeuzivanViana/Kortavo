@@ -77,6 +77,7 @@ constexpr std::string_view linesOf(Icon icon) {
         case Icon::Sticker: return R"(<path d="M20 12.5V8A4 4 0 0 0 16 4H8A4 4 0 0 0 4 8V16A4 4 0 0 0 8 20H12.5ZM20 12.5H16.5A4 4 0 0 0 12.5 16.5V20"/>)";
         case Icon::Group: return R"(<path d="M3.5 7V5A1.5 1.5 0 0 1 5 3.5H7M17 3.5H19A1.5 1.5 0 0 1 20.5 5V7M20.5 17V19A1.5 1.5 0 0 1 19 20.5H17M7 20.5H5A1.5 1.5 0 0 1 3.5 19V17"/><rect x="7" y="7" width="7" height="7" rx="1.6"/><path d="M16.5 10.2A1.6 1.6 0 0 1 17 11.5V15.4A1.6 1.6 0 0 1 15.4 17H11.5A1.6 1.6 0 0 1 10.2 16.5"/>)";
         case Icon::Ungroup: return R"(<rect x="3.5" y="3.5" width="9" height="9" rx="2"/><path stroke-dasharray="2.6 2.4" d="M15 11.5H18.5A2 2 0 0 1 20.5 13.5V18.5A2 2 0 0 1 18.5 20.5H13.5A2 2 0 0 1 11.5 18.5V15"/>)";
+        case Icon::Pipette: return R"(<path d="M12.5 7.5L16.5 11.5M13.8 8.8L6 16.6L4.5 19.5L7.4 18L15.2 10.2"/><path fill="#fff" d="M14.2 6.6L16.4 4.4A2.2 2.2 0 0 1 19.6 7.6L17.4 9.8Z"/>)";
         case Icon::Dice: return R"(<rect x="4" y="4" width="16" height="16" rx="3.6"/><g fill="#fff"><circle cx="8.6" cy="8.6" r="1"/><circle cx="15.4" cy="8.6" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8.6" cy="15.4" r="1"/><circle cx="15.4" cy="15.4" r="1"/></g>)";
         case Icon::Brush: return R"(<rect x="4" y="4" width="13.5" height="5.5" rx="1.8"/><path d="M17.5 6.8H20V12H12V14.5"/><rect x="10.2" y="14.5" width="3.6" height="6" rx="1.2"/>)";
         case Icon::Bookmark: return R"(<path d="M7 4.5H17V20L12 16L7 20Z"/>)";
