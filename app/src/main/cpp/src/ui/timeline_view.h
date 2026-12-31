@@ -13,7 +13,7 @@ class TimelineView {
 public:
     struct Actions {
         std::function<void()> addMedia;
-        std::function<void(timeline::TrackKind)> addTo;        // an empty section was tapped
+        std::function<void(timeline::TrackKind)> addTo;        // the plus of an empty section was tapped
         std::function<void(timeline::ClipId)> openTransition;  // of the cut after this clip
         std::function<void()> openClip;                        // the selected one was tapped again
     };

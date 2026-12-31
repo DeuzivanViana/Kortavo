@@ -104,7 +104,7 @@ More of it, from the computer build:
 - 54 themes in six families, most of them from [Core Theme](https://github.com/DeuzivanViana/core-theme), or dark and light as the phone. The app itself can be limited to 60 frames a second, to spare the battery. The timeline shows a section for each kind of track; a tap on its name hides or
   silences it. The preview uses small copies of large videos and adapts to the speed of the phone; the export
   always reads the originals.
-- **Take a project to another device**: one `.kortavo` file holds the timeline, the settings of the project and every video, photo
+- **Export a project** to go on with it on another device: one `.kortavo` file holds the timeline, the settings of the project and every video, photo
   and sound in it. The import button at the top of the first page of the other device goes on from there.
 - **Storage**, in the settings of the first page: what each project takes, and a button for the copies that can go.
 - Every change can be undone, and projects save themselves.

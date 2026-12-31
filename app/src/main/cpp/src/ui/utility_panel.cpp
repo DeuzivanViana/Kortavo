@@ -49,7 +49,7 @@ void duplicate(Desk& desk) {
 }
 
 // The project in one file, for another device.
-void takeAlong(Desk& desk) {
+void exportProject(Desk& desk) {
     Session& session = desk.session();
     session.pause();
     session.save();
@@ -136,7 +136,7 @@ constexpr Utility kUtilities[] = {
     {Icon::Caption, "Captions", [](Desk& desk) { desk.open(captions(desk)); }},
     {Icon::Edit, "Rename", rename},
     {Icon::Duplicate, "Copy", duplicate},
-    {Icon::Package, "Take along", takeAlong},
+    {Icon::Package, "Export project", exportProject},
     {Icon::Film, "Details", showDetails},
     {Icon::Speed, "Player stats", toggle<&storage::Preferences::health>, isOn<&storage::Preferences::health>},
 };

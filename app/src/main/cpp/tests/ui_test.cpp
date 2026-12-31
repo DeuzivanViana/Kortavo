@@ -118,6 +118,13 @@ public:
         const WrittenCanvas::Text* found = find(text);
         return found == nullptr ? Point{} : found->at;
     }
+    // The icon in the same line as `text`.
+    void tapIconBeside(const std::string& text, Icon icon) {
+        const float y = placeOf(text).y;
+        const auto found = std::find_if(canvas_.icons.begin(), canvas_.icons.end(), [&](const auto& drawn) { return drawn.first == icon && std::abs(drawn.second.y - y) < 2; });
+        if (found == canvas_.icons.end()) check::fail(__FILE__, __LINE__, "no such icon beside \"" + text + "\"");
+        else tap(Point(found->second));
+    }
     void tap(Point at) {
         app.onPointer(PointerAction::Down, at, now_);
         look();
@@ -977,8 +984,10 @@ TEST(empty_sections_of_the_timeline_invite) {
     user.device.phone.choice = {{"content://1", "video.mp4"}};
     user.importMedia();
     CHECK(user.waitsFor("0:00.0 / 0:10"));
-    CHECK(user.sees("Add an overlay") && user.sees("Add music or sound"));
-    user.tap("Add a text");
+    CHECK(user.sees("Add an overlay") && user.sees("Add sound"));
+    user.tap("Add a text");  // the words only tell, so that a finger on its way adds nothing
+    CHECK(!user.app.wantsKeyboard() && user.sees("Add a text"));
+    user.tapIconBeside("Add a text", Icon::Add);
     CHECK(user.app.wantsKeyboard());
     user.app.onKey(Key::Back);
     user.look();
@@ -1001,11 +1010,24 @@ TEST(the_beat_becomes_marks) {
     CHECK(user.waitsFor("Every beat"));  // a plain tone has no beat, and nothing breaks
 }
 
+TEST(a_project_is_exported_from_its_menu) {
+    User user;
+    user.beginProject();
+    for (int i = 0; i < 3 && !user.sees("Continue"); i++) {
+        user.app.onKey(Key::Back);
+        user.look();
+    }
+    user.tap(Icon::More);
+    CHECK(user.sees("Duplicate"));
+    user.tap("Export project");
+    CHECK(user.waitsFor("Share"));
+}
+
 TEST(a_project_is_taken_along_and_opened_again) {
     User user;
     user.beginProject();
     user.tap("Utilities");
-    user.tap("Take along");
+    user.tap("Export project");
     CHECK(user.waitsFor("Share"));
     user.tap("Share");
     const std::string package = user.device.phone.shared;

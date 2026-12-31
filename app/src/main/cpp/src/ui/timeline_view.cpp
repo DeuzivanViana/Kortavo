@@ -69,7 +69,7 @@ std::string_view invitationOf(TrackKind kind) {
     switch (kind) {
         case TrackKind::Overlay: return "Add an overlay";
         case TrackKind::Text: return "Add a text";
-        case TrackKind::Audio: return "Add music or sound";
+        case TrackKind::Audio: return "Add sound";
         default: return {};
     }
 }
@@ -268,10 +268,12 @@ void TimelineView::drawSkeleton(Painter& p, const Rect& rect, const std::vector<
         if (lane.track != nullptr) continue;
         const Rect place{std::max(from, rect.x + p.u(kNames + 8)), lane.place.y, p.u(190), lane.place.h};
         Rect words = place;
-        p.icon(words.cutLeft(p.u(18)), Icon::Add, color::faint, 14);
+        const Rect plus = words.cutLeft(p.u(18));
+        p.icon(plus, Icon::Add, color::faint, 14);
         words.cutLeft(p.u(4));
         p.label(words, invitationOf(lane.kind), Font::Small, color::faint);
-        p.onTap(place, [this, kind = lane.kind] { actions_.addTo(kind); });
+        // Only the plus adds: the words lie where fingers pass to move through the movie.
+        p.onTap(plus.inset(-p.u(8), 0), [this, kind = lane.kind] { actions_.addTo(kind); });
     }
     const Micros step = rulerStep();
     for (Micros time = std::max<Micros>(0, timeAt(rect.x) / step) * step; time <= timeAt(rect.right()); time += step) {

@@ -103,7 +103,7 @@ void HomeScreen::showMenu(const storage::ProjectSummary& project) {
                                  host_.ask(Dialog::prompt("Rename project", project.name, "Rename", [this, id = project.id](const std::string& name) { run(host_.tools().store.rename(id, name)); }));
                              }},
                             {"Duplicate", Icon::Duplicate, [this, id = project.id] { run(host_.tools().store.duplicate(id)); }},
-                            {"Take to another device", Icon::Package, [this, project] { pack(project); }},
+                            {"Export project", Icon::Package, [this, project] { pack(project); }},
                             {"Delete", Icon::Delete, [this, project] {
                                  host_.ask(Dialog::confirm("Delete \"" + project.name + "\"?", "The project and the files imported into it go for good. Your gallery keeps its own.", "Delete",
                                                            [this, id = project.id] { run(host_.tools().store.remove(id)); }));
