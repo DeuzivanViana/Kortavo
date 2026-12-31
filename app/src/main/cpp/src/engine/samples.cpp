@@ -219,7 +219,7 @@ Samples::~Samples() {
 
 void Samples::setBase(std::shared_ptr<const Pixels> base) {
     const std::lock_guard lock(mutex_);
-    if (base == base_ || !base) return;
+    if (base == base_) return;
     base_ = std::move(base);
     std::erase_if(done_, [](const auto& entry) { return needsBase(entry.first.kind); });
     std::erase_if(wishes_, [](const Key& key) { return needsBase(key.kind); });

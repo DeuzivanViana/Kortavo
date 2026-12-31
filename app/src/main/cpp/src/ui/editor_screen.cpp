@@ -210,6 +210,19 @@ void EditorScreen::showSettings() {
 
 // ---------------------------------------------------------------- drawing
 
+// Filters, effects and transitions are shown on the first picture of the movie, as it is now.
+void EditorScreen::updateSamples() {
+    const std::optional<timeline::FirstPicture> first = timeline::firstPicture(session_.whole());
+    const SampledFrom from = first ? SampledFrom{first->asset->id, first->time} : SampledFrom{};
+    if (from != sampledFrom_) {
+        sampledFrom_ = from;
+        sampled_ = nullptr;
+    }
+    // One that came is kept: a better one would make all samples again.
+    if (first && !sampled_) sampled_ = session_.previews().thumbnail(*first->asset, first->time);
+    host_.samples().setBase(sampled_);
+}
+
 void EditorScreen::draw(Painter& p, const Rect& safe) {
     // The touch map still has handlers of the last frame, but none is called before this one is complete.
     if (!host_.isTouched()) {
@@ -217,17 +230,7 @@ void EditorScreen::draw(Painter& p, const Rect& safe) {
         oldExport_.reset();
         oldSettings_.reset();
     }
-    // Filters and effects are shown on the first picture of the movie.
-    if (!sampled_) {
-        for (const timeline::Clip& clip : session_.project().main().clips) {
-            const auto* media = clip.as<timeline::MediaContent>();
-            const timeline::Asset* asset = media == nullptr ? nullptr : session_.project().asset(media->asset);
-            if (asset == nullptr) continue;
-            sampled_ = session_.previews().thumbnail(*asset, media->sourceStart);
-            host_.samples().setBase(sampled_);
-            break;
-        }
-    }
+    updateSamples();
     if (export_) {
         export_->draw(p, safe);
         return;

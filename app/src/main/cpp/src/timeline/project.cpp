@@ -97,6 +97,16 @@ std::set<AssetId> usedAssets(const Project& project) {
     return used;
 }
 
+std::optional<FirstPicture> firstPicture(const Project& project) {
+    std::optional<FirstPicture> first;
+    forEachClip(project.tracks, [&](const Clip& clip) {
+        const auto* media = clip.as<MediaContent>();
+        const Asset* asset = first || media == nullptr ? nullptr : project.asset(media->asset);
+        if (asset != nullptr && (asset->kind == AssetKind::Video || asset->kind == AssetKind::Image)) first = {asset, media->sourceStart};
+    });
+    return first;
+}
+
 std::optional<Micros> longestFor(const Project& project, const Clip& clip) {
     if (const auto* group = clip.as<GroupContent>()) {
         const Micros all = durationOf(group->tracks);

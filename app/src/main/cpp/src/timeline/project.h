@@ -80,6 +80,14 @@ struct Project {
 // The files that clips show or play, and those they were made of.
 std::set<AssetId> usedAssets(const Project& project);
 
+// The first picture of the movie: of the main track, or of the layers over it when that has none. Nothing while no clip
+// shows a video or a photo.
+struct FirstPicture {
+    const Asset* asset = nullptr;
+    Micros time = 0;  // in the file
+};
+std::optional<FirstPicture> firstPicture(const Project& project);
+
 // The longest a clip can be from where it begins in its file or its group; nothing for what has no end, such as pictures.
 std::optional<Micros> longestFor(const Project& project, const Clip& clip);
 bool makesSound(const Project& project, const Clip& clip);

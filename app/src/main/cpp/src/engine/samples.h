@@ -32,7 +32,7 @@ public:
     Samples(Graphics& graphics, std::function<void()> wake);
     ~Samples();
 
-    // The picture that filters, effects and transitions are tried on.
+    // The picture that filters, effects and transitions are tried on. Null: a gradient takes its place.
     void setBase(std::shared_ptr<const Pixels> base);
     // What the ids of the backgrounds that the user keeps stand for. One id always stands for the same.
     using Backdrops = std::map<std::string, timeline::BackdropContent>;

@@ -39,6 +39,7 @@ private:
     void open(std::unique_ptr<Panel> panel) override;
     void closePanel() override;
 
+    void updateSamples();
     void drawBar(Painter& p, Rect rect);
     void drawGroupBar(Painter& p, Rect rect);
     void jumpButton(Painter& p, const Rect& rect, Icon icon, int direction);
@@ -69,6 +70,13 @@ private:
     std::unique_ptr<ExportSheet> oldExport_;
     std::unique_ptr<SettingsView> oldSettings_;
     bool wide_ = false;  // only the movie
+    // What the samples of filters, effects and transitions are painted on, and where it comes from.
+    struct SampledFrom {
+        timeline::AssetId asset = timeline::AssetId::None;
+        Micros time = 0;
+        bool operator==(const SampledFrom&) const = default;
+    };
+    SampledFrom sampledFrom_;
     std::shared_ptr<const Pixels> sampled_;
 };
 

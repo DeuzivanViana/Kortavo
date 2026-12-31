@@ -38,6 +38,7 @@ public:
     std::vector<std::pair<Icon, Point>> icons;
     std::vector<Rect> outlines;
     std::vector<std::pair<Rect, Color>> fills;
+    std::vector<std::shared_ptr<const Pixels>> pictures;
 
     void fill(const Rect& rect, Color color, float) override { fills.push_back({rect, color}); }
     void outline(const Rect& rect, Color, float, float) override { outlines.push_back(rect); }
@@ -49,7 +50,7 @@ public:
     float textWidth(Font font, std::string_view text) override { return static_cast<float>(text.size()) * textHeight(font) / 2; }
     float textHeight(Font font) const override { return font == Font::Small ? 11.0f : font == Font::Body ? 14.0f : font == Font::Dense ? 12.0f : 18.0f; }
     size_t fitLength(Font font, std::string_view text, float width) override { return std::min(text.size(), static_cast<size_t>(width / textHeight(font) * 2)); }
-    void picture(const std::shared_ptr<const Pixels>&, const Rect&, float) override {}
+    void picture(const std::shared_ptr<const Pixels>& pixels, const Rect&, float) override { pictures.push_back(pixels); }
     void movie(unsigned, const Rect&) override {}
     void unfinished(const std::shared_ptr<const Pixels>&, const Rect&, float, float, Color) override {}
     void setClip(const std::optional<Rect>&) override {}
@@ -72,6 +73,7 @@ public:
         canvas_.icons.clear();
         canvas_.outlines.clear();
         canvas_.fills.clear();
+        canvas_.pictures.clear();
         app.draw(canvas_, now_);
     }
     bool sees(const std::string& text) const { return find(text) != nullptr; }
@@ -165,6 +167,20 @@ public:
         }
         app.onPointer(PointerAction::Up, to, now_);
         look();
+    }
+
+    // The samples in the panel that is open, once there are any and none is missing for a while.
+    std::vector<std::shared_ptr<const Pixels>> samples() {
+        std::vector<std::shared_ptr<const Pixels>> shown;
+        for (int i = 0, same = 0; i < 1000 && same < 50; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            look();
+            const size_t before = shown.size();
+            shown.clear();
+            std::copy_if(canvas_.pictures.begin(), canvas_.pictures.end(), std::back_inserter(shown), [](const auto& pixels) { return pixels && pixels->width == engine::Samples::kSide && pixels->height == engine::Samples::kSide; });
+            same = !shown.empty() && shown.size() == before ? same + 1 : 0;
+        }
+        return shown;
     }
 
     // Any of the texts on the screen.
@@ -1146,6 +1162,37 @@ TEST(only_samples_that_are_seen_are_painted) {
     samples.forgetUnseen();
     CHECK(samples.film(SampleKind::Loop, "here") == here);
     CHECK(samples.film(SampleKind::Loop, "other") == nullptr);
+}
+
+TEST(samples_are_of_the_media_that_is_there_now) {
+    for (const char* tool : {"Effects", "Filters"}) {
+        User user;
+        user.beginProject();
+        const auto import = [&](const char* name) {
+            user.device.phone.choice = {{std::string("content://") + name, "video.mp4"}};
+            user.importMedia();
+            CHECK(user.waitsFor("0:00.0 / 0:10"));
+        };
+        const auto openSamples = [&] {
+            user.tap("Edit");
+            user.tap(tool);
+            if (user.sees("Add effect")) user.tap("Add effect");
+        };
+        import("car");
+        openSamples();
+        const auto ofCar = user.samples();
+        CHECK(!ofCar.empty());
+        for (int i = 0; i < 3 && !user.sees("Delete"); i++) {
+            user.app.onKey(Key::Back);
+            user.look();
+        }
+        user.tap("Delete");
+        import("boat");
+        openSamples();
+        const auto ofBoat = user.samples();
+        CHECK_EQ(ofCar.size(), ofBoat.size());
+        for (const auto& sample : ofBoat) CHECK(std::find(ofCar.begin(), ofCar.end(), sample) == ofCar.end());
+    }
 }
 
 TEST(samples_come_while_a_movie_plays_and_leave_it_room) {

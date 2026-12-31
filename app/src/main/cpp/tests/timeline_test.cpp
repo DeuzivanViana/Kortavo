@@ -104,3 +104,28 @@ TEST(a_number_that_is_none_is_not_kept) {
     CHECK_EQ(2.0f, value.at(kSecond));
     CHECK(!value.isAnimated());
 }
+
+TEST(the_first_picture_is_of_the_media_that_is_there) {
+    Project project;
+    CHECK(!firstPicture(project));
+    const AssetId song = edit::addAsset(project, samples::music());
+    const AssetId car = edit::addAsset(project, samples::video("car.mp4")), boat = edit::addAsset(project, samples::video("boat.mp4"));
+    project.tracks.push_back(Track{.id = project.newId<TrackId>(), .kind = TrackKind::Audio});
+    project.tracks.push_back(Track{.id = project.newId<TrackId>(), .kind = TrackKind::Overlay});
+    const auto show = [&](Track& track, AssetId asset, Micros from) {
+        Clip clip;
+        clip.id = project.newId<ClipId>();
+        clip.duration = kSecond;
+        clip.content = MediaContent{asset, from, 1, true, false};
+        track.clips = {clip};
+    };
+    show(project.tracks[1], song, 0);
+    CHECK(!firstPicture(project));
+    show(project.tracks[2], boat, 2 * kSecond);
+    CHECK(firstPicture(project)->asset->id == boat);
+    CHECK_EQ(2 * kSecond, firstPicture(project)->time);
+    show(project.main(), car, 0);
+    CHECK(firstPicture(project)->asset->id == car);
+    project.main().clips.clear();
+    CHECK(firstPicture(project)->asset->id == boat);
+}
