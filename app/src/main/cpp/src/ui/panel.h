@@ -29,6 +29,8 @@ public:
     virtual void onCovered() {}
     // True when one looks closely at the clip on the preview: fingers enlarge the picture there, not the clip.
     virtual bool looksClosely() const { return false; }
+    // True when it is not about the layers on the preview, which are then only seen there.
+    virtual bool leavesLayers() const { return false; }
     // Draws over the preview, whose movie is at `movie`, and takes its touches.
     virtual void drawOver(Painter&, const Rect& movie) { (void)movie; }
     // "To all" beside the title; empty: no such button.

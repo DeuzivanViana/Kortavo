@@ -8,6 +8,7 @@
 
 #include "timeline/look.h"
 #include "timeline/path.h"
+#include "timeline/target.h"
 
 namespace kortavo::timeline {
 
@@ -206,6 +207,7 @@ struct Clip {
     Micros transitionTime = kSecond / 2;
     bool locked = false;  // no finger moves, cuts short or deletes it
     Follow follow = Follow::AsProject;
+    Pin pin;  // to something that moves in a video
 
     Micros end() const { return start + duration; }
     bool covers(Micros time) const { return time >= start && time < end(); }

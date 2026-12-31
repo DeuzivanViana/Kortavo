@@ -225,12 +225,13 @@ void PreviewView::noteTouches(Painter& p, const Rect& rect) {
                                    if (const render::Outline* layer = hit(pinch.from)) session_.select(layer->clip);
                                }
                                if (session_.project().isLocked(session_.selection())) return;
+                               const Point way = own({(pinch.to.x - pinch.from.x) / movie_.h, (pinch.to.y - pinch.from.y) / movie_.h});
                                session_.tweak("pinch", [&](timeline::Clip& clip, Micros local) {
                                    timeline::Transform& t = clip.look.transform;
                                    t.scale.set(local, std::clamp(t.scale.at(local) * pinch.scale, kSmallest, kLargest));
                                    t.rotation.set(local, t.rotation.at(local) + pinch.turn);
-                                   t.x.set(local, t.x.at(local) + (pinch.to.x - pinch.from.x) / movie_.h);
-                                   t.y.set(local, t.y.at(local) + (pinch.to.y - pinch.from.y) / movie_.h);
+                                   t.x.set(local, t.x.at(local) + way.x);
+                                   t.y.set(local, t.y.at(local) + way.y);
                                });
                            },
                            .end = [this] {
@@ -306,7 +307,7 @@ void PreviewView::transform(const std::function<void(timeline::Transform&, Micro
     const Micros local = session_.localTime(*clip);
     if (!change) {  // a finger came down
         const timeline::Transform& t = clip->look.transform;
-        start_ = {t.x.at(local), t.y.at(local), t.scale.at(local), t.rotation.at(local), {}, 1, 0, std::nullopt};
+        start_ = {t.x.at(local), t.y.at(local), t.scale.at(local), t.rotation.at(local), {}, 1, 0, std::nullopt, render::carryAt(session_.project(), *clip, session_.playhead())};
         // Seen through a camera, what is near goes faster than what is far.
         if (const render::Outline* outline = outlineOf(clip->id)) start_.closeness = std::max(outline->closeness, 0.05f);
         start_.z = t.z.at(local);
@@ -319,6 +320,13 @@ void PreviewView::transform(const std::function<void(timeline::Transform&, Micro
     });
 }
 
+Point PreviewView::own(Point way) const {
+    const timeline::Clip* clip = session_.selected();
+    if (clip == nullptr) return way;
+    const auto [x, y] = render::carryAt(session_.project(), *clip, session_.playhead()).undone(way.x, way.y);
+    return {x, y};
+}
+
 void PreviewView::move(Point delta) {
     const float whole = movie_.h * start_.closeness;
     if (start_.view && start_.view->isTurned()) {
@@ -329,6 +337,14 @@ void PreviewView::move(Point delta) {
             const edit::Numbers place = edit::placeOf(*clip);
             edit::setTogether(place, place, std::array{start_.x + way[0], start_.y + way[1], start_.z + way[2]}, session_.localTime(*clip));
             return Status::success();
+        });
+    }
+    if (start_.carry.moves) {
+        // Its own numbers say where it is beside the target, and not on the canvas: the middle is nothing to stick to.
+        const auto [x, y] = start_.carry.undone(delta.x / whole, delta.y / whole);
+        return transform([x = start_.x + x, y = start_.y + y](timeline::Transform& t, Micros local) {
+            t.x.set(local, x);
+            t.y.set(local, y);
         });
     }
     float x = start_.x + delta.x / whole, y = start_.y + delta.y / whole;

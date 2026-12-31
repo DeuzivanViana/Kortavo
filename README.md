@@ -39,6 +39,8 @@ It is developed and built with [NativeForge](https://github.com/DeuzivanViana/Na
   bend them softly, 24 palettes, 40 ready ones, and a die for the countless others. Lines, glow, speed and size are yours, and keyframes move them.
 - **Cutting**: split, trim, reorder by holding, duplicate, freeze, replace, reverse, slow motion and speed up to 8x with the pitch of
   voices kept. Edges snap to other clips, to the playhead, to your marks and to the beats of the music.
+- **Tracking**: put a box over a face or a thing that moves, and pin texts, shapes and pictures to it: position, size and rotation,
+  each on its own.
 - **Stabilizer**: finds out how the camera trembled and holds the picture still, as strongly as you like.
 - **Any format**: 9:16, 16:9, 1:1, 4:5 and more. A picture is seen whole, over its own blur or a color, or fills the screen.
 - **A stack of effects**: 70 of them in ten groups with a search, up to eight on a clip, one over the other. Each has its strength,

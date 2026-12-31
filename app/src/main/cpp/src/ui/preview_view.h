@@ -40,6 +40,8 @@ private:
     void noteTouches(Painter& p, const Rect& rect);
     void noteCamera(Painter& p, const Rect& rect);
     void lookClosely(Painter& p, const Rect& rect);
+    // A way on the canvas as one of the selected clip's own, which may be pinned to something that turned and grew.
+    Point own(Point way) const;
     void move(Point delta);
     void turn(Point from, Point to);
     // Changes where the selected clip is, from how it was when the finger came down.
@@ -81,6 +83,7 @@ private:
         // Seen from aside, what follows the finger also goes into the depth.
         float z = 0;
         std::optional<render::View> view;
+        timeline::Carry carry;  // by what it is pinned to
     };
     Start start_;
     bool held_ = false;  // on a locked layer: nothing moves

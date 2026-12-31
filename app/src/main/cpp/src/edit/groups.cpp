@@ -93,6 +93,12 @@ void passOn(const Transform& group, Micros at, Clip& clip) {
     changeOne(own.scale, [&](float from) { return from * scale; });
     changeOne(own.rotation, [&](float from) { return from * mirrorX * mirrorY + turn; });
     changeOne(own.opacity, [&](float from) { return from * opacity; });
+    if (clip.pin) {
+        // What it is pinned to goes the same way.
+        timeline::Spot& from = clip.pin.from;
+        const float acrossX = from.x * scale * mirrorX, downY = from.y * scale * mirrorY;
+        from = {x + acrossX * std::cos(angle) - downY * std::sin(angle), y + acrossX * std::sin(angle) + downY * std::cos(angle), from.size * scale, from.turn * mirrorX * mirrorY + turn, from.seen};
+    }
     own.flipX ^= group.flipX;
     own.flipY ^= group.flipY;
 }

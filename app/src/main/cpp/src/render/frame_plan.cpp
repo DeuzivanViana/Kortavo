@@ -227,9 +227,13 @@ std::vector<EffectNow> effectsAt(const Clip& clip, Micros local) {
 }
 
 FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, Micros time);
+timeline::Carry carryIn(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros time, int links);
 
-// `local` may lie a little outside of the clip in a transition.
-Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMain) {
+// A layer may be pinned to what is seen in another one that is pinned itself. Those that end in a circle stop here.
+constexpr int kMostLinks = 4;
+
+// `local` may lie a little outside of the clip in a transition. `tracks` are those the clip is on.
+Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, bool isMain, int links = kMostLinks) {
     const timeline::Look& look = clip.look;
     const timeline::Transform& transform = look.transform;
     const Micros inside = std::clamp<Micros>(local, 0, clip.duration);
@@ -238,11 +242,13 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
     poseUnit(clip, comings, inside, Unit::Whole, {}, pose);
     Layer layer;
     layer.clip = clip.id;
-    layer.x = transform.x.at(inside) + pose.x;
-    layer.y = transform.y.at(inside) + pose.y;
-    layer.scale = std::max(transform.scale.at(inside), 0.0f) * pose.scale;
-    layer.rotation = transform.rotation.at(inside) + pose.rotation;
-    layer.opacity = std::clamp(transform.opacity.at(inside) * pose.opacity, 0.0f, 1.0f);
+    const timeline::Carry carry = carryIn(project, tracks, clip, clip.start + inside, links);
+    const auto [x, y] = carry.carried(transform.x.at(inside), transform.y.at(inside));
+    layer.x = x + pose.x;
+    layer.y = y + pose.y;
+    layer.scale = std::max(transform.scale.at(inside), 0.0f) * carry.scale * pose.scale;
+    layer.rotation = transform.rotation.at(inside) + carry.turn + pose.rotation;
+    layer.opacity = carry.hidden ? 0 : std::clamp(transform.opacity.at(inside) * pose.opacity, 0.0f, 1.0f);
     layer.flipX = transform.flipX;
     layer.flipY = transform.flipY;
     layer.tiltX = transform.tiltX.at(inside) + pose.tiltX;
@@ -278,7 +284,7 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
         }
         if (isMain) layer.backdrop = project.canvas.blur;
     } else if (const auto* text = clip.as<timeline::TextContent>()) {
-        layer.source = textOf(*text, clip, inside, pose, transform.scale.at(inside), canvas * kTextRoom);
+        layer.source = textOf(*text, clip, inside, pose, transform.scale.at(inside) * carry.scale, canvas * kTextRoom);
         moveUnits(*text, clip, comings, inside, layer);
     } else if (const auto* shape = clip.as<timeline::ShapeContent>()) {
         layer.source = shapeAt(*shape, inside);
@@ -299,6 +305,59 @@ Layer layerOf(const Project& project, const Clip& clip, Micros local, bool isMai
         layer.width = canvas;
     }
     return layer;
+}
+
+// ---------------------------------------------------------------- pins
+
+// The moment of the file the target was found in that a clip shows; nothing when it shows another file.
+std::optional<Micros> momentShown(const Project& project, const Asset& found, const Clip& clip, Micros local) {
+    const auto* media = clip.as<timeline::MediaContent>();
+    const Asset* asset = media == nullptr ? nullptr : project.asset(media->asset);
+    if (asset == nullptr) return std::nullopt;
+    const Micros time = timeline::sourceTimeAt(*media, local);
+    if (asset->id == found.id) return time;
+    if (asset->reversedOf == found.id) return asset->reversedStart + asset->duration - time;
+    return std::nullopt;
+}
+
+std::optional<Ground> groundIn(const Project& project, const std::vector<Track>& tracks, const Clip& video, bool isMain, Micros local, int links) {
+    const auto* media = video.as<timeline::MediaContent>();
+    const Asset* asset = media == nullptr ? nullptr : project.asset(media->asset);
+    if (asset == nullptr || asset->kind == AssetKind::Audio) return std::nullopt;
+    return groundOf(layerOf(project, tracks, video, local, isMain, links), static_cast<float>(std::max(asset->width, 1)) / static_cast<float>(std::max(asset->height, 1)));
+}
+
+std::optional<timeline::Spot> targetIn(const Project& project, const std::vector<Track>& tracks, timeline::TargetId id, timeline::ClipId wanted, Micros time, float calm, int links) {
+    const Asset* found = project.assetOf(id);
+    const timeline::Target* target = project.target(id);
+    if (found == nullptr || !target->path) return std::nullopt;
+    const Clip* best = nullptr;
+    bool isMain = false;
+    Micros bestAway = 0;
+    for (const Track& track : tracks) {
+        if (track.hidden || track.kind == TrackKind::Audio) continue;
+        for (const Clip& clip : track.clips) {
+            if (!momentShown(project, *found, clip, 0)) continue;
+            const Micros away = std::max({clip.start - time, time - clip.end() + 1, Micros{0}});
+            if (best != nullptr && (away > bestAway || (away == bestAway && clip.id != wanted))) continue;
+            best = &clip;
+            bestAway = away;
+            isMain = track.kind == TrackKind::Main;
+        }
+    }
+    if (best == nullptr) return std::nullopt;
+    const Micros local = std::clamp<Micros>(time - best->start, 0, std::max<Micros>(best->duration - 1, 0));
+    const std::optional<Ground> ground = groundIn(project, tracks, *best, isMain, local, links);
+    if (!ground) return std::nullopt;
+    timeline::Spot spot = ground->placed(spotAt(*target->path, *momentShown(project, *found, *best, local), calm));
+    spot.seen &= bestAway == 0;
+    return spot;
+}
+
+timeline::Carry carryIn(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros time, int links) {
+    if (!clip.pin || links <= 0) return {};
+    const std::optional<timeline::Spot> now = targetIn(project, tracks, clip.pin.target, clip.pin.clip, time, clip.pin.calm, links - 1);
+    return now ? timeline::carryOf(clip.pin, *now) : timeline::Carry{};
 }
 
 // The transition that is going on at `time`, if any: the clip before the cut has it.
@@ -334,8 +393,8 @@ Space spaceAt(const std::vector<Track>& tracks, Micros time) {
 }
 
 // A layer as the camera sees it. Captions, and what stays on the screen, are seen as without one.
-Layer seenLayer(const Project& project, const Clip& clip, Micros local, TrackKind kind, const Space& space) {
-    Layer layer = layerOf(project, clip, local, kind == TrackKind::Main);
+Layer seenLayer(const Project& project, const std::vector<Track>& tracks, const Clip& clip, Micros local, TrackKind kind, const Space& space) {
+    Layer layer = layerOf(project, tracks, clip, local, kind == TrackKind::Main);
     const bool isModel = clip.as<timeline::ModelContent>() != nullptr, stays = clip.look.transform.onScreen || kind == TrackKind::Caption;
     if (!space.hasDepth || (stays && !isModel)) return layer;
     const float z = clip.look.transform.z.at(std::clamp<Micros>(local, 0, clip.duration));
@@ -365,13 +424,14 @@ void sortByDepth(std::vector<Step>& steps) {
     }
 }
 
-void planMain(const Project& project, const Track& main, Micros time, const Space& space, FramePlan& plan) {
+void planMain(const Project& project, const std::vector<Track>& tracks, Micros time, const Space& space, FramePlan& plan) {
+    const Track& main = tracks.front();
     if (const Clip* from = transitionAt(main, time)) {
         const Clip& to = *(from + 1);
         const float progress = part(time - (from->end() - from->transitionTime / 2), from->transitionTime);
-        plan.steps.push_back(DrawTransition{seenLayer(project, *from, time - from->start, TrackKind::Main, space), seenLayer(project, to, time - to.start, TrackKind::Main, space), from->transition.id, progress});
+        plan.steps.push_back(DrawTransition{seenLayer(project, tracks, *from, time - from->start, TrackKind::Main, space), seenLayer(project, tracks, to, time - to.start, TrackKind::Main, space), from->transition.id, progress});
     } else if (const Clip* clip = timeline::clipAt(main, time)) {
-        plan.steps.push_back(DrawLayer{seenLayer(project, *clip, time - clip->start, TrackKind::Main, space)});
+        plan.steps.push_back(DrawLayer{seenLayer(project, tracks, *clip, time - clip->start, TrackKind::Main, space)});
     }
 }
 
@@ -387,11 +447,11 @@ FramePlan planTracks(const Project& project, const std::vector<Track>& tracks, M
     for (const Track& track : tracks) {
         if (track.hidden || track.kind == TrackKind::Audio) continue;
         if (track.kind == TrackKind::Main) {
-            planMain(project, track, time, space, plan);
+            planMain(project, tracks, time, space, plan);
         } else if (const Clip* clip = timeline::clipAt(track, time)) {
             if (clip->as<timeline::CameraContent>() != nullptr) continue;
             if (track.kind == TrackKind::Effect) plan.steps.push_back(effectOf(*clip, time - clip->start));
-            else plan.steps.push_back(DrawLayer{seenLayer(project, *clip, time - clip->start, track.kind, space)});
+            else plan.steps.push_back(DrawLayer{seenLayer(project, tracks, *clip, time - clip->start, track.kind, space)});
         }
     }
     plan.isScene = !tracks.front().hidden && !plan.steps.empty() && timeline::clipAt(tracks.front(), time) != nullptr;
@@ -426,6 +486,17 @@ void forEachLayer(const FramePlan& plan, const std::function<void(const Layer&)>
 
 FramePlan planFrame(const Project& project, Micros time) { return planTracks(project, project.tracks, time); }
 
+std::optional<Ground> groundAt(const Project& project, const Clip& video, Micros time) {
+    const Track* track = project.trackOf(video.id);
+    return groundIn(project, project.tracks, video, track != nullptr && track->kind == TrackKind::Main, std::clamp<Micros>(time - video.start, 0, video.duration), kMostLinks);
+}
+
+std::optional<timeline::Spot> targetAt(const Project& project, timeline::TargetId target, timeline::ClipId clip, Micros time, float calm) {
+    return targetIn(project, project.tracks, target, clip, time, calm, kMostLinks);
+}
+
+timeline::Carry carryAt(const Project& project, const Clip& clip, Micros time) { return carryIn(project, project.tracks, clip, time, kMostLinks); }
+
 Scene sceneAt(const Project& project, Micros time) {
     const Space space = spaceAt(project.tracks, time);
     Scene scene{space.view, space.camera, {}};
@@ -436,7 +507,7 @@ Scene sceneAt(const Project& project, Micros time) {
         const Clip* clip = timeline::clipAt(track, time);
         if (clip == nullptr || clip->look.transform.onScreen) continue;
         const Micros local = time - clip->start;
-        const Layer layer = layerOf(project, *clip, local, track.kind == TrackKind::Main);
+        const Layer layer = layerOf(project, project.tracks, *clip, local, track.kind == TrackKind::Main);
         const auto* model = std::get_if<ModelSource>(&layer.source);
         Stand stand{clip->id, placementOf(outside, layer.x, layer.y, clip->look.transform.z.at(local), layer.rotation, layer.tiltX, layer.tiltY, model == nullptr).body, layer.width, layer.height, model == nullptr ? 0 : model->size[2]};
         if (const auto* text = std::get_if<TextSource>(&layer.source)) measureText(*text, stand.width, stand.height);

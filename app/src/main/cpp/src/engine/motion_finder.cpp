@@ -31,12 +31,6 @@ GrayPicture halved(const GrayPicture& picture) {
     return half;
 }
 
-std::vector<GrayPicture> copiesOf(const GrayPicture& picture) {
-    std::vector<GrayPicture> copies{picture};
-    while (std::min(copies.back().width, copies.back().height) >= 2 * kSmallest) copies.push_back(halved(copies.back()));
-    return copies;
-}
-
 // Solves the four equations; false when they do not say enough, as in front of a wall.
 bool solve(std::array<std::array<double, kUnknowns + 1>, kUnknowns>& rows, Move& result) {
     for (size_t i = 0; i < kUnknowns; i++) {
@@ -116,6 +110,12 @@ timeline::Shift movementBetween(const std::vector<GrayPicture>& before, const st
 }
 
 }  // namespace
+
+std::vector<GrayPicture> copiesOf(const GrayPicture& picture) {
+    std::vector<GrayPicture> copies{picture};
+    while (std::min(copies.back().width, copies.back().height) >= 2 * kSmallest) copies.push_back(halved(copies.back()));
+    return copies;
+}
 
 GrayPicture grayOf(const Pixels& pixels) {
     GrayPicture gray{pixels.width, pixels.height, {}};

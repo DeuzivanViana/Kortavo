@@ -24,13 +24,15 @@ struct MotionPath {
 };
 
 // Never changed once it is there, so all copies of a project share it.
-struct SharedPath {
-    std::shared_ptr<const MotionPath> path;
+template <typename Path>
+struct Shared {
+    std::shared_ptr<const Path> path;
 
     explicit operator bool() const { return path != nullptr; }
-    const MotionPath& operator*() const { return *path; }
-    const MotionPath* operator->() const { return path.get(); }
-    bool operator==(const SharedPath& other) const { return path == other.path || (path && other.path && *path == *other.path); }
+    const Path& operator*() const { return *path; }
+    const Path* operator->() const { return path.get(); }
+    bool operator==(const Shared& other) const { return path == other.path || (path && other.path && *path == *other.path); }
 };
+using SharedPath = Shared<MotionPath>;
 
 }  // namespace kortavo::timeline
