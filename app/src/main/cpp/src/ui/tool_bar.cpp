@@ -9,6 +9,7 @@
 #include "studio/importer.h"
 #include "studio/leveling.h"
 #include "studio/reversal.h"
+#include "studio/silence.h"
 #include "ui/panels.h"
 
 namespace kortavo::ui {
@@ -44,6 +45,7 @@ struct Selected {
     bool isCamera() const { return clip.as<timeline::CameraContent>() != nullptr; }
     bool isGroup() const { return clip.as<timeline::GroupContent>() != nullptr; }
     bool isPicture() const { return track != TrackKind::Audio && !isEffect() && !isCamera(); }
+    bool isHeard() const { return timeline::makesSound(project, clip); }
     bool hasLook() const { return track != TrackKind::Audio && !isCamera(); }
 };
 
@@ -322,9 +324,11 @@ constexpr Tool kClipTools[] = {
     {Icon::Reverse, "Reverse", [](const Selected& s) { return s.isMoving(); }, [](Desk& desk) { studio::reverseClip(desk.session(), desk.host().worker()); }},
     {Icon::Steady, "Stabilize", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, openPanel<panels::steady>},
     {Icon::Track, "Track", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, [](Desk& desk) { desk.open(panels::target(desk, desk.session().selection())); }},
-    {Icon::Volume, "Volume", [](const Selected& s) { return timeline::makesSound(s.project, s.clip) || (s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio); }, openPanel<panels::volume>},
+    {Icon::Volume, "Volume", [](const Selected& s) { return s.isHeard() || (s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio); }, openPanel<panels::volume>},
     {Icon::Level, "Level", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, [](Desk& desk) { studio::levelVolume(desk.session(), desk.host().worker()); }},
-    {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio; }, openPanel<panels::rhythm>},
+    {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio || s.isMedia() || s.isGroup(); }, openPanel<panels::rhythm>},
+    {Icon::Caption, "Captions", [](const Selected& s) { return s.isHeard(); }, openPanel<panels::captions>},
+    {Icon::Split, "Cut silences", [](const Selected& s) { return s.isHeard(); }, [](Desk& desk) { studio::cutSilences(desk.session(), desk.host().worker(), desk.session().selection()); }},
     {Icon::Sticker, "Shape", [](const Selected& s) { return s.clip.as<timeline::ShapeContent>() != nullptr; }, openPanel<panels::shape>},
     {Icon::Background, "Background", [](const Selected& s) { return s.clip.as<timeline::BackdropContent>() != nullptr; }, openPanel<panels::backdrop>},
     {Icon::Body, "Body", [](const Selected& s) { return s.isBody(); }, openPanel<panels::body>},
@@ -343,7 +347,7 @@ constexpr Tool kClipTools[] = {
     {Icon::Blend, "Blend", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::blend>},
     {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::replaceMedia>},
     {Icon::Freeze, "Freeze", [](const Selected& s) { return s.isVideo(); }, freeze},
-    {Icon::Detach, "Take sound", [](const Selected& s) { return s.isVideo() && timeline::makesSound(s.project, s.clip); }, detach},
+    {Icon::Detach, "Take sound", [](const Selected& s) { return s.isVideo() && s.isHeard(); }, detach},
     {Icon::Lift, "To overlay", [](const Selected& s) { return s.track == TrackKind::Main && s.isPicture(); }, displace<edit::liftToOverlay>},
     {Icon::Drop, "To main", [](const Selected& s) { return s.track == TrackKind::Overlay && s.isPicture(); }, displace<edit::dropToMain>},
     {Icon::Duplicate, "Duplicate", nullptr, duplicate},

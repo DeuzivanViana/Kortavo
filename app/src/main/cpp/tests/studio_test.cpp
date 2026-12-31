@@ -355,6 +355,51 @@ TEST(silences_are_cut_out_in_one_step) {
     CHECK_EQ(10 * kSecond, desk.project().duration());
 }
 
+TEST(silences_are_cut_out_of_an_audio_layer) {
+    Desk desk;
+    desk.import({kVideo}, ImportAs::Main);
+    desk.import({kMusic}, ImportAs::Sound);
+    const auto voice = [&desk]() -> const timeline::Track& { return desk.project().tracks.back(); };
+    const timeline::ClipId id = voice().clips.front().id;
+    constexpr Micros length = 10 * kSecond;
+    desk.session->change([id](timeline::Project& project) {
+        timeline::Clip& clip = *project.clip(id);
+        clip.start = 2 * kSecond;
+        clip.duration = length;
+        for (const auto& [at, loud] : {std::pair{3 * kSecond, 1.0f}, {3 * kSecond + kSecond / 10, 0.0f}, {6 * kSecond, 0.0f}, {6 * kSecond + kSecond / 10, 1.0f}}) clip.sound.volume.addKey({at, loud});
+    });
+    studio::cutSilences(*desk.session, desk.worker, id);
+    fakes::finish(desk.worker);
+    CHECK_EQ(size_t{2}, voice().clips.size());
+    CHECK(voice().clips[0].start == 2 * kSecond && voice().clips[0].end() == voice().clips[1].start);
+    const Micros gone = 2 * kSecond + length - voice().clips.back().end();
+    CHECK(gone > 2 * kSecond && gone < 3 * kSecond + kSecond / 2);
+    CHECK_EQ(size_t{1}, desk.project().main().clips.size());
+    desk.session->undo();
+    CHECK_EQ(size_t{1}, voice().clips.size());
+}
+
+TEST(captions_of_one_layer_leave_the_others) {
+    Desk desk;
+    desk.import({kVideo}, ImportAs::Main);
+    desk.import({kMusic}, ImportAs::Sound);
+    const timeline::ClipId voice = desk.project().tracks.back().clips.front().id;
+    desk.session->change([voice](timeline::Project& project) {
+        project.clip(voice)->start = 5 * kSecond;
+        captions::addToProject(project, {{0, kSecond, "before", {}}, {6 * kSecond, 7 * kSecond, "old", {}}}, false, "pt");
+    });
+    studio::transcribe(*desk.session, desk.worker, std::make_shared<OneWord>(), {}, voice);
+    fakes::finish(desk.worker);
+    const auto cues = captions::fromProject(desk.project(), "pt");
+    CHECK_EQ(size_t{2}, cues.size());
+    CHECK(cues.front().text == "before" && cues.back().text == "olá" && cues.back().start == 6 * kSecond);
+    const auto listener = std::make_shared<Listener>();
+    studio::transcribe(*desk.session, desk.worker, listener, {}, voice);
+    fakes::finish(desk.worker);
+    CHECK(listener->heardAnything());
+    CHECK_EQ(desk.project().clip(voice)->duration / kSecond, static_cast<Micros>(listener->heard.size()) / captions::Speech::kRate);
+}
+
 TEST(an_import_shows_how_far_it_is_within_each_file) {
     Desk desk;
     desk.import({kVideo, kVideo}, ImportAs::Main);

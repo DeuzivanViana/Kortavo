@@ -12,12 +12,29 @@
 #include "captions/spoken_language.h"
 #include "captions/subtitle_file.h"
 #include "captions/translation.h"
+#include "engine/solo.h"
 #include "engine/transcription.h"
 
 namespace kortavo::studio {
 namespace {
 
 constexpr std::uintmax_t kLargestSubtitles = 16 << 20;  // bytes: more than any movie has
+
+// The captions of one clip, whose words count from its beginning.
+void writeOver(timeline::Project& project, timeline::ClipId id, const std::vector<captions::Transcript>& found) {
+    const timeline::Clip* clip = project.clip(id);
+    if (clip == nullptr) return;
+    const Micros from = clip->start, to = clip->end();
+    captions::replaceBetween(project, {}, from, to, "");  // of an unknown language: they would lie in the same place
+    for (const captions::Transcript& transcript : found) {
+        std::vector<captions::Cue> cues = transcript.cues;
+        for (captions::Cue& cue : cues) {
+            cue.start += from;
+            cue.end += from;
+        }
+        captions::replaceBetween(project, cues, from, to, transcript.language);
+    }
+}
 
 }  // namespace
 
@@ -50,23 +67,25 @@ void exportSubtitles(Session& session, const std::string& extension, const std::
     session.say(status);
 }
 
-std::shared_ptr<const captions::TranscriptionWatch> transcribe(Session& session, Worker& worker, std::shared_ptr<captions::Transcriber> transcriber, const captions::Request& request) {
+std::shared_ptr<const captions::TranscriptionWatch> transcribe(Session& session, Worker& worker, std::shared_ptr<captions::Transcriber> transcriber, const captions::Request& request,
+                                                               timeline::ClipId only) {
     session.pause();
     auto found = std::make_shared<std::vector<captions::Transcript>>();
     auto watch = std::make_shared<captions::TranscriptionWatch>();
     media::MediaLibrary& library = session.tools().library;
-    const bool writesText = transcriber->writesText(), audioLayersToo = session.tools().preferences.get().captionAudioLayers;
+    const bool isWhole = only == timeline::ClipId::None, writesText = transcriber->writesText(), audioLayersToo = !isWhole || session.tools().preferences.get().captionAudioLayers;
     worker.run(
         transcriber->name(),
-        [found, watch, transcriber, request, audioLayersToo, &library, project = session.project()](Progress& progress) {
+        [found, watch, transcriber, request, audioLayersToo, &library, project = isWhole ? session.project() : engine::clipFromStart(session.project(), only)](Progress& progress) {
             return engine::transcribe(project, audioLayersToo, *transcriber, request, library, progress, *watch, *found);
         },
-        [&session, found, writesText](const Status& status) {
+        [&session, found, writesText, isWhole, only](const Status& status) {
             if (!status.ok()) {
                 session.say(status);
                 return;
             }
             session.change([&](timeline::Project& project) {
+                if (!isWhole) return writeOver(project, only, *found);
                 // Captions of an unknown language would lie in the same place.
                 captions::removeLanguage(project, "");
                 for (const captions::Transcript& transcript : *found) captions::addToProject(project, transcript.cues, true, transcript.language);

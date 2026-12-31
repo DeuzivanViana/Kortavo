@@ -8,12 +8,16 @@
 namespace kortavo::ui::panels {
 namespace {
 
-// Finds the beat of the music, puts marks on it, and cuts by them.
+// Finds the beat of the music, or of the selected clip, puts marks on it, and cuts the track of the selected picture by them.
 class RhythmPanel final : public Panel {
 public:
     explicit RhythmPanel(Desk& desk) : Panel(desk) {
         const timeline::Clip* clip = session().selected();
-        if (clip != nullptr && session().project().trackOf(clip->id)->kind == timeline::TrackKind::Audio) only_ = clip->id;
+        if (clip == nullptr) return;
+        const timeline::Track& track = *session().project().trackOf(clip->id);
+        // Pictures are cut to music, and not the music itself.
+        if (track.kind != timeline::TrackKind::Audio) layer_ = track.id;
+        if (track.kind == timeline::TrackKind::Audio || timeline::makesSound(session().project(), *clip)) only_ = clip->id;
     }
 
     std::string_view title() const override { return "Auto beat"; }
@@ -50,15 +54,16 @@ private:
 
     void mark() { studio::markRhythm(session(), *rhythm_, step_); }
 
-    void byMarks(int (*work)(timeline::Project&), std::string_view done, std::string_view nothing) {
+    void byMarks(int (*work)(timeline::Project&, timeline::TrackId), std::string_view done, std::string_view nothing) {
         if (session().project().markers.empty()) return session().say("Find the beat first, or tap the head of the playhead to mark a moment");
         session().pause();
         int count = 0;
-        session().change([&](timeline::Project& project) { count = work(project); });
+        session().change([&](timeline::Project& project) { count = work(project, layer_); });
         session().say(count == 0 ? std::string(nothing) : std::to_string(count) + std::string(done));
     }
 
     timeline::ClipId only_ = timeline::ClipId::None;
+    timeline::TrackId layer_ = timeline::TrackId::None;  // none: the main one
     audio::RhythmStep step_ = audio::RhythmStep::EveryBeat;
     std::shared_ptr<const audio::Rhythm> rhythm_;
     std::shared_ptr<bool> life_ = std::make_shared<bool>();

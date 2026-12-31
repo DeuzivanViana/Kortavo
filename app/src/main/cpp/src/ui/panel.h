@@ -74,6 +74,8 @@ protected:
     void toggle(Painter& p, const Rect& rect, std::string_view text, bool on, std::function<void(timeline::Clip&)> change) const;
     // A change that ends at once.
     void apply(const std::function<void(timeline::Clip&)>& change) const;
+    // For forAll(): gives the other clips of its track the same. Empty when it is alone on a track.
+    std::function<void()> toItsTrack(std::function<void(timeline::Look& look, const timeline::Look& like)> copy) const;
 
 private:
     timeline::ClipId clip_;

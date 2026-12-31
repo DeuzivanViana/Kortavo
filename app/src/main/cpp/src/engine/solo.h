@@ -19,4 +19,17 @@ inline timeline::Project soloProject(timeline::Asset asset, Micros from, Micros 
     return project;
 }
 
+// Of all the project only this clip, where it is.
+inline timeline::Project onlyClip(timeline::Project project, timeline::ClipId id) {
+    for (timeline::Track& track : project.tracks) std::erase_if(track.clips, [id](const timeline::Clip& clip) { return clip.id != id; });
+    return project;
+}
+
+// The same from the beginning, so that nobody waits for what lies before it. Nothing is left when there is no such clip.
+inline timeline::Project clipFromStart(timeline::Project project, timeline::ClipId id) {
+    timeline::Project alone = onlyClip(std::move(project), id);
+    if (timeline::Clip* clip = alone.clip(id)) clip->start = 0;
+    return alone;
+}
+
 }  // namespace kortavo::engine

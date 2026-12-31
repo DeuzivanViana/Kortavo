@@ -31,6 +31,8 @@ struct Span {
 };
 // Takes these parts, in order, out of the main track.
 void cutOut(Project& project, const std::vector<Span>& spans);
+// The same out of one clip, on any track. What is left of it moves together; the others off the main track stay.
+void cutOut(Project& project, ClipId id, const std::vector<Span>& spans);
 // Moves an edge to `at`, as far as its file and its neighbours allow.
 void trimStart(Project& project, ClipId id, Micros at);
 void trimEnd(Project& project, ClipId id, Micros at);

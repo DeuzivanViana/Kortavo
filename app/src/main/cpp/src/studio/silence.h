@@ -5,7 +5,8 @@
 
 namespace kortavo::studio {
 
-// Takes the parts of the main track out in which nobody speaks. One step to undo.
-void cutSilences(Session& session, Worker& worker);
+// Takes the parts out in which nobody speaks: of the clip `only`, on any track, which alone is listened to, or without one
+// of the main track. One step to undo.
+void cutSilences(Session& session, Worker& worker, timeline::ClipId only = timeline::ClipId::None);
 
 }  // namespace kortavo::studio

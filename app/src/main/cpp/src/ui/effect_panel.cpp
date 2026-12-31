@@ -26,14 +26,8 @@ public:
     float height() const override { return 330; }
 
     std::function<void()> forAll() override {
-        if (page_ != Page::Stack || session().project().trackOf(session().selection())->kind != timeline::TrackKind::Main) return {};
-        return [this] {
-            const std::vector<EffectUse> like = stack();
-            session().change([&](timeline::Project& project) {
-                for (Clip& clip : project.main().clips) clip.look.effects = like;
-            });
-            session().say("All main clips look like this now");
-        };
+        if (page_ != Page::Stack) return {};
+        return toItsTrack([](timeline::Look& look, const timeline::Look& like) { look.effects = like.effects; });
     }
 
     std::function<void()> pageBefore() override {

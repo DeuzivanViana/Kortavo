@@ -257,19 +257,49 @@ void trimEnd(Project& project, ClipId id, Micros at) {
     apply(*clip);
 }
 
+namespace {
+
+// Cuts a track at both ends of the span and gives what lies in between.
+std::vector<ClipId> cutAround(Project& project, timeline::TrackId track, const Span& span) {
+    const auto clips = [&]() -> const Track& { return *std::find_if(project.tracks.begin(), project.tracks.end(), [track](const Track& t) { return t.id == track; }); };
+    for (const Micros at : {span.to, span.from}) {
+        if (const Clip* clip = project.clipAt(clips(), at)) (void)split(project, clip->id, at);
+    }
+    std::vector<ClipId> inside;
+    for (const Clip& clip : clips().clips) {
+        const Micros middle = clip.start + clip.duration / 2;
+        if (middle > span.from && middle < span.to && clip.start >= span.from - kShortestClip && clip.end() <= span.to + kShortestClip) inside.push_back(clip.id);
+    }
+    return inside;
+}
+
+}  // namespace
+
 void cutOut(Project& project, const std::vector<Span>& spans) {
     // From the last to the first, so that the times of the others stay right.
     for (auto span = spans.rbegin(); span != spans.rend(); ++span) {
-        for (const Micros at : {span->to, span->from}) {
-            if (const Clip* clip = project.clipAt(project.main(), at)) (void)split(project, clip->id, at);
-        }
-        std::vector<ClipId> inside;
-        for (const Clip& clip : project.main().clips) {
-            const Micros middle = clip.start + clip.duration / 2;
-            if (middle > span->from && middle < span->to && clip.start >= span->from - kShortestClip && clip.end() <= span->to + kShortestClip) inside.push_back(clip.id);
-        }
-        for (const ClipId id : inside) remove(project, id);
+        for (const ClipId id : cutAround(project, project.main().id, *span)) remove(project, id);
     }
+}
+
+void cutOut(Project& project, ClipId id, const std::vector<Span>& spans) {
+    const Clip* whole = project.clip(id);
+    if (whole == nullptr) return;
+    if (isMain(project, id)) return cutOut(project, spans);  // which closes its gaps
+    const Micros end = whole->end();
+    const timeline::TrackId home = project.trackOf(id)->id;
+    for (auto span = spans.rbegin(); span != spans.rend(); ++span) {
+        for (const ClipId silent : cutAround(project, home, *span)) {
+            const Clip gone = take(project, silent);
+            for (Track& track : project.tracks) {
+                if (track.id != home) continue;
+                for (Clip& clip : track.clips) {
+                    if (clip.start >= gone.end() && clip.start < end) clip.start -= gone.duration;
+                }
+            }
+        }
+    }
+    removeEmptyTracks(project);
 }
 
 // ---------------------------------------------------------------- moving

@@ -71,6 +71,18 @@ void ClipPanel::apply(const std::function<void(timeline::Clip&)>& change) const 
     });
 }
 
+std::function<void()> ClipPanel::toItsTrack(std::function<void(timeline::Look& look, const timeline::Look& like)> copy) const {
+    const timeline::Track* track = session().project().trackOf(clip_);
+    if (track == nullptr || (track->kind != timeline::TrackKind::Main && track->clips.size() < 2)) return {};
+    return [this, copy = std::move(copy), isMain = track->kind == timeline::TrackKind::Main] {
+        const timeline::Look like = clip().look;
+        session().change([&](timeline::Project& project) {
+            for (timeline::Clip& other : project.trackOf(clip_)->clips) copy(other.look, like);
+        });
+        session().say(isMain ? "All main clips look like this now" : "All clips of this layer look like this now");
+    };
+}
+
 Column::Column(Painter& p, const Rect& rect, Scroll& scroll, float& length) : p_(p), rect_(rect), length_(length), clipped_(p, rect) {
     p.scroll(rect, scroll, length, Axis::Down);
     top_ = y_ = rect.y - scroll.at;

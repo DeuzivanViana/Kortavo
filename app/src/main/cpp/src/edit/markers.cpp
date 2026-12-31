@@ -14,20 +14,29 @@ void toggleMarker(timeline::Project& project, Micros time, Micros reach) {
     else project.markers.insert(std::upper_bound(project.markers.begin(), project.markers.end(), time), time);
 }
 
-int cutAtMarkers(timeline::Project& project) {
+namespace {
+
+const timeline::Track& trackOr(const timeline::Project& project, timeline::TrackId id) {
+    const auto found = std::find_if(project.tracks.begin(), project.tracks.end(), [id](const timeline::Track& track) { return track.id == id; });
+    return found == project.tracks.end() ? project.main() : *found;
+}
+
+}  // namespace
+
+int cutAtMarkers(timeline::Project& project, timeline::TrackId track) {
     int cuts = 0;
     for (const Micros marker : project.markers) {
-        const timeline::Clip* clip = project.clipAt(project.main(), marker);
+        const timeline::Clip* clip = project.clipAt(trackOr(project, track), marker);
         if (clip != nullptr && split(project, clip->id, marker).ok()) cuts++;
     }
     return cuts;
 }
 
-int fitToMarkers(timeline::Project& project) {
+int fitToMarkers(timeline::Project& project, timeline::TrackId track) {
     constexpr Micros kShortest = kSecond / 5;  // nobody sees more pictures in a second
     int fitted = 0;
     std::vector<timeline::ClipId> ids;
-    for (const timeline::Clip& clip : project.main().clips) ids.push_back(clip.id);
+    for (const timeline::Clip& clip : trackOr(project, track).clips) ids.push_back(clip.id);
     for (const timeline::ClipId id : ids) {
         const timeline::Clip& clip = *project.clip(id);
         const auto next = std::lower_bound(project.markers.begin(), project.markers.end(), clip.start + kShortest);

@@ -1,6 +1,7 @@
 #include "captions/caption_track.h"
 
 #include <algorithm>
+#include <functional>
 
 #include "base/text.h"
 #include "captions/cue_layout.h"
@@ -64,13 +65,16 @@ Clip defaultCaption(const timeline::Canvas& canvas) {
     return clip;
 }
 
-void addToProject(timeline::Project& project, const std::vector<Cue>& cues, bool replace, const std::string& language) {
+namespace {
+
+// First takes away the captions of the language that `goes` names. The new ones look like them all the same.
+void add(timeline::Project& project, const std::vector<Cue>& cues, const std::string& language, const std::function<bool(const Clip&)>& goes) {
     const std::vector<std::string> languages = languagesOf(project);
     const Clip* same = anyOf(project, language);
     const Clip like = same != nullptr ? *same : languages.empty() ? defaultCaption(project.canvas) : besides(*anyOf(project, languages.front()), languages.size());
     // Cleared and not removed: the language stays where it is among the others.
     for (Track& track : project.tracks) {
-        if (replace && holds(track, language)) track.clips.clear();
+        if (holds(track, language)) std::erase_if(track.clips, goes);
     }
     for (size_t i = 0; i < cues.size(); i++) {
         const Cue& cue = cues[i];
@@ -85,6 +89,16 @@ void addToProject(timeline::Project& project, const std::vector<Cue>& cues, bool
         put(project, std::move(clip), language);
     }
     std::erase_if(project.tracks, [&](const Track& track) { return holds(track, language) && track.clips.empty(); });
+}
+
+}  // namespace
+
+void addToProject(timeline::Project& project, const std::vector<Cue>& cues, bool replace, const std::string& language) {
+    add(project, cues, language, [replace](const Clip&) { return replace; });
+}
+
+void replaceBetween(timeline::Project& project, const std::vector<Cue>& cues, Micros from, Micros to, const std::string& language) {
+    add(project, cues, language, [from, to](const Clip& clip) { return clip.start < to && from < clip.end(); });
 }
 
 std::vector<std::string> languagesOf(const timeline::Project& project) {

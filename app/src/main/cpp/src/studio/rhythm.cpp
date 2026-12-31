@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "audio/mixer.h"
+#include "engine/solo.h"
 
 namespace kortavo::studio {
 namespace {
@@ -19,12 +20,6 @@ timeline::Project musicOf(timeline::Project project) {
     return project;
 }
 
-// Of all the project only this clip, where it is.
-timeline::Project onlyClip(timeline::Project project, timeline::ClipId id) {
-    for (timeline::Track& track : project.tracks) std::erase_if(track.clips, [id](const timeline::Clip& clip) { return clip.id != id; });
-    return project;
-}
-
 }  // namespace
 
 void findRhythm(Session& session, Worker& worker, timeline::ClipId only, std::function<void(std::shared_ptr<const audio::Rhythm>)> done) {
@@ -33,7 +28,7 @@ void findRhythm(Session& session, Worker& worker, timeline::ClipId only, std::fu
     media::MediaLibrary& library = session.tools().library;
     worker.run(
         "Listening for the beat",
-        [rhythm, &library, project = only == timeline::ClipId::None ? musicOf(session.project()) : onlyClip(session.project(), only)](Progress& progress) {
+        [rhythm, &library, project = only == timeline::ClipId::None ? musicOf(session.project()) : engine::onlyClip(session.project(), only)](Progress& progress) {
             const int64_t total = media::timeToSamples(project.duration());
             if (total == 0) return Status::failure("Add some music first");
             audio::Mixer mixer(library);

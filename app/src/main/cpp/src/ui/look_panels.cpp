@@ -11,15 +11,6 @@ using engine::SampleKind;
 using timeline::Clip;
 using timeline::Look;
 
-// Gives every clip with a picture on the main track the same.
-void toMainClips(studio::Session& session, const std::function<void(Look& look, const Look& like)>& copy) {
-    const Look like = session.selected()->look;
-    session.change([&](timeline::Project& project) {
-        for (Clip& clip : project.main().clips) copy(clip.look, like);
-    });
-    session.say("All main clips look like this now");
-}
-
 // ---------------------------------------------------------------- filters
 
 class FilterPanel final : public ClipPanel {
@@ -45,8 +36,7 @@ public:
     }
 
     std::function<void()> forAll() override {
-        if (session().project().trackOf(session().selection())->kind != timeline::TrackKind::Main) return {};
-        return [this] { toMainClips(session(), [](Look& look, const Look& like) { look.filter = like.filter; }); };
+        return toItsTrack([](Look& look, const Look& like) { look.filter = like.filter; });
     }
 
 private:
@@ -84,8 +74,7 @@ public:
     }
 
     std::function<void()> forAll() override {
-        if (session().project().trackOf(session().selection())->kind != timeline::TrackKind::Main) return {};
-        return [this] { toMainClips(session(), [](Look& look, const Look& like) { look.adjust = like.adjust; }); };
+        return toItsTrack([](Look& look, const Look& like) { look.adjust = like.adjust; });
     }
 
 private:

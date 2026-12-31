@@ -457,6 +457,34 @@ TEST(parts_are_cut_out_of_the_main_track) {
     CHECK_EQ(4 * kSecond, s.project.main().clips[1].as<MediaContent>()->sourceStart);
 }
 
+TEST(parts_are_cut_out_of_one_layer) {
+    samples::ThreeClips s;
+    const auto file = addAsset(s.project, samples::music());
+    const ClipId voice = addMedia(s.project, file, 5 * kSecond), later = addMedia(s.project, file, 70 * kSecond);
+    CHECK(s.project.trackOf(voice)->id == s.project.trackOf(later)->id);
+    cutOut(s.project, voice, {{5 * kSecond, 6 * kSecond}, {10 * kSecond, 14 * kSecond}, {60 * kSecond, 65 * kSecond}});
+    const std::vector<Clip>& clips = s.project.tracks.back().clips;
+    CHECK_EQ(size_t{3}, clips.size());
+    CHECK(clips[0].start == 5 * kSecond && clips[0].duration == 4 * kSecond && clips[0].as<MediaContent>()->sourceStart == kSecond);
+    CHECK(clips[1].start == 9 * kSecond && clips[1].end() == 55 * kSecond && clips[1].as<MediaContent>()->sourceStart == 9 * kSecond);
+    CHECK(clips[2].id == later && clips[2].start == 70 * kSecond);
+    CHECK_EQ(size_t{3}, s.project.main().clips.size());
+    CHECK(isSound(s.project));
+}
+
+TEST(marks_cut_the_layer_that_is_meant) {
+    samples::ThreeClips s;
+    const ClipId over = addMedia(s.project, addAsset(s.project, samples::video("b.mp4")), 2 * kSecond);
+    const timeline::TrackId track = s.project.trackOf(over)->id;
+    s.project.markers = {4 * kSecond, 15 * kSecond};
+    CHECK_EQ(1, cutAtMarkers(s.project, track));
+    CHECK_EQ(size_t{2}, s.project.trackOf(over)->clips.size());
+    CHECK_EQ(size_t{3}, s.project.main().clips.size());
+    s.project.markers = {3 * kSecond, 5 * kSecond};
+    CHECK_EQ(2, fitToMarkers(s.project, track));
+    CHECK_EQ(3 * kSecond, s.project.clip(over)->end());
+}
+
 TEST(a_finger_draws_a_shape) {
     Project project;
     CHECK(addDrawing(project, {{0, 0}}, {}, 0, kSecond) == ClipId::None);

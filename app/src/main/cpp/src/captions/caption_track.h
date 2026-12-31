@@ -12,6 +12,8 @@ namespace kortavo::captions {
 // sooner. `replace` clears the track first. Each language has a track of its own, so that several can be seen at once: a
 // new one gets a place beside the others.
 void addToProject(timeline::Project& project, const std::vector<Cue>& cues, bool replace, const std::string& language = {});
+// Only instead of those that are seen at some time from `from` to `to`; the others stay.
+void replaceBetween(timeline::Project& project, const std::vector<Cue>& cues, Micros from, Micros to, const std::string& language);
 std::vector<Cue> fromProject(const timeline::Project& project, const std::string& language);
 // Those there are captions in, the first one first. An empty one is captions of which nobody said the language.
 std::vector<std::string> languagesOf(const timeline::Project& project);

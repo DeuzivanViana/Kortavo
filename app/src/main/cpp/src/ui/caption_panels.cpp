@@ -20,9 +20,15 @@ void replace(Host& host, bool any, std::function<void()> action) {
     else host.ask(Dialog::confirm("Replace the captions?", "The ones there are now go. Undo brings them back.", "Replace", std::move(action)));
 }
 
-void startWriting(Host& host, studio::Session& session, const std::shared_ptr<captions::Transcriber>& transcriber, const captions::Request& request) {
-    auto watch = studio::transcribe(session, host.worker(), transcriber, request);
+void startWriting(Host& host, studio::Session& session, const std::shared_ptr<captions::Transcriber>& transcriber, const captions::Request& request, timeline::ClipId only) {
+    auto watch = studio::transcribe(session, host.worker(), transcriber, request, only);
     host.showWork(std::make_unique<TranscriptionProgress>(std::move(watch), transcriber->writesText()));
+}
+
+// The selected clip, when there is something to hear in it: then only that is listened to.
+timeline::ClipId heardAlone(const studio::Session& session) {
+    const timeline::Clip* clip = session.selected();
+    return clip != nullptr && timeline::makesSound(session.project(), *clip) ? clip->id : timeline::ClipId::None;
 }
 
 // How many words are on the screen at once. `chosen` gets the number, 0 for whole phrases.
@@ -68,6 +74,7 @@ public:
         }
 
         Column rows(p, rect, scroll_, length_);
+        if (only_ != timeline::ClipId::None) p.label(rows.row(24), "Listens only to the selected layer", Font::Small, color::faint);
         for (const auto& transcriber : session().tools().transcribers) {
             drawEntry(p, rows.row(56).inset(0, p.u(3)), transcriber->needsModel() ? Icon::Caption : Icon::Listen, transcriber->name(), transcriber->description(), [this, transcriber] { listen(transcriber); });
         }
@@ -148,7 +155,7 @@ private:
     void listen(const std::shared_ptr<captions::Transcriber>& transcriber) {
         if (transcriber->needsModel()) return desk_.open(writeCaptions(desk_));
         replace(host(), !captions::languagesOf(session().project()).empty(),
-                [&host = host(), &session = session(), transcriber] { startWriting(host, session, transcriber, {}); });
+                [&host = host(), &session = session(), transcriber, only = only_] { startWriting(host, session, transcriber, {}, only); });
     }
 
     void chooseFormat() {
@@ -158,6 +165,7 @@ private:
         host().ask(Dialog::menu("Export captions", {choice("SubRip (.srt)", ".srt"), choice("WebVTT (.vtt)", ".vtt")}));
     }
 
+    const timeline::ClipId only_ = heardAlone(session());
     std::string language_;
     Scroll scroll_, chips_, words_;
     float length_ = 0;
@@ -205,7 +213,9 @@ private:
         });
         if (current < 2) p.label(rows.row(24), "The language is found out by listening, also when it changes", Font::Small, color::faint);
         drawWordChoice(p, rows.row(40).inset(0, p.u(3)), now.captionWords, words_, [this](int words) { preferences().change([words](storage::Preferences& to) { to.captionWords = words; }); });
-        if (hasAudioLayers()) {
+        if (only_ != timeline::ClipId::None) {
+            p.label(rows.row(24), "Listens only to the selected layer", Font::Small, color::faint);
+        } else if (hasAudioLayers()) {
             p.toggle(rows.row(48), "Listen to audio layers too", now.captionAudioLayers, [this] { preferences().change([](storage::Preferences& to) { to.captionAudioLayers = !to.captionAudioLayers; }); });
         }
         p.toggle(rows.row(48), "English translation too", now.speechToEnglish, [this] { preferences().change([](storage::Preferences& to) { to.speechToEnglish = !to.speechToEnglish; }); });
@@ -251,10 +261,11 @@ private:
         const storage::Preferences& now = preferences().get();
         const captions::Request request{studio::spokenLanguage(session().tools()), now.speechToEnglish, now.captionWords};
         replace(host(), !captions::languagesOf(session().project()).empty(),
-                [&host = host(), &session = session(), transcriber = *found, request] { startWriting(host, session, transcriber, request); });
+                [&host = host(), &session = session(), transcriber = *found, request, only = only_] { startWriting(host, session, transcriber, request, only); });
         desk_.open(captions(desk_));
     }
 
+    const timeline::ClipId only_ = heardAlone(session());
     bool choosing_ = false;
     Scroll scroll_, languages_, words_;
     float length_ = 0;
