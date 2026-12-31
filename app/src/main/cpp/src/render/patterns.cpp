@@ -42,10 +42,13 @@ vec3 pattern(vec2 uv) {
 })"},
     {"contours", "Contours", PatternGroup::Lines, {{{"Size", 0.5f, 6, 1.7f, DialKind::Number}, {"Lines", 3, 40, 16, DialKind::Count}, {"Relief", 0, 1, 0.25f}}}, true, true, R"(
 vec3 pattern(vec2 uv) {
-    vec2 p = plane(uv);
-    float height = folds(p * dial1 + vec2(time * 0.05, -time * 0.04) + 0.3 * soft(p * dial1 * 0.7 + time * 0.09));
-    float x = height * dial2, drawn = max(grating(x) * 0.6, grating(x / 5.0));
-    return mix(mix(first, second, dial3 * smoothstep(0.25, 0.8, height)), mix(ink(p), third, smoothstep(0.5, 0.8, height) * 0.7), drawn);
+    // All lines are alike, and each has one color all along: that of its height.
+    vec2 p = plane(uv), q = p * dial1;
+    q = 0.9 * q + vec2(time * 0.03, -time * 0.025) + 0.3 * vec2(swell(q * 0.5 + time * 0.06), swell(q * 0.5 + 23.4 - time * 0.05));
+    float height = 0.5 + 0.9 * swell(q) + 0.3 * swell(spun(q, 0.6) * 2.03 + 17.1 - time * 0.02);
+    // Where it is flat, at the very top of a hill, a line would be a blot: rings come and go softly there.
+    float far = steepness(height) / grown / (dial1 * dial1 * 3.0);
+    return mix(mix(first, second, dial3 * smoothstep(0.25, 0.8, height)), mix(second, third, smoothstep(0.4, 0.75, height)), grating(height * dial2) * smoothstep(0.003, 0.01, far));
 })"},
     {"ridges", "Ridges", PatternGroup::Lines, {{{"Lines", 10, 60, 28, DialKind::Count}, {"Height", 0, 1, 0.5f}, {"Peaks", 1, 12, 5, DialKind::Number}}}, true, true, R"(
 float ridge(float x, float n) {
@@ -128,16 +131,22 @@ vec3 pattern(vec2 uv) {
         if (i != 4) drawn = max(drawn, link(q, at[4], at[i]));
         dots = max(dots, filled((length(q - at[i]) - 0.09 * dial3) / dial1 / grown));
     }
+    // The glow of those that only pass by, too: it would end at the edge of the cell.
+    if (glow > 0.0) {
+        for (int i = 0; i < 2; i++) {
+            drawn = max(drawn, max(max(link(q, at[i], at[i + 1]), link(q, at[i + 6], at[i + 7])), max(link(q, at[i * 3], at[i * 3 + 3]), link(q, at[i * 3 + 2], at[i * 3 + 5]))));
+        }
+    }
     return mix(mix(first, ink(p), drawn * 0.8), third, dial3 > 0.0 ? dots : 0.0);
 })"},
-    {"paths", "Paths", PatternGroup::Lines, {{{"Cells", 2, 20, 6, DialKind::Count}, {"Tracks", 1, 6, 3, DialKind::Count}, {"Spread", 0, 1, 0.6f}}}, true, true, R"(
+    {"paths", "Paths", PatternGroup::Lines, {{{"Cells", 2, 20, 6, DialKind::Count}, {"Tracks", 1, 6, 3, DialKind::Count}, {"Spread", 0, 1, 0.9f}}}, true, true, R"(
 vec3 pattern(vec2 uv) {
     vec2 p = plane(uv), q = p * dial1, name = floor(q), f = fract(q) - 0.5;
     if (noise(name + 2.0) > 0.5) f.x = -f.x;
     float r = length(f - 0.5) < length(f + 0.5) ? length(f - 0.5) : length(f + 0.5), tracks = floor(dial2 + 0.5), nearest = 1.0;
     for (int i = 0; i < 6; i++) {
         if (float(i) >= tracks) break;
-        nearest = min(nearest, abs(r - 0.5 - (tracks < 1.5 ? 0.0 : (float(i) / (tracks - 1.0) - 0.5) * dial3 * 0.8)));
+        nearest = min(nearest, abs(r - 0.5 - (tracks < 1.5 ? 0.0 : (float(i) / (tracks - 1.0) - 0.5) * dial3 * 0.4)));  // farther out they would meet those of the other corner
     }
     float light = smoothstep(0.55, 0.8, soft(p * 3.0 + vec2(time * 0.35, time * 0.2)));
     return mix(first, mix(ink(p), third, light), stroke(nearest / dial1 / grown) * (0.55 + 0.45 * light));
@@ -154,36 +163,48 @@ vec3 pattern(vec2 uv) {
     // ---------------------------------------------------------------- shapes
     {"dots", "Dots", PatternGroup::Shapes, {{{"Cells", 4, 50, 18, DialKind::Count}, {"Size", 0.05f, 1, 0.6f}, {"Wave", 0, 1, 0.8f}}}, false, true, R"(
 vec3 pattern(vec2 uv) {
-    vec2 p = plane(uv), q = p * dial1, name = floor(q) + 0.5;
-    vec2 at = name / dial1;
-    float wave = 0.5 + 0.5 * sin(length(at) * 8.0 - time * 1.5 + soft(at * 2.5 + time * 0.1) * 5.0);
-    float r = 0.48 * dial2 * mix(1.0, wave, dial3);
-    return mix(first, mix(second, third, max(wave * wave, bent)), filled((length(q - name) - r) / dial1 / grown) * smoothstep(0.0, 0.04, r));
+    vec2 p = plane(uv), q = p * dial1;
+    vec3 c = first;
+    // The four around, not only the nearest: their glow reaches farther than their cell.
+    for (int i = 0; i < 4; i++) {
+        vec2 name = floor(q - 0.5) + vec2(i % 2, i / 2) + 0.5, at = name / dial1;
+        float wave = 0.5 + 0.5 * sin(length(at) * 8.0 - time * 1.5 + soft(at * 2.5 + time * 0.1) * 5.0);
+        float r = 0.48 * dial2 * mix(1.0, wave, dial3);
+        c += (mix(second, third, max(wave * wave, bent)) - first) * filled((length(q - name) - r) / dial1 / grown) * smoothstep(0.0, 0.04, r);
+    }
+    return c;
 })"},
     {"cells", "Cells", PatternGroup::Shapes, {{{"Cells", 2, 16, 6, DialKind::Count}, {"Filled", 0, 1, 0.5f}, {"Edges", 0, 1, 1}}}, true, true, R"(
+vec2 heart(vec2 id) { return id + 0.5 + 0.4 * sin(time * 0.5 * (0.4 + vec2(noise(id), noise(id + 9.0))) + kRound * vec2(noise(id + 4.0), noise(id + 6.0))); }
 vec3 pattern(vec2 uv) {
-    vec2 p = plane(uv), q = p * dial1, cell = floor(q), name = vec2(0.0), middle = vec2(0.0);
-    float near = 9.0, next = 9.0;
-    q -= cell;
-    vec2 nextMiddle = vec2(0.0);
+    vec2 p = plane(uv), q = p * dial1, cell = floor(q), name = cell, middle = vec2(0.0);
+    float near = 9.0, edge = 9.0;
     for (int i = 0; i < 9; i++) {
-        vec2 there = vec2(i % 3 - 1, i / 3 - 1), id = cell + there;
-        vec2 at = there + 0.5 + 0.4 * sin(time * 0.5 * (0.4 + vec2(noise(id), noise(id + 9.0))) + kRound * vec2(noise(id + 4.0), noise(id + 6.0)));
-        float far = dot(q - at, q - at);
-        if (far < near) { next = near; nextMiddle = middle; near = far; middle = at; name = id; }
-        else if (far < next) { next = far; nextMiddle = at; }
+        vec2 id = cell + vec2(i % 3 - 1, i / 3 - 1), way = heart(id) - q;
+        if (dot(way, way) < near) { near = dot(way, way); middle = way; name = id; }
     }
-    float edge = dot(0.5 * (middle + nextMiddle) - q, normalize(nextMiddle - middle)) / dial1 / grown;
+    // The nearest edge is not always the one towards the second nearest heart: all around are asked.
+    for (int i = 0; i < 25; i++) {
+        vec2 there = vec2(i % 5 - 2, i / 5 - 2);
+        if (i == 12 || dot(there, there) > 7.0) continue;
+        vec2 way = heart(name + there) - q;
+        edge = min(edge, dot(0.5 * (middle + way), normalize(way - middle)));
+    }
+    edge /= dial1 * grown;
     vec3 inner = mix(first, ramp(0.25 + 0.75 * blink(name, 0.35)), dial2 * (1.0 - 0.6 * smoothstep(0.0, 0.7, sqrt(near))));
     return mix(inner, ink(p), stroke(edge) * dial3);
 })"},
     {"mosaic", "Mosaic", PatternGroup::Shapes, {{{"Cells", 2, 40, 10, DialKind::Count}, {"Gap", 0, 0.6f, 0.08f}, {"Round", 0, 1, 0.2f}}}, false, true, R"(
 vec3 pattern(vec2 uv) {
-    vec2 p = plane(uv), q = p * dial1, name = floor(q);
-    float wide = 0.5 - dial2 * 0.5, r = wide * dial3, light = blink(name, 0.5);
-    vec2 k = abs(q - name - 0.5) - wide + r;
-    float edge = (length(max(k, 0.0)) + min(max(k.x, k.y), 0.0) - r) / dial1 / grown;
-    return mix(first, mix(first, ink(p), 0.06 + 0.94 * light * light * light), filled(edge));
+    vec2 p = plane(uv), q = p * dial1;
+    float wide = 0.5 - dial2 * 0.5, r = wide * dial3, drawn = 0.0;
+    // The four around, not only the nearest: their glow reaches farther than their cell.
+    for (int i = 0; i < 4; i++) {
+        vec2 name = floor(q - 0.5) + vec2(i % 2, i / 2), k = abs(q - name - 0.5) - wide + r;
+        float light = blink(name, 0.5);
+        drawn += (0.06 + 0.94 * light * light * light) * filled((length(max(k, 0.0)) + min(max(k.x, k.y), 0.0) - r) / dial1 / grown);
+    }
+    return mix(first, ink(p), min(drawn, 1.0));
 })"},
     {"hills", "Hills", PatternGroup::Shapes, {{{"Layers", 2, 9, 6, DialKind::Count}, {"Height", 0, 0.4f, 0.13f}, {"Shade", 0, 1, 0.5f}}}, false, true, R"(
 vec3 pattern(vec2 uv) {
@@ -193,7 +214,8 @@ vec3 pattern(vec2 uv) {
         float n = float(i);
         if (n >= dial1) break;
         float t = (n + 1.0) / dial1, a = p.x * (3.0 + noise(vec2(n, 1.0)) * 2.0) + time * (0.25 + 0.3 * noise(vec2(n, 2.0))) + n * 2.4;
-        float crest = -0.42 + 0.9 * (n + 0.4) / dial1 + dial2 * (0.65 * sin(a) + 0.35 * sin(a * 1.9 - time * 0.3)), far = (crest - p.y) / grown;
+        float crest = -0.42 + 0.9 * (n + 0.4) / dial1 + dial2 * (0.65 * sin(a) + 0.35 * sin(a * 1.9 - time * 0.3));
+        float rise = dial2 * (3.0 + noise(vec2(n, 1.0)) * 2.0) * (0.65 * cos(a) + 0.665 * cos(a * 1.9 - time * 0.3)), far = (crest - p.y) / sqrt(1.0 + rise * rise) / grown;
         c *= 1.0 - dial3 * 0.6 * exp(-max(far, 0.0) * 22.0);
         c = mix(c, ramp(t), filled(far));
     }
@@ -203,15 +225,17 @@ vec3 pattern(vec2 uv) {
 vec3 pattern(vec2 uv) {
     vec2 p = plane(uv);
     float x = (p.y + abs(fract(p.x * 3.0) - 0.5) * dial2 * 0.7) * dial1 + time * dial3;
-    return mix(first, mix(second, third, step(2.0, mod(floor(x), 4.0))), bands(x));
+    return mix(first, mix(second, third, mod(floor((x - 0.5) * 0.5), 2.0)), bands(x));
 })"},
     {"truchet", "Woven", PatternGroup::Shapes, {{{"Cells", 2, 20, 6, DialKind::Count}, {"Width", 0.1f, 0.9f, 0.5f}, {"Speed", 0, 3, 0.6f, DialKind::Number}}}, false, true, R"(
 vec3 pattern(vec2 uv) {
     vec2 p = plane(uv), q = p * dial1, name = floor(q), f = fract(q) - 0.5;
     if (noise(name + 5.0) > 0.5) f.x = -f.x;
-    float r = min(length(f - 0.5), length(f + 0.5)), far = (abs(r - 0.5) - dial2 * 0.5) / dial1 / grown;
+    // Where two bands meet, one goes over the other, with a gap beside it.
+    float over = abs(length(f - 0.5) - 0.5), under = abs(length(f + 0.5) - 0.5), wide = dial2 * 0.5, part = 1.0 / dial1 / grown;
+    float top = filled((over - wide) * part), low = filled((under - wide) * part) * clamp(0.5 + (over - wide - 0.05) * part * size.y, 0.0, 1.0);
     vec3 tint = mix(second, third, smoothstep(0.3, 0.7, soft(p * 2.6 + vec2(time * 0.3, -time * 0.2) * dial3)));
-    return mix(first, tint * (0.72 + 0.28 * smoothstep(dial2 * 0.5, 0.0, abs(r - 0.5))), filled(far));
+    return mix(mix(first, tint * (0.72 + 0.28 * smoothstep(wide, 0.0, under)), low), tint * (0.72 + 0.28 * smoothstep(wide, 0.0, over)), top);
 })"},
     {"kaleidoscope", "Kaleido", PatternGroup::Shapes, {{{"Sides", 3, 16, 6, DialKind::Count}, {"Detail", 0.5f, 4, 1.5f, DialKind::Number}, {"Speed", 0, 3, 0.7f, DialKind::Number}}}, false, false, R"(
 vec3 pattern(vec2 uv) {
@@ -262,7 +286,7 @@ vec3 pattern(vec2 uv) {
     for (int i = 0; i < 5; i++) {
         float n = float(i);
         if (n >= dial1) break;
-        float foot = -0.12 + 0.17 * n + 0.13 * sin(p.x * 3.1 + time * 0.3 + n * 2.0) + 0.16 * (soft(vec2(p.x * 2.3 - time * 0.12, n * 7.0)) - 0.5), up = foot - p.y;
+        float foot = -0.12 + 0.17 * n + 0.13 * sin(p.x * 3.1 + time * 0.3 + n * 2.0) + 0.16 * (soft(vec2(p.x * 2.3 - time * 0.12, n * 7.7 + 0.77)) - 0.5), up = foot - p.y;
         float light = up > 0.0 ? exp(-up / (dial2 * 0.42)) : exp(up * 45.0);
         light *= mix(1.0, soft(vec2(p.x * 26.0 + n * 9.0 + sin(up * 5.0 + time * 0.4), time * 0.6)) * 1.5, dial3);
         c = mix(c, mix(third, second, clamp(up / dial2 * 1.6, 0.0, 1.0)), clamp(light * 0.75, 0.0, 1.0));
@@ -331,7 +355,7 @@ vec3 pattern(vec2 uv) {
         float n = float(i);
         if (n >= dial1) break;
         float r = dial2 * (0.5 + noise(vec2(n, 1.0))), now = time * (0.02 + 0.03 * noise(vec2(n, 5.0)));
-        vec2 at = vec2((noise(vec2(n, 2.0)) - 0.5) * aspect * 1.2 + 0.05 * sin(time * 0.3 + n), 0.7 - 1.4 * fract(noise(vec2(n, 3.0)) + now));
+        vec2 at = vec2((noise(vec2(n, 2.0)) - 0.5) * aspect * 1.2 + 0.05 * sin(time * 0.3 + n), (0.5 + r) * (1.0 - 2.0 * fract(noise(vec2(n, 3.0)) + now)));
         float far = length(p - at), light = smoothstep(r, r * (0.94 - dial3 * 0.94), far) * (0.65 + 0.35 * smoothstep(r * 0.6, r, far));
         c = mix(c, mix(second, third, noise(vec2(n, 4.0))), light * (0.25 + 0.4 * blink(vec2(n, 6.0), 0.4)));
     }
@@ -341,7 +365,7 @@ vec3 pattern(vec2 uv) {
 vec3 pattern(vec2 uv) {
     vec2 p = plane(uv), q = p - vec2(0.18 * sin(time * 0.11), -0.72);
     float a = atan(q.x, q.y), r = length(q);
-    float light = soft(vec2(a * dial1 + time * 0.16, 3.0)) * soft(vec2(a * dial1 * 1.8 - time * 0.11, 9.0)) * 2.2;
+    float light = soft(vec2(a * dial1 * 1.5 + time * 0.16, 3.85)) * soft(vec2(a * dial1 * 2.7 - time * 0.11, 10.0)) * 2.2;
     light = light * light * exp(-r / dial2) * 1.6;
     float dust = smoothstep(0.93, 1.0, soft(p * 34.0 + vec2(time * 0.4, -time * 0.5))) * dial3 * light * 2.0;
     return mix(mix(first, mix(second, third, clamp(light * 0.8, 0.0, 1.0)), clamp(light, 0.0, 1.0)), third, clamp(dust, 0.0, 1.0));

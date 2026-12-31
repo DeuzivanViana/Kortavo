@@ -107,6 +107,7 @@ struct TileUse {
     // Both empty where there are no favorites.
     std::function<bool(std::string_view)> isFavorite;
     std::function<void(const std::string&)> hold;
+    std::function<void(const std::string&)> more;  // a button in the corner; empty: none
 };
 
 void drawSections(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Section>& sections, std::string_view current, Scroll& scroll, const TileUse& use, bool backwards) {
@@ -145,7 +146,14 @@ void drawSections(Painter& p, const Rect& rect, engine::Samples& samples, engine
             if (on) p.canvas.outline(box, color::accent, p.u(radius::medium), p.u(2));
             p.label({box.x, box.bottom() + p.u(2), side, p.u(kTileLabel - 2)}, tile.label, Font::Small, on ? color::text : color::muted, Side::Center);
             p.onTap(whole, [pick = use.pick, id = std::string(tile.id)] { pick(id); });
-            if (tile.id.empty() || !use.hold) continue;
+            if (tile.id.empty()) continue;
+            if (use.more) {
+                const float button = p.u(30), disc = p.u(24);
+                const Rect corner{box.right() - button, box.y, button, button};
+                p.canvas.fill({corner.center().x - disc / 2, corner.center().y - disc / 2, disc, disc}, color::background.withAlpha(0.65f), disc / 2);
+                p.iconButton(corner, Icon::More, [more = use.more, id = std::string(tile.id)] { more(id); });
+            }
+            if (!use.hold) continue;
             p.onHold(whole, {.begin = [hold = use.hold, id = std::string(tile.id)](Point) { hold(id); }, .move = {}, .end = {}});
             if (!use.isFavorite(tile.id)) continue;
             const Rect mark{box.right() - p.u(19), box.y + p.u(3), p.u(16), p.u(16)};
@@ -165,6 +173,7 @@ std::string_view nameOf(engine::SampleKind kind) {
         case SampleKind::Transition: return "transition";
         case SampleKind::Shape: return "shape";
         case SampleKind::Backdrop: return "backdrop";
+        case SampleKind::OwnBackdrop: return "saved-backdrop";
         case SampleKind::Pattern: return "pattern";
         case SampleKind::Warp: return "warp";
         case SampleKind::Font: return "font";
@@ -190,11 +199,11 @@ std::vector<Tile> tilesWith(const std::vector<Tile>& tiles, const std::vector<st
 }  // namespace
 
 void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Tile>& tiles, std::string_view current, bool none, Scroll& scroll,
-               const std::function<void(const std::string&)>& pick, bool backwards) {
+               const std::function<void(const std::string&)>& pick, bool backwards, const std::function<void(const std::string&)>& more) {
     std::vector<Section> all(1);
     if (none) all.front().tiles.push_back({"", "None"});
     all.front().tiles.insert(all.front().tiles.end(), tiles.begin(), tiles.end());
-    drawSections(p, rect, samples, kind, all, current, scroll, {pick, {}, {}}, backwards);
+    drawSections(p, rect, samples, kind, all, current, scroll, {pick, {}, {}, more}, backwards);
 }
 
 Front::Front(Host& host, engine::SampleKind kind)
@@ -219,7 +228,8 @@ void Front::draw(Painter& p, const Rect& rect, const std::vector<Tile>& tiles, s
                       [this, &shelf](const std::string& id) {
                           host_->tools().tick();
                           host_->say(shelf.toggleFavorite(name_, id) ? "A favorite now: next time it is at the top of the list" : "Taken from the favorites");
-                      }};
+                      },
+                      {}};
     drawSections(p, rect, host_->samples(), kind_, sections, current, scroll, use, backwards);
 }
 

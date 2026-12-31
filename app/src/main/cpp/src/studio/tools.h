@@ -6,6 +6,7 @@
 #include "engine/devices.h"
 #include "media/media_library.h"
 #include "media/movie_writer.h"
+#include "storage/backdrop_styles.h"
 #include "storage/preferences.h"
 #include "storage/project_store.h"
 #include "storage/shelf.h"
@@ -24,6 +25,7 @@ struct Tools {
     Phone& phone;
     storage::PreferencesFile& preferences;
     storage::Shelf& shelf;
+    storage::BackdropStyles& backdropStyles;
     captions::Transcribers transcribers;
     std::function<void()> wake;  // makes the screen look again; from any thread
 

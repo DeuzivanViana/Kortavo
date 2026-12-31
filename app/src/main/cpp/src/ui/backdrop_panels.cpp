@@ -1,4 +1,5 @@
 #include <array>
+#include <optional>
 #include <random>
 
 #include "edit/operations.h"
@@ -51,11 +52,64 @@ std::vector<Tile> patternsOf(int group) {  // below 0: all
     return tiles;
 }
 
+// ---------------------------------------------------------------- those the user keeps, for every project
+
+storage::BackdropStyles& kept(Host& host) { return host.tools().backdropStyles; }
+
+// So that their pictures can be made.
+void showKept(Host& host) {
+    engine::Samples::Backdrops backdrops;
+    for (const storage::BackdropStyle& style : kept(host).all()) backdrops[std::to_string(style.id)] = style.content;
+    host.samples().setOwnBackdrops(std::move(backdrops));
+}
+
+void tell(Host& host, const Status& status, std::string done) {
+    showKept(host);
+    host.say(status.ok() ? std::move(done) : status.message());
+}
+
+void keep(Host& host, const BackdropContent& content) {
+    const render::PatternEntry* pattern = render::findPattern(content.pattern);
+    host.ask(Dialog::prompt("Save this background", kept(host).freeName(pattern == nullptr ? "Background" : std::string(pattern->label)), "Save", [&host, content](const std::string& name) {
+        tell(host, kept(host).add(name, content), "Saved for all your projects");
+    }));
+}
+
+// `now` is the background that is being edited, if any.
+void showMenu(Host& host, int id, const BackdropContent* now) {
+    const storage::BackdropStyle* style = kept(host).find(id);
+    if (style == nullptr) return;
+    std::vector<Dialog::Choice> choices;
+    if (now != nullptr) choices.push_back({"Update to current", Icon::Replace, [&host, id, content = *now] { tell(host, kept(host).replace(id, content), "Updated"); }});
+    choices.push_back({"Rename", Icon::Edit, [&host, id, name = style->name] {
+        host.ask(Dialog::prompt("Rename background", name, "Rename", [&host, id](const std::string& to) { tell(host, kept(host).rename(id, to), "Renamed"); }));
+    }});
+    choices.push_back({"Delete", Icon::Delete, [&host, id, name = style->name] {
+        host.ask(Dialog::confirm("Delete \"" + name + "\"?", "Movies that use it stay as they are.", "Delete", [&host, id] { tell(host, kept(host).remove(id), "Deleted"); }));
+    }, true});
+    host.ask(Dialog::menu(style->name, std::move(choices)));
+}
+
+void drawKept(Painter& p, const Rect& rect, Host& host, Scroll& scroll, const BackdropContent* now, const std::function<void(const BackdropContent&)>& pick) {
+    std::vector<std::string> ids;
+    std::vector<Tile> tiles;
+    for (const storage::BackdropStyle& style : kept(host).all()) ids.push_back(std::to_string(style.id));
+    for (size_t i = 0; i < ids.size(); i++) tiles.push_back({ids[i], kept(host).all()[i].name});
+    if (tiles.empty()) {
+        p.paragraph(rect.inset(p.u(12), p.u(16)), now == nullptr ? "Nothing saved yet. Open a background, change it as you like and save it: it will be here in every project." : "Nothing saved yet. What you save is here in every project.",
+                    Font::Small, color::muted);
+        return;
+    }
+    drawTiles(p, rect, host.samples(), engine::SampleKind::OwnBackdrop, tiles, "-", false, scroll, [&host, pick](const std::string& id) {
+        if (const storage::BackdropStyle* style = kept(host).find(std::stoi(id))) pick(BackdropContent(style->content));
+    }, false, [&host, content = now == nullptr ? std::optional<BackdropContent>() : *now](const std::string& id) { showMenu(host, std::stoi(id), content ? &*content : nullptr); });
+}
+
 // ---------------------------------------------------------------- choosing one
 
 class GalleryPanel final : public Panel {
 public:
-    GalleryPanel(Desk& desk, Where where) : Panel(desk), where_(where) {}
+    GalleryPanel(Desk& desk, Where where) : Panel(desk), where_(where) { showKept(host()); }
 
     std::string_view title() const override { return "Backgrounds"; }
     float height() const override { return 330; }
@@ -64,7 +118,7 @@ public:
         Rect bar = rect.cutTop(p.u(34));
         p.button(bar.cutRight(p.u(108)), "Surprise", [this] { addBackdrop(desk_, anyBackdrop(), where_); }, ButtonStyle::Accent, Icon::Dice);
         bar.cutRight(p.u(8));
-        std::vector<std::string_view> names{"Ready"};
+        std::vector<std::string_view> names{"Ready", "Saved"};
         for (const std::string_view name : render::patternGroups()) names.push_back(name);
         p.chips(bar, names, group_, groups_, [this](int i) {
             group_ = i;
@@ -72,11 +126,13 @@ public:
         });
         rect.cutTop(p.u(8));
         if (group_ == 0) {
-            drawTiles(p, rect, host().samples(), engine::SampleKind::Backdrop, tilesOf(render::backdropPresets()), "-", false, tiles_, [this](const std::string& id) {
+            ready_.draw(p, rect, tilesOf(render::backdropPresets()), "-", false, true, tiles_, [this](const std::string& id) {
                 if (const auto* preset = presetOf(id)) addBackdrop(desk_, render::makeBackdrop(*preset), where_);
             });
+        } else if (group_ == 1) {
+            drawKept(p, rect, host(), tiles_, nullptr, [this](const BackdropContent& content) { addBackdrop(desk_, content, where_); });
         } else {
-            drawTiles(p, rect, host().samples(), engine::SampleKind::Pattern, patternsOf(group_ - 1), "-", false, tiles_,
+            patterns_.draw(p, rect, patternsOf(group_ - 2), "-", false, false, tiles_,
                       [this](const std::string& id) { addBackdrop(desk_, render::makeBackdrop(id), where_); });
         }
     }
@@ -84,6 +140,7 @@ public:
 private:
     Where where_;
     int group_ = 0;
+    Front ready_{host(), engine::SampleKind::Backdrop}, patterns_{host(), engine::SampleKind::Pattern};
     Scroll groups_, tiles_;
 };
 
@@ -117,7 +174,7 @@ private:
 
 class BackdropPanel final : public ClipPanel {
 public:
-    using ClipPanel::ClipPanel;
+    explicit BackdropPanel(Desk& desk) : ClipPanel(desk) { showKept(host()); }
 
     std::string_view title() const override { return "Background"; }
     float height() const override { return 330; }
@@ -134,9 +191,10 @@ public:
     }
 
     void draw(Painter& p, Rect rect) override {
-        static constexpr std::array<std::string_view, 5> kTabs{"Settings", "Distortion", "Colors", "Pattern", "Ready"};
+        static constexpr std::array<std::string_view, 6> kTabs{"Settings", "Distortion", "Colors", "Pattern", "Ready", "Saved"};
         Rect bar = rect.cutTop(p.u(34));
         p.iconButton(bar.cutRight(p.u(38)), Icon::Dice, [this] { replace(anyBackdrop()); }, color::accent);
+        p.iconButton(bar.cutRight(p.u(38)), Icon::Save, [this] { keep(host(), content()); }, color::accent);
         bar.cutRight(p.u(4));
         p.chips(bar, kTabs, tab_, tabs_, [this](int i) {
             tab_ = i;
@@ -149,10 +207,15 @@ public:
             case 1: drawDistortion(p, rect); break;
             case 2: drawPalettes(p, rect); break;
             case 3: drawPatterns(p, rect); break;
-            default:
-                drawTiles(p, rect, host().samples(), engine::SampleKind::Backdrop, tilesOf(render::backdropPresets()), "-", false, tiles_, [this](const std::string& id) {
+            case 4:
+                ready_.draw(p, rect, tilesOf(render::backdropPresets()), "-", false, true, tiles_, [this](const std::string& id) {
                     if (const auto* preset = presetOf(id)) replace(render::makeBackdrop(*preset));
                 });
+                break;
+            default:
+                p.button(rect.cutTop(p.u(38)), "Save this one", [this] { keep(host(), content()); }, ButtonStyle::Plain, Icon::Save);
+                rect.cutTop(p.u(8));
+                drawKept(p, rect, host(), tiles_, &content(), [this](const BackdropContent& with) { replace(with); });
         }
     }
 
@@ -181,7 +244,7 @@ private:
             animate(p, sliders, timeline::property("pattern-bend-size"));
             rect.cutTop(p.u(6));
         }
-        drawTiles(p, rect, host().samples(), engine::SampleKind::Warp, tilesOf(render::warps()), content().warp, true, tiles_, [this](const std::string& id) {
+        warps_.draw(p, rect, tilesOf(render::warps()), content().warp, true, true, tiles_, [this](const std::string& id) {
             change([&](BackdropContent& b) { b.warp = id; });
         });
     }
@@ -238,13 +301,14 @@ private:
             tiles_ = {};
         });
         rect.cutTop(p.u(6));
-        drawTiles(p, rect, host().samples(), engine::SampleKind::Pattern, patternsOf(group_ - 1), content().pattern, false, tiles_, [this](const std::string& id) {
+        patterns_.draw(p, rect, patternsOf(group_ - 1), content().pattern, false, group_ == 0, tiles_, [this](const std::string& id) {
             change([&](BackdropContent& b) { render::setPattern(b, id); });
         });
     }
 
     bool played_ = false;
     int tab_ = 0, group_ = 0;
+    Front ready_{host(), engine::SampleKind::Backdrop}, patterns_{host(), engine::SampleKind::Pattern}, warps_{host(), engine::SampleKind::Warp};
     Scroll tabs_, rows_, tiles_, groups_, palettes_, first_, second_, third_;
     float length_ = 0;
 };

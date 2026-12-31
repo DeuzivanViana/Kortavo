@@ -54,6 +54,7 @@ void runProgram() {
     storage::ProjectStore store(files::join(folder, "projects"));
     storage::PreferencesFile preferences(files::join(folder, "preferences.json"));
     storage::Shelf shelf(files::join(folder, "shelf.json"));
+    storage::BackdropStyles backdropStyles(preferences.beside("backgrounds.json"));
 
     ui::App app({.library = *library,
                  .writers = *writers,
@@ -64,6 +65,7 @@ void runProgram() {
                  .phone = *phone,
                  .preferences = preferences,
                  .shelf = shelf,
+                 .backdropStyles = backdropStyles,
                  .transcribers = transcribers(preferences),
                  .wake = platform::SdlWindow::wake});
     window.run(app, *phone, mailbox);

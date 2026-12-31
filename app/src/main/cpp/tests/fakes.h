@@ -197,9 +197,10 @@ struct Device {
     FakePhone phone;
     storage::PreferencesFile preferences{files::join(folder.path(), "preferences.json")};
     storage::Shelf shelf{files::join(folder.path(), "shelf.json")};
+    storage::BackdropStyles backdropStyles{files::join(folder.path(), "backgrounds.json")};
 
     studio::Tools tools(captions::Transcribers transcribers = {}) {
-        return {library, writers, graphics, output, recorder, store, phone, preferences, shelf, std::move(transcribers), [] {}};
+        return {library, writers, graphics, output, recorder, store, phone, preferences, shelf, backdropStyles, std::move(transcribers), [] {}};
     }
 };
 

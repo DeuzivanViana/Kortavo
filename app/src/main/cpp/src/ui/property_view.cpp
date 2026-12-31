@@ -73,6 +73,16 @@ std::string PropertyView::text(float value) const {
     return percent(value);
 }
 
+std::string PropertyView::exact(float value) const {
+    const bool isAngle = unit_ == Unit::Degrees;
+    if (!isAngle && unit_ != Unit::Signed && unit_ != Unit::Percent && unit_ != Unit::Factor) return text(value);
+    const long tenths = std::lround(isAngle ? value * 10 : value * 1000);
+    if (tenths % 10 == 0) return text(value);
+    char shown[16];
+    std::snprintf(shown, sizeof shown, unit_ == Unit::Signed ? "%+.1f" : "%.1f", static_cast<double>(tenths) / 10);
+    return std::string(shown) + (isAngle ? "°" : "%");
+}
+
 std::optional<float> PropertyView::parsed(std::string_view text) const {
     const std::optional<float> number = numberIn(text);
     if (!number) return std::nullopt;
