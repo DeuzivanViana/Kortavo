@@ -46,6 +46,9 @@ public:
     Animated until(Micros time) const;
     // For speed changes: the keyframes at `factor` times their distance.
     void stretch(double factor);
+    // For all of its values at once: the largest there is, and every one times `factor`.
+    float highest() const;
+    void scale(float factor);
 
     bool operator==(const Animated&) const = default;
 

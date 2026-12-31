@@ -59,6 +59,8 @@ Status replaceMedia(Project& project, ClipId id, timeline::AssetId asset);
 // ---------------------------------------------------------------- transitions
 // The longest a transition after this clip can be; 0 when nothing follows it.
 Micros longestTransition(const Project& project, ClipId id);
+// After clips changed their length or their neighbours.
+void fitTransitions(Project& project);
 void setTransition(Project& project, ClipId id, const std::string& transition, Micros duration);
 void setAllTransitions(Project& project, const std::string& transition, Micros duration);
 

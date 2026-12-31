@@ -27,6 +27,10 @@ PanelPtr mask(Desk& desk);
 PanelPtr chromaKey(Desk& desk);
 PanelPtr transition(Desk& desk);  // to the clip after it
 
+// ---------------------------------------------------------------- the selected clip, or all chosen ones: together_panels.cpp
+PanelPtr pasteLook(Desk& desk);
+PanelPtr levels(Desk& desk);
+
 // ---------------------------------------------------------------- its stack of effects: effect_panel.cpp
 PanelPtr effect(Desk& desk);
 

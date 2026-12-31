@@ -105,6 +105,10 @@ void removeEmptyTracks(Project& project) {
     std::erase_if(project.tracks, [](const Track& track) { return track.clips.empty() && track.kind != TrackKind::Main; });
 }
 
+std::vector<Clip>::iterator nearestCut(Track& main, Micros at) {
+    return std::find_if(main.clips.begin(), main.clips.end(), [at](const Clip& clip) { return at < clip.start + clip.duration / 2; });
+}
+
 void changeMain(Project& project, const std::function<void(Track& main)>& change) {
     const std::vector<Anchor> anchors = anchorsOf(project);
     change(project.main());

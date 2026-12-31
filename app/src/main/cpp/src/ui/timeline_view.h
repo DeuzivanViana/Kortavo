@@ -27,6 +27,7 @@ private:
     struct Carried {
         timeline::ClipId clip;
         bool onMain;
+        bool withChosen;  // all that are chosen go along
         Micros grab;  // from its start to the finger
         float startY;
         Point finger;
@@ -63,7 +64,8 @@ private:
     void toggleLock(timeline::TrackId track);
     void drawTracks(Painter& p, const Rect& rect);
     void drawClip(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Track& track);
-    void drawChoice(Painter& p, const Rect& rect, timeline::ClipId id);
+    void drawChoice(Painter& p, const Rect& rect, const timeline::Clip& clip, bool onMain);
+    void noteCarry(Painter& p, const Rect& rect, const timeline::Clip& clip, bool onMain);
     void drawPictures(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset);
     void drawWaveform(Painter& p, const Rect& rect, const timeline::Clip& clip, const timeline::Asset& asset, Color color);
     void drawKeyframes(Painter& p, const Rect& rect, const timeline::Clip& clip);
@@ -72,6 +74,7 @@ private:
 
     void carry(Painter& p);
     void moveCarried();
+    void moveChosen(Micros under);
     void trim(Micros at);
     void endTrim();
     // The time or something near it worth stopping at, which the finger feels.

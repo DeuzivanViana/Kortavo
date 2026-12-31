@@ -99,6 +99,12 @@ public:
     void copyEffects(std::vector<timeline::EffectUse> effects) { copiedEffects_ = std::move(effects); }
     const std::vector<timeline::EffectUse>& copiedEffects() const { return copiedEffects_; }
 
+    // The whole clip whose look was copied, for any part of it that others can have.
+    void copyLook(const timeline::Clip& clip) { copiedLook_ = clip; }
+    const std::optional<timeline::Clip>& copiedLook() const { return copiedLook_; }
+    // What is done to clips now is done to: those being chosen, or the selected one.
+    std::vector<timeline::ClipId> targets() const;
+
     // ---------------------------------------------------------------- messages and life
     void say(std::string message) { message_ = std::move(message); }
     void say(const Status& status);  // when it failed
@@ -139,6 +145,7 @@ private:
     bool showsWhole_ = false;
     std::string message_;
     std::vector<timeline::EffectUse> copiedEffects_;
+    std::optional<timeline::Clip> copiedLook_;
     // Puts it on its way to the disk, when there is something new.
     void saveChanges();
     void takeProblem();

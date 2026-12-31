@@ -39,11 +39,6 @@ Clip clipOf(Project& project, AssetId id, Micros start) {
     return clipOf(project, media, start, length);
 }
 
-// The place in the main track of the cut nearest to `at`.
-std::vector<Clip>::iterator nearestCut(Track& main, Micros at) {
-    return std::find_if(main.clips.begin(), main.clips.end(), [at](const Clip& clip) { return at < clip.start + clip.duration / 2; });
-}
-
 ClipId insert(Project& project, Clip clip) {
     const ClipId id = clip.id;
     changeMain(project, [&](Track& main) { main.clips.insert(nearestCut(main, clip.start), std::move(clip)); });
@@ -96,10 +91,6 @@ Micros earliestStart(const Project& project, const Clip& clip) {
 void fitFades(Clip& clip) {
     clip.sound.fadeIn = std::min(clip.sound.fadeIn, clip.duration);
     clip.sound.fadeOut = std::min(clip.sound.fadeOut, clip.duration - clip.sound.fadeIn);
-}
-
-void fitTransitions(Project& project) {
-    for (Clip& clip : project.main().clips) clip.transitionTime = std::min(clip.transitionTime, std::max(longestTransition(project, clip.id), kShortestClip));
 }
 
 }  // namespace
@@ -460,6 +451,10 @@ Micros longestTransition(const Project& project, ClipId id) {
     if (clip == clips.end() || clip + 1 == clips.end()) return 0;
     // Half of it lies in each clip, and each clip may have one on both sides.
     return std::min({clip->duration, (clip + 1)->duration, 3 * kSecond});
+}
+
+void fitTransitions(Project& project) {
+    for (Clip& clip : project.main().clips) clip.transitionTime = std::min(clip.transitionTime, std::max(longestTransition(project, clip.id), kShortestClip));
 }
 
 void setTransition(Project& project, ClipId id, const std::string& transition, Micros duration) {

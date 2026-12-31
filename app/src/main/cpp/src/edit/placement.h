@@ -24,6 +24,9 @@ Clip take(Project& project, ClipId id);
 // Tracks without clips go, but for the main one.
 void removeEmptyTracks(Project& project);
 
+// The place in the main track of the cut nearest to `at`.
+std::vector<Clip>::iterator nearestCut(Track& main, Micros at);
+
 // Runs a change of the main track: closes its gaps after it and moves what follows a main clip along with that
 // clip (see Project::follows).
 void changeMain(Project& project, const std::function<void(Track& main)>& change);

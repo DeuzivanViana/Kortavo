@@ -120,4 +120,14 @@ void Animated::stretch(double factor) {
     for (Keyframe& key : keys_) key.at = static_cast<Micros>(static_cast<double>(key.at) * factor);
 }
 
+float Animated::highest() const {
+    if (keys_.empty()) return base_;
+    return std::max_element(keys_.begin(), keys_.end(), [](const Keyframe& a, const Keyframe& b) { return a.value < b.value; })->value;
+}
+
+void Animated::scale(float factor) {
+    base_ *= factor;
+    for (Keyframe& key : keys_) key.value *= factor;
+}
+
 }  // namespace kortavo::timeline

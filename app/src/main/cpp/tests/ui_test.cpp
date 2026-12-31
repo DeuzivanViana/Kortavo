@@ -94,6 +94,7 @@ public:
     void tap(const std::string& text) {
         // The bar at the bottom goes on to the right.
         for (int i = 0; i < 8 && !sees(text); i++) swipe({300, 800}, {120, 800});
+        for (int i = 0; i < 16 && !sees(text); i++) swipe({120, 800}, {300, 800});  // or it lies before
         const WrittenCanvas::Text* found = find(text);
         if (found == nullptr) {
             check::fail(__FILE__, __LINE__, "\"" + text + "\" is not on the screen");
@@ -990,6 +991,75 @@ TEST(a_locked_layer_does_not_move) {
     CHECK(text().id == timeline::ClipId::None);
 }
 
+TEST(the_look_of_a_clip_is_pasted_to_others) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}, {"content://2", "video.mp4"}, {"content://3", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:30"));
+    const auto goBack = [&] {
+        user.app.onKey(Key::Back);
+        user.look();
+    };
+    user.tap("Edit");
+    user.tap("Filters");
+    user.tap("Drama");
+    user.tap("Thriller");
+    goBack();
+    user.tap("Copy look");
+    goBack();
+    user.tap("Select");
+    user.tap("Paste look");  // nothing is chosen yet
+    CHECK(!user.sees("Paste the look"));
+    user.tap("All");
+    CHECK(user.sees("3 chosen"));
+    user.tap("Paste look");
+    CHECK(user.sees("Filter") && user.sees("Mask (none)") && user.sees("Paste to 3 clips"));
+    user.tap("Paste to 3 clips");
+    user.app.onPause();
+    timeline::Project saved;
+    CHECK(user.device.store.load(user.device.store.list().front().id, saved).ok());
+    CHECK_EQ(size_t{3}, saved.main().clips.size());
+    for (const timeline::Clip& clip : saved.main().clips) CHECK_EQ(std::string("thriller"), clip.look.filter.id);
+}
+
+TEST(several_clips_are_changed_at_once) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}, {"content://2", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:20"));
+    const auto saved = [&] {
+        user.app.onPause();
+        timeline::Project project;
+        CHECK(user.device.store.load(user.device.store.list().front().id, project).ok());
+        return project;
+    };
+    user.tap("Select");
+    user.tap("All");
+    user.tap("Levels");
+    CHECK(user.sees("Volume") && user.sees("Opacity"));
+    user.tap("Opacity");  // its name does nothing
+    user.tap("100%");     // the last one there is: that of the opacity
+    for (int i = 0; i < 4; i++) user.app.onKey(Key::Backspace);
+    user.app.onText("25");
+    user.app.onKey(Key::Enter);
+    user.look();
+    CHECK(user.sees("25%"));
+    user.app.onKey(Key::Back);
+    user.look();
+    CHECK(user.sees("2 chosen"));
+    user.tap("Lock");
+    timeline::Project project = saved();
+    for (const timeline::Clip& clip : project.main().clips) CHECK(clip.locked && clip.look.transform.opacity.at(0) == 0.25f && clip.sound.volume.at(0) == 1);
+    user.tap("Lock");
+    user.tap("Duplicate");
+    CHECK(user.sees("2 chosen") && user.sees("0:00.0 / 0:40"));
+    project = saved();
+    CHECK_EQ(size_t{4}, project.main().clips.size());
+    for (const timeline::Clip& clip : project.main().clips) CHECK(!clip.locked);
+}
+
 TEST(a_shape_is_made_point_by_point) {
     User user;
     user.beginProject();
@@ -1014,7 +1084,7 @@ TEST(layers_are_put_into_a_group_and_edited_inside) {
     user.tap("Star");
     user.app.onKey(Key::Back);
     user.look();
-    user.tap("Group");
+    user.tap("Select");
     CHECK(user.sees("1 chosen"));
     user.tap("Group");
     CHECK(user.sees("Ungroup"));

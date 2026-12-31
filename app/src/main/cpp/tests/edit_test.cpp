@@ -8,7 +8,9 @@
 #include "edit/drawing.h"
 #include "edit/editor.h"
 #include "edit/markers.h"
+#include "edit/look_parts.h"
 #include "edit/reversal.h"
+#include "edit/several.h"
 #include "edit/snapping.h"
 #include "samples.h"
 
@@ -335,7 +337,7 @@ TEST(any_mix_of_edits_leaves_a_sound_project) {
             for (const Clip& clip : track.clips) ids.push_back(clip.id);
         }
         const Micros at = static_cast<Micros>(random(40'000)) * 1000;
-        const uint32_t what = ids.size() > 25 ? 0 : random(14);
+        const uint32_t what = ids.size() > 25 ? 0 : random(17);
         if (ids.empty() || what == 1) insertIntoMain(project, file, at);
         else if (what == 2) addMedia(project, random(2) == 0 ? file : song, at);
         else if (what == 3) addClip(project, words("a b c"), at, 2 * kSecond);
@@ -351,6 +353,14 @@ TEST(any_mix_of_edits_leaves_a_sound_project) {
             if (what == 10 && main) reorder(project, id, at);
             if (what == 11 && !main) moveTo(project, id, at, static_cast<int>(random(5)) - 2);
             if (what == 12) (void)freezeFrame(project, id, at, kSecond);
+            if (what >= 14) {
+                std::vector<ClipId> some{id};
+                for (const ClipId other : ids) {
+                    if (other != id && random(3) == 0) some.push_back(other);
+                }
+                if (what == 16) (void)duplicateTogether(project, some);
+                else moveTogether(project, some, id, at);
+            }
             if (what == 13) (void)(main ? liftToOverlay(project, id) : dropToMain(project, id));
         }
         if (!isSound(project)) {
@@ -359,6 +369,82 @@ TEST(any_mix_of_edits_leaves_a_sound_project) {
             return;
         }
     }
+}
+
+TEST(chosen_clips_move_with_the_one_that_is_held) {
+    samples::ThreeClips s;
+    Project project = s.project;
+    const ClipId a = addClip(project, words("a"), 2 * kSecond, kSecond), b = addClip(project, words("b"), 5 * kSecond, kSecond);
+    project.clip(a)->follow = project.clip(b)->follow = timeline::Follow::Never;
+    const Project before = project;
+    moveTogether(project, {a, b}, b, 9 * kSecond);
+    CHECK_EQ(6 * kSecond, project.clip(a)->start);
+    CHECK_EQ(9 * kSecond, project.clip(b)->start);
+    moveTogether(project, {a, b}, b, 0);  // the first of them stops all
+    CHECK_EQ(Micros{0}, project.clip(a)->start);
+    CHECK_EQ(3 * kSecond, project.clip(b)->start);
+
+    // On the main track they go one after the other, and take along what is chosen with them.
+    project = before;
+    const std::vector<Clip> main = project.main().clips;
+    const Micros length = main[0].duration;
+    moveTogether(project, {main[0].id, a}, main[0].id, project.duration());
+    CHECK(project.main().clips.back().id == main[0].id);
+    CHECK_EQ(project.duration() - length + 2 * kSecond, project.clip(a)->start);
+    CHECK_EQ(5 * kSecond, project.clip(b)->start);
+    CHECK(isSound(project));
+}
+
+TEST(copies_of_several_clips_keep_their_distances) {
+    samples::ThreeClips s;
+    Project project = s.project;
+    const ClipId over = addClip(project, words("a"), kSecond, kSecond);
+    const Clip first = project.main().clips[0];
+    const std::vector<ClipId> copies = duplicateTogether(project, {first.id, over});
+    CHECK_EQ(size_t{2}, copies.size());
+    CHECK_EQ(size_t{4}, project.main().clips.size());
+    CHECK(project.main().clips[1].content == first.content && project.main().clips[1].id != first.id);
+    for (const ClipId id : copies) {
+        if (project.trackOf(id)->kind == TrackKind::Text) CHECK_EQ(first.duration + kSecond, project.clip(id)->start);
+    }
+    CHECK_EQ(kSecond, project.clip(over)->start);
+    CHECK(isSound(project));
+}
+
+TEST(a_level_of_several_clips_keeps_their_movement) {
+    samples::ThreeClips s;
+    Project project = s.project;
+    const ClipId still = project.main().clips[0].id, moves = project.main().clips[1].id;
+    timeline::Animated& opacity = project.clip(moves)->look.transform.opacity;
+    opacity.addKey({0, 0, {}});
+    opacity.addKey({kSecond, 1, {}});
+    setTogether(project, {still, moves}, Level::Opacity, 0.5f);
+    CHECK_EQ(0.5f, project.clip(still)->look.transform.opacity.at(0));
+    CHECK_EQ(0.0f, project.clip(moves)->look.transform.opacity.at(0));
+    CHECK_EQ(0.5f, project.clip(moves)->look.transform.opacity.at(kSecond));
+    const ClipId text = addClip(project, words("a"), 0, kSecond);
+    CHECK(levelOf(project, *project.clip(text), Level::Volume) == nullptr);
+}
+
+TEST(only_the_wanted_parts_of_a_look_are_given) {
+    samples::ThreeClips s;
+    Project project = s.project;
+    const auto entryOf = [](LookPart part) -> const LookPartEntry& { return *std::find_if(lookParts().begin(), lookParts().end(), [part](const LookPartEntry& e) { return e.part == part; }); };
+    Clip& from = project.main().clips[0];
+    Clip& to = project.main().clips[1];
+    from.look.filter.id = "pastel";
+    from.look.transform.x = 0.3f;
+    from.look.transform.opacity = 0.4f;
+    from.look.effects = {timeline::EffectUse{.id = "blur", .from = to.duration + kSecond, .to = to.duration + 2 * kSecond}};
+    CHECK(isSet(entryOf(LookPart::Filter), from) && !isSet(entryOf(LookPart::Filter), to) && !isSet(entryOf(LookPart::Mask), from));
+    entryOf(LookPart::Place).give(from, to);
+    CHECK_EQ(0.3f, to.look.transform.x.at(0));
+    CHECK_EQ(1.0f, to.look.transform.opacity.at(0));
+    CHECK(to.look.filter.id.empty());
+    entryOf(LookPart::Effects).give(from, to);
+    CHECK(to.look.effects.size() == 1 && to.look.effects[0].from == 0 && to.look.effects[0].to == 0);
+    const ClipId text = addClip(project, words("a"), 0, kSecond);
+    CHECK(!entryOf(LookPart::Filter).fits(project, *project.clip(text)) && entryOf(LookPart::Text).fits(project, *project.clip(text)));
 }
 
 TEST(parts_are_cut_out_of_the_main_track) {

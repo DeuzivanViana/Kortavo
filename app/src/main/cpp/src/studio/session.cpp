@@ -121,6 +121,11 @@ void Session::stopChoosing() {
 
 bool Session::isChosen(timeline::ClipId clip) const { return std::find(chosen_.begin(), chosen_.end(), clip) != chosen_.end(); }
 
+std::vector<timeline::ClipId> Session::targets() const {
+    if (choosing_) return chosen_;
+    return selected() == nullptr ? std::vector<timeline::ClipId>{} : std::vector{selection_};
+}
+
 bool Session::mayMove(timeline::ClipId clip) {
     if (!project().isLocked(clip)) return true;
     tools_.tick();

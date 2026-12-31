@@ -6,6 +6,7 @@
 
 #include "edit/markers.h"
 #include "edit/operations.h"
+#include "edit/several.h"
 #include "edit/points.h"
 #include "edit/snapping.h"
 #include "timeline/properties.h"
@@ -17,6 +18,7 @@ namespace {
 
 using timeline::Clip;
 using timeline::ClipId;
+using timeline::Project;
 using timeline::Track;
 using timeline::TrackKind;
 
@@ -355,19 +357,26 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
             p.icon(mark, Icon::Lock, color::onPicture, 11);
         }
     }
-    if (session_.choosing()) return drawChoice(p, rect, clip.id);
+    if (session_.choosing()) return drawChoice(p, rect, clip, track.kind == TrackKind::Main);
     p.onTap(rect, [this, id = clip.id] {
         glide_ = 0;
         const bool again = session_.selection() == id;
         session_.select(id);
         if (again) actions_.openClip();
     });
-    p.onHold(rect, {.begin = [this, id = clip.id, onMain = track.kind == TrackKind::Main, start = clip.start](Point at) {
+    noteCarry(p, rect, clip, track.kind == TrackKind::Main);
+}
+
+// Held, a clip follows the finger, and while several are chosen all of them do.
+void TimelineView::noteCarry(Painter& p, const Rect& rect, const Clip& clip, bool onMain) {
+    p.onHold(rect, {.begin = [this, id = clip.id, onMain, start = clip.start](Point at) {
                         session_.pause();
-                        session_.select(id);
+                        const bool together = session_.choosing();
+                        if (together && !session_.isChosen(id)) session_.toggleChosen(id);
+                        if (!together) session_.select(id);
                         if (!session_.mayMove(id)) return;
                         session_.tools().tick();
-                        carried_ = Carried{id, onMain, timeAt(at.x) - start, at.y, at};
+                        carried_ = Carried{id, onMain, together, timeAt(at.x) - start, at.y, at};
                     },
                     .move = [this](Point at, Point) {
                         if (!carried_) return;
@@ -381,8 +390,9 @@ void TimelineView::drawClip(Painter& p, const Rect& rect, const Clip& clip, cons
                     }});
 }
 
-// While several are chosen a tap takes a clip in or out, and none is moved.
-void TimelineView::drawChoice(Painter& p, const Rect& rect, ClipId id) {
+// While several are chosen a tap takes a clip in or out.
+void TimelineView::drawChoice(Painter& p, const Rect& rect, const Clip& clip, bool onMain) {
+    const ClipId id = clip.id;
     const bool on = session_.isChosen(id);
     if (on) p.canvas.outline(rect, color::accent, p.u(radius::small), p.u(2));
     else p.canvas.fill(rect, color::dim, p.u(radius::small));
@@ -397,6 +407,7 @@ void TimelineView::drawChoice(Painter& p, const Rect& rect, ClipId id) {
         glide_ = 0;
         session_.toggleChosen(id);
     });
+    noteCarry(p, rect, clip, onMain);
 }
 
 void TimelineView::drawPictures(Painter& p, const Rect& rect, const Clip& clip, const timeline::Asset& asset) {
@@ -503,6 +514,7 @@ void TimelineView::carry(Painter& p) {
 void TimelineView::moveCarried() {
     const ClipId id = carried_->clip;
     const Micros under = timeAt(carried_->finger.x);
+    if (carried_->withChosen) return moveChosen(under);
     if (carried_->onMain) {
         session_.drag([&](timeline::Project& project) {
             edit::reorder(project, id, under);
@@ -518,6 +530,27 @@ void TimelineView::moveCarried() {
     const int lanes = static_cast<int>(std::lround((carried_->finger.y - carried_->startY) / ((heightOf(track->kind) + kLaneGap) * unit_)));
     session_.drag([&](timeline::Project& project) {
         edit::moveTo(project, id, snap.time, lanes);
+        return Status::success();
+    });
+}
+
+void TimelineView::moveChosen(Micros under) {
+    const ClipId id = carried_->clip;
+    const Clip* clip = session_.project().clip(id);
+    if (clip == nullptr) return;
+    std::vector<ClipId> clips = session_.chosen();
+    std::erase_if(clips, [this](ClipId one) { return session_.project().isLocked(one); });
+    Micros start = under;
+    if (!carried_->onMain) {
+        // Those that go along are nothing to stick to.
+        Project others = session_.project();
+        for (Track& track : others.tracks) std::erase_if(track.clips, [&](const Clip& one) { return one.id != id && std::find(clips.begin(), clips.end(), one.id) != clips.end(); });
+        const edit::Snap snap = edit::snapClip(edit::snapTargets(others, id, session_.playhead()), std::max<Micros>(under - carried_->grab, 0), clip->duration, snapReach());
+        showGuide(snap.target);
+        start = snap.time;
+    }
+    session_.drag([&](Project& project) {
+        edit::moveTogether(project, clips, id, start);
         return Status::success();
     });
 }

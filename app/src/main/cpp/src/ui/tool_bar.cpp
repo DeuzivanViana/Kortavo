@@ -1,9 +1,11 @@
 #include "ui/tool_bar.h"
 
+#include <algorithm>
 #include <span>
 
 #include "edit/groups.h"
 #include "edit/operations.h"
+#include "edit/several.h"
 #include "studio/importer.h"
 #include "studio/leveling.h"
 #include "studio/reversal.h"
@@ -27,6 +29,7 @@ struct Selected {
     const Project& project;
     const Clip& clip;
     TrackKind track;
+    bool canPaste = false;  // the look of another clip was copied
 
     const timeline::Asset* asset() const {
         const auto* media = clip.as<timeline::MediaContent>();
@@ -47,7 +50,7 @@ struct Selected {
 struct Tool {
     Icon icon;
     std::string_view label;
-    bool (*fits)(const Selected&);  // null: always
+    bool (*fits)(const Selected&);  // null: always. While several are chosen, nothing is selected and none is asked.
     void (*run)(Desk&);
 };
 
@@ -182,13 +185,26 @@ void toggleLink(Desk& desk) {
     session.say(session.project().linked ? "What lies over a main clip moves with it" : "Main clips now move alone");
 }
 
-// ---------------------------------------------------------------- groups
+void copyLook(Desk& desk) {
+    Session& session = desk.session();
+    session.copyLook(*session.selected());
+    session.say("Copied. Select another clip, or several, and tap Paste look");
+}
+
+void pasteLook(Desk& desk) {
+    Session& session = desk.session();
+    if (!session.copiedLook()) return session.say("Select one clip and tap Copy look first");
+    if (session.targets().empty()) return session.say("Tap the clips that shall get the look first");
+    desk.open(panels::pasteLook(desk));
+}
+
+// ---------------------------------------------------------------- several clips, and groups
 
 void choose(Desk& desk) {
     Session& session = desk.session();
     const timeline::ClipId first = session.selection();
     session.startChoosing(first == timeline::ClipId::None ? std::vector<timeline::ClipId>{} : std::vector{first});
-    session.say("Tap the layers that belong together");
+    session.say("Tap clips to choose them. Hold one of them to move all");
 }
 
 void rename(Desk& desk) {
@@ -224,6 +240,30 @@ void removeChosen(Desk& desk) {
     if (locked > 0) session.say("Locked layers were kept");
 }
 
+void openLevels(Desk& desk) {
+    if (desk.session().chosen().empty()) return desk.session().say("Tap the clips first");
+    desk.open(panels::levels(desk));
+}
+
+void duplicateChosen(Desk& desk) {
+    Session& session = desk.session();
+    if (session.chosen().empty()) return session.say("Tap the clips first");
+    std::vector<timeline::ClipId> copies;
+    session.change([&](Project& project) { copies = edit::duplicateTogether(project, session.chosen()); });
+    session.startChoosing(copies);
+    session.say("The copies are chosen now. Hold one to move all of them");
+}
+
+// Unlocks when there is none left to lock.
+void lockChosen(Desk& desk) {
+    Session& session = desk.session();
+    const std::vector<timeline::ClipId>& clips = session.chosen();
+    if (clips.empty()) return session.say("Tap the clips first");
+    const bool lock = !std::all_of(clips.begin(), clips.end(), [&](timeline::ClipId id) { return session.project().clip(id)->locked; });
+    session.change([&](Project& project) { edit::lockTogether(project, clips, lock); });
+    session.say(lock ? "Locked: they stay as they lie until you unlock them" : "Unlocked");
+}
+
 void chooseWhere(Desk& desk, bool atPlayhead) {
     Session& session = desk.session();
     std::vector<timeline::ClipId> clips;
@@ -257,7 +297,7 @@ constexpr Tool kProjectTools[] = {
     {Icon::Filter, "Filters", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, nullptr, panels::filter); }},
     {Icon::Adjust, "Adjust", nullptr, [](Desk& desk) { add(desk, timeline::EffectContent{}, nullptr, panels::adjust); }},
     {Icon::Background, "Backgrounds", nullptr, openPanel<panels::backdrops>},
-    {Icon::Group, "Group", nullptr, choose},
+    {Icon::Select, "Select", nullptr, choose},
     {Icon::Link, "Link", nullptr, toggleLink},
     {Icon::Settings, "Utilities", nullptr, openPanel<panels::utilities>},
 };
@@ -272,7 +312,9 @@ constexpr Tool kClipTools[] = {
     {Icon::Unlock, "Unlock", [](const Selected& s) { return s.project.isLocked(s.clip.id); }, toggleLock},
     {Icon::Link, "Link", [](const Selected& s) { return s.track != TrackKind::Main && !s.project.follows(s.clip.id); }, toggleFollow},
     {Icon::Unlink, "Unlink", [](const Selected& s) { return s.project.follows(s.clip.id); }, toggleFollow},
-    {Icon::Group, "Group", nullptr, choose},
+    {Icon::Select, "Select", nullptr, choose},
+    {Icon::Brush, "Copy look", [](const Selected& s) { return s.hasLook(); }, copyLook},
+    {Icon::Paste, "Paste look", [](const Selected& s) { return s.canPaste; }, pasteLook},
     {Icon::Edit, "Write", [](const Selected& s) { return s.isText(); }, openPanel<writeText>},
     {Icon::Style, "Style", [](const Selected& s) { return s.isText(); }, openPanel<styleText>},
     {Icon::Speed, "Speed", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->kind != timeline::AssetKind::Image; }, openPanel<panels::speed>},
@@ -309,6 +351,10 @@ constexpr Tool kClipTools[] = {
 // While several clips are chosen.
 constexpr Tool kChoiceTools[] = {
     {Icon::Group, "Group", nullptr, makeGroup},
+    {Icon::Duplicate, "Duplicate", nullptr, duplicateChosen},
+    {Icon::Paste, "Paste look", nullptr, pasteLook},
+    {Icon::Sliders, "Levels", nullptr, openLevels},
+    {Icon::Lock, "Lock", nullptr, lockChosen},
     {Icon::Select, "All", nullptr, [](Desk& desk) { chooseWhere(desk, false); }},
     {Icon::Split, "Here", nullptr, [](Desk& desk) { chooseWhere(desk, true); }},
     {Icon::Delete, "Delete", nullptr, removeChosen},
@@ -339,7 +385,9 @@ void ToolBar::draw(Painter& p, const Rect& rect) {
     } else if (clip == nullptr) {
         for (const Tool& tool : kProjectTools) tools.push_back(&tool);
     } else {
-        const Selected selected{session.project(), *clip, session.project().trackOf(clip->id)->kind};
+        const TrackKind track = session.project().trackOf(clip->id)->kind;
+        const bool hasLook = track != TrackKind::Audio && clip->as<timeline::CameraContent>() == nullptr;
+        const Selected selected{session.project(), *clip, track, hasLook && session.copiedLook().has_value()};
         for (const Tool& tool : kClipTools) {
             if (tool.fits == nullptr || tool.fits(selected)) tools.push_back(&tool);
         }
