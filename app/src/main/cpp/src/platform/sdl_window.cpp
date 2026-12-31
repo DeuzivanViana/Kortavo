@@ -232,11 +232,14 @@ void SdlWindow::followKeyboard(ui::App& app, const SdlPhone& phone) {
     fitToWindow(app);
 }
 
-void SdlWindow::updateKeyboard(const ui::App& app) {
-    const bool wanted = app.wantsKeyboard();
-    if (wanted == SDL_TextInputActive(window_.get())) return;
-    if (wanted) SDL_StartTextInput(window_.get());
-    else SDL_StopTextInput(window_.get());
+void SdlWindow::updateKeyboard(ui::App& app) {
+    // SDL ends the text input by itself when the user puts the keyboard away with Back.
+    const bool open = SDL_TextInputActive(window_.get()) || SDL_ScreenKeyboardShown(window_.get());
+    switch (keyboard_.next({app.wantsKeyboard(), app.takeKeyboardRequest(), open, keyboardHeight_ > 0})) {
+        case ui::Keyboard::Step::Show: SDL_StartTextInput(window_.get()); break;
+        case ui::Keyboard::Step::Hide: SDL_StopTextInput(window_.get()); break;
+        case ui::Keyboard::Step::Nothing: break;
+    }
 }
 
 }  // namespace kortavo::platform

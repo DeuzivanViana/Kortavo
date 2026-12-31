@@ -17,6 +17,7 @@
 #include "storage/project_json.h"
 #include "ui/app.h"
 #include "ui/frame_pace.h"
+#include "ui/keyboard.h"
 #include "ui/panel.h"
 #include "ui/property_view.h"
 #include "ui/theme.h"
@@ -435,6 +436,43 @@ TEST(text_goes_to_the_timeline) {
     user.app.onKey(Key::Back);
     user.look();
     CHECK(!user.app.wantsKeyboard());
+}
+
+TEST(a_keyboard_that_was_put_away_stays_away) {
+    using Step = Keyboard::Step;
+    const auto is = [](Keyboard& keyboard, Step step, const Keyboard::State& now) { return keyboard.next(now) == step; };
+    Keyboard keyboard;
+    CHECK(is(keyboard, Step::Nothing, {false, false, false, false}));
+    CHECK(is(keyboard, Step::Show, {true, false, false, false}));
+    CHECK(is(keyboard, Step::Nothing, {true, true, true, false}));  // on its way: a finger on the text changes nothing
+    CHECK(is(keyboard, Step::Nothing, {true, false, true, true}));
+    // With Back, which ends the text input; it slides out for a while.
+    for (const bool covers : {true, true, false, false}) CHECK(is(keyboard, Step::Nothing, {true, false, false, covers}));
+    CHECK(is(keyboard, Step::Show, {true, true, false, false}));
+    // With its own button, which leaves the text input on.
+    CHECK(is(keyboard, Step::Nothing, {true, false, true, true}));
+    for (int i = 0; i < 3; i++) CHECK(is(keyboard, Step::Nothing, {true, false, true, false}));
+    CHECK(is(keyboard, Step::Hide, {true, true, true, false}));
+    CHECK(is(keyboard, Step::Nothing, {true, false, true, false}));
+    CHECK(is(keyboard, Step::Show, {true, false, false, false}));
+    CHECK(is(keyboard, Step::Hide, {false, false, true, true}));
+    // Another text: it comes by itself again.
+    CHECK(is(keyboard, Step::Nothing, {false, false, false, false}));
+    CHECK(is(keyboard, Step::Show, {true, false, false, false}));
+}
+
+TEST(a_finger_on_the_text_asks_for_the_keyboard) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    user.tap("Text");
+    user.app.takeKeyboardRequest();
+    user.look();
+    CHECK(!user.app.takeKeyboardRequest());
+    user.tap("Type here");
+    CHECK(user.app.takeKeyboardRequest() && !user.app.takeKeyboardRequest());
 }
 
 TEST(the_look_is_chosen_in_the_settings) {

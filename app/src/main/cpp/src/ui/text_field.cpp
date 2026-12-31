@@ -85,7 +85,8 @@ void TextField::draw(Painter& p, const Rect& rect, std::string_view hint) {
             p.canvas.fill({x, top + static_cast<float>(caretLine) * lineHeight, p.u(1.6f), lineHeight}, color::accent, 0);
         }
     }
-    p.onTouch(rect, [this, lines, inner, top, lineHeight, canvas = &p.canvas](Point at) {
+    p.onTouch(rect, [this, lines, inner, top, lineHeight, canvas = &p.canvas, type = p.type](Point at) {
+        if (type) type();
         const auto row = static_cast<size_t>(std::clamp((at.y - top) / lineHeight, 0.0f, static_cast<float>(lines.size() - 1)));
         const Line& line = lines[row];
         if (line.to > text_.size()) return;

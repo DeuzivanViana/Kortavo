@@ -70,6 +70,9 @@ public:
     // Tells something in a line over the screen. Empty where nobody reads it.
     std::function<void(std::string)> say;
 
+    // Brings the keyboard back when the user has put it away. Empty where there is none.
+    std::function<void()> type;
+
     float u(float units) const { return units * view.unit * density_.scale; }
     // The font that takes the place of `wanted` here.
     Font font(Font wanted) const { return wanted == Font::Body ? density_.body : wanted; }

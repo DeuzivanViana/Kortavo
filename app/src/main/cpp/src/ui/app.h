@@ -38,6 +38,8 @@ public:
     bool limitsFrames() const { return tools_.preferences.get().sixtyFrames; }
     bool isRunning() const { return running_; }
     bool wantsKeyboard() const;
+    // Whether the user touched what is typed in since the last call.
+    bool takeKeyboardRequest() { return std::exchange(asksKeyboard_, false); }
 
     // ---------------------------------------------------------------- Host
     void openProject(const std::string& id) override;
@@ -84,7 +86,7 @@ private:
     uint64_t messageUntil_ = 0, now_ = 0, lastDraw_ = 0;
     float nextFrame_ = 0;
     std::optional<std::pair<bool, Color>> bars_;  // as the phone was asked for them
-    bool running_ = true;
+    bool running_ = true, asksKeyboard_ = false;
     studio::Worker background_, worker_;  // last: their jobs end before what they use
 };
 

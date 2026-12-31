@@ -9,6 +9,7 @@
 #include "platform/sdl_phone.h"
 #include "ui/app.h"
 #include "ui/frame_pace.h"
+#include "ui/keyboard.h"
 
 namespace kortavo::platform {
 
@@ -47,13 +48,14 @@ private:
     void fitToWindow(ui::App& app);
     // What is on the screen moves above the keyboard as it comes and goes.
     void followKeyboard(ui::App& app, const SdlPhone& phone);
-    void updateKeyboard(const ui::App& app);
+    void updateKeyboard(ui::App& app);
 
     WindowHandle window_;
     SDL_GLContext context_ = nullptr;
     std::unique_ptr<GlCanvas> canvas_;
     float unit_ = 0;
     ui::Point density_{1, 1}, size_;  // pixels in a window coordinate, and all of them
+    ui::Keyboard keyboard_;
     int keyboardHeight_ = 0;
     uint64_t keyboardLookedAt_ = 0;
     ui::FrameLimit limit_;

@@ -93,6 +93,7 @@ void App::draw(Canvas& canvas, uint64_t now) {
     Painter p(canvas, touch_, view_, static_cast<double>(now) / 1000.0, elapsed);
     p.say = [this](std::string text) { say(std::move(text)); };
     p.ask = [this](const std::string& title, const std::string& text, std::function<void(const std::string&)> answer) { ask(Dialog::prompt(title, text, "Set", std::move(answer))); };
+    p.type = [this] { asksKeyboard_ = true; };
     theme::now = theme::named(tools_.preferences.get().theme, tools_.phone.prefersDark());
     updateSystemBars();
     canvas.fill(view_.screen, color::background, 0);
@@ -192,6 +193,7 @@ void App::goHome() { show(std::make_unique<HomeScreen>(*this)); }
 void App::ask(Dialog dialog) {
     closeDialog();
     dialog_ = std::make_unique<Dialog>(std::move(dialog));
+    asksKeyboard_ = dialog_->field.has_value();
 }
 
 void App::closeDialog() {
