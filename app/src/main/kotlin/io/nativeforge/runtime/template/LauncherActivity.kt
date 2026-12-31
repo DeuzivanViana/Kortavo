@@ -58,13 +58,16 @@ class LauncherActivity : Activity() {
         }
     }
 
+    /** Asked for by [PhoneGallery] when the user wants to add something, and by the program at the first export, not at the start. */
+    private fun isAskedLater(permission: String) = permission == NOTIFICATIONS || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && permission in PhoneGallery.permissions
+
     /** Declared permissions not granted yet. Normal ones are granted at install, so these are the runtime ones. */
     private fun missingPermissions(): Array<String> {
         val declared = runCatching {
             packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
         }.getOrNull() ?: emptyArray<String>()
         return declared.filter {
-            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED && isRuntime(it) && it != LATER &&
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED && isRuntime(it) && !isAskedLater(it) &&
                 !AppPermission.isObsoleteOn(it, Build.VERSION.SDK_INT, applicationInfo.targetSdkVersion)
         }.toTypedArray()
     }
@@ -124,8 +127,7 @@ class LauncherActivity : Activity() {
     private companion object {
         const val REQUEST_PERMISSIONS = 1
 
-        /** Asked for by the program when there is something to notify about. */
-        const val LATER = "android.permission.POST_NOTIFICATIONS"
+        const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
         const val KEY_ASKING = "asking_permissions"
     }
 }

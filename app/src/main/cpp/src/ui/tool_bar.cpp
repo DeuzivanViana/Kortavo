@@ -321,6 +321,7 @@ constexpr Tool kClipTools[] = {
     {Icon::Speed, "Speed", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->kind != timeline::AssetKind::Image; }, openPanel<panels::speed>},
     {Icon::Reverse, "Reverse", [](const Selected& s) { return s.isMoving(); }, [](Desk& desk) { studio::reverseClip(desk.session(), desk.host().worker()); }},
     {Icon::Steady, "Stabilize", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, openPanel<panels::steady>},
+    {Icon::Track, "Track", [](const Selected& s) { return s.isMoving() && s.isVideo(); }, [](Desk& desk) { desk.open(panels::target(desk, desk.session().selection())); }},
     {Icon::Volume, "Volume", [](const Selected& s) { return timeline::makesSound(s.project, s.clip) || (s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio); }, openPanel<panels::volume>},
     {Icon::Level, "Level", [](const Selected& s) { return s.isMedia() && s.asset() != nullptr && s.asset()->hasAudio; }, [](Desk& desk) { studio::levelVolume(desk.session(), desk.host().worker()); }},
     {Icon::Beat, "Auto beat", [](const Selected& s) { return s.track == TrackKind::Audio; }, openPanel<panels::rhythm>},
@@ -334,12 +335,13 @@ constexpr Tool kClipTools[] = {
     {Icon::Effect, "Effects", [](const Selected& s) { return s.hasLook(); }, openPanel<panels::effect>},
     {Icon::Filter, "Filters", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::filter>},
     {Icon::Adjust, "Adjust", [](const Selected& s) { return s.hasLook() && !s.isText(); }, openPanel<panels::adjust>},
+    {Icon::Pin, "Pin to", [](const Selected& s) { return s.isPicture() && s.track != TrackKind::Main; }, openPanel<panels::follow>},
     {Icon::Scene, "3D space", [](const Selected& s) { return s.isPicture() && s.track != TrackKind::Caption; }, openPanel<panels::scene>},
     {Icon::Crop, "Crop", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::crop>},
     {Icon::Mask, "Mask", [](const Selected& s) { return s.isPicture() && !s.isText() && !s.isBody(); }, openPanel<panels::mask>},
     {Icon::Key, "Green screen", [](const Selected& s) { return (s.isMedia() || s.isGroup()) && s.isPicture(); }, openPanel<panels::chromaKey>},
     {Icon::Blend, "Blend", [](const Selected& s) { return s.isPicture(); }, openPanel<panels::blend>},
-    {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, [](Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Replacement); }},
+    {Icon::Replace, "Replace", [](const Selected& s) { return s.isMedia() && s.isPicture(); }, openPanel<panels::replaceMedia>},
     {Icon::Freeze, "Freeze", [](const Selected& s) { return s.isVideo(); }, freeze},
     {Icon::Detach, "Take sound", [](const Selected& s) { return s.isVideo() && timeline::makesSound(s.project, s.clip); }, detach},
     {Icon::Lift, "To overlay", [](const Selected& s) { return s.track == TrackKind::Main && s.isPicture(); }, displace<edit::liftToOverlay>},
@@ -362,8 +364,7 @@ constexpr Tool kChoiceTools[] = {
 
 }  // namespace
 
-void importMedia(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Main); }
-void importOverlay(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Overlay); }
+void importFiles(Desk& desk, ImportAs as) { pickInto(desk, PickKind::Visuals, as); }
 void addBodies(Desk& desk) { pickInto(desk, PickKind::Bodies, ImportAs::Body); }
 void dressBody(Desk& desk) { pickInto(desk, PickKind::Visuals, ImportAs::Skin); }
 

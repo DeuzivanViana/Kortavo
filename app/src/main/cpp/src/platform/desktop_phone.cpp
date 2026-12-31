@@ -6,6 +6,7 @@
 #include <filesystem>
 
 #include "base/files.h"
+#include "platform/desktop_gallery.h"
 #include "platform/sdl_phone.h"
 
 namespace kortavo::platform {
@@ -26,12 +27,16 @@ public:
 
     Status saveAs(const std::string& path) override { return Status::failure("It is at " + path); }
     Status share(const std::string&) override { return Status::failure("Sharing needs a phone"); }
+    studio::Gallery* gallery() override { return &gallery_; }
     void tick() override {}
     Status download(const std::string& address, const std::string& path, Progress&) override {
         // Only addresses of the program itself come here.
         const std::string command = "curl -fsSL -o '" + path + "' '" + address + "'";
         return std::system(command.c_str()) == 0 ? Status::success() : Status::failure("curl could not download it");
     }
+
+private:
+    DesktopGallery gallery_;
 };
 
 }  // namespace

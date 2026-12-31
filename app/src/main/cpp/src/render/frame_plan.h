@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "render/catalog.h"
+#include "render/pinning.h"
 #include "render/shape_source.h"
 #include "render/space.h"
 #include "render/steady.h"
@@ -141,6 +142,14 @@ struct FramePlan {
 };
 
 FramePlan planFrame(const timeline::Project& project, Micros time);
+
+// How the picture of this video lies on the canvas, before a camera sees it; nothing for other clips.
+std::optional<Ground> groundAt(const timeline::Project& project, const timeline::Clip& video, Micros time);
+// Where a target is on the canvas. When no clip shows it then, where the nearest one shows it last; nothing when there is
+// none at all. `clip` is preferred where more than one shows it.
+std::optional<timeline::Spot> targetAt(const timeline::Project& project, timeline::TargetId target, timeline::ClipId clip, Micros time, float calm);
+// What its pin does to a clip.
+timeline::Carry carryAt(const timeline::Project& project, const timeline::Clip& clip, Micros time);
 
 // One clip alone, to work on its green screen: as its file has it, or only what stays of it. Never in the movie.
 struct Inspection {

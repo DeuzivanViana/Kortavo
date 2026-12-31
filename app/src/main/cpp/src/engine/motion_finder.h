@@ -17,6 +17,8 @@ struct GrayPicture {
     float at(int x, int y) const { return light[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)]; }
 };
 GrayPicture grayOf(const Pixels& pixels);
+// The picture and copies of it, each half as large as the one before, down to the smallest that still says something.
+std::vector<GrayPicture> copiesOf(const GrayPicture& picture);
 
 // How far the whole picture moved from one frame to the next. What moves in front of it, such as a person, counts little.
 // No movement when the two have nothing in common, as at a cut.

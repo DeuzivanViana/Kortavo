@@ -81,12 +81,14 @@ void moveTogether(Project& project, const std::vector<ClipId>& clips, ClipId hel
 
 std::vector<ClipId> duplicateTogether(Project& project, const std::vector<ClipId>& clips) {
     std::vector<ClipId> made;
+    std::vector<std::pair<ClipId, ClipId>> twins;  // a clip and its copy
     const auto copyOf = [&](const Clip& clip) {
         Clip copy = clip;
         copy.id = project.newId<ClipId>();
         copy.locked = false;  // it still has to find its place
         renumber(project, copy);
         made.push_back(copy.id);
+        twins.emplace_back(clip.id, copy.id);
         return copy;
     };
 
@@ -113,13 +115,9 @@ std::vector<ClipId> duplicateTogether(Project& project, const std::vector<ClipId
         over.push_back({{copyOf(clip), track.kind, track.id}, leader == nullptr ? ClipId::None : leader->id, leader == nullptr ? 0 : clip.start - leader->start});
     });
 
-    std::vector<std::pair<ClipId, ClipId>> twins;  // a main clip and its copy
     if (!chosen.empty()) {
         std::vector<Clip> block;
-        for (const ClipId id : chosen) {
-            block.push_back(copyOf(*whole.clip(id)));
-            twins.emplace_back(id, block.back().id);
-        }
+        for (const ClipId id : chosen) block.push_back(copyOf(*whole.clip(id)));
         changeMain(project, [&](Track& main) {
             const auto last = std::find_if(main.clips.begin(), main.clips.end(), [&](const Clip& clip) { return clip.id == chosen.back(); });
             last->transition = {};
@@ -135,6 +133,12 @@ std::vector<ClipId> duplicateTogether(Project& project, const std::vector<ClipId
         loose.push_back(std::move(one.copy));
     }
     placeAll(project, std::move(loose));
+    // A copy goes along with what moves in the copy of the video, when that was chosen too.
+    for (const ClipId id : made) {
+        Clip& copy = *project.clip(id);
+        const auto twin = std::find_if(twins.begin(), twins.end(), [&](const auto& pair) { return copy.pin && pair.first == copy.pin.clip; });
+        if (twin != twins.end()) copy.pin.clip = twin->second;
+    }
     return made;
 }
 

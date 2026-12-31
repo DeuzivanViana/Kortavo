@@ -24,6 +24,7 @@ struct Asset {
     AssetId reversedOf = AssetId::None;
     Micros reversedStart = 0;
     SharedPath motion{};  // once it was looked for, to take the trembling out
+    std::vector<Target> targets{};  // what was followed in it, for layers to be pinned to
 
     bool operator==(const Asset&) const = default;
 };
@@ -52,6 +53,8 @@ struct Project {
 
     Micros duration() const;
     const Asset* asset(AssetId id) const;
+    const Target* target(TargetId id) const;
+    const Asset* assetOf(TargetId id) const;  // the file it is in
 
     Track& main() { return tracks.front(); }
     const Track& main() const { return tracks.front(); }

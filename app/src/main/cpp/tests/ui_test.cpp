@@ -11,6 +11,7 @@
 #include "check.h"
 #include "edit/groups.h"
 #include "edit/operations.h"
+#include "edit/pins.h"
 #include "edit/together.h"
 #include "fakes.h"
 #include "storage/project_json.h"
@@ -57,9 +58,9 @@ public:
 class User {
 public:
     fakes::Device device;
-    App app{device.tools()};
+    App app;
 
-    User() {
+    explicit User(bool hasGallery = false) : app((device.phone.hasGallery = hasGallery, device.tools())) {
         app.resize({{0, 0, 392, 830}, {0, 0, 392, 830}, 1});
         look();
     }
@@ -127,7 +128,7 @@ public:
     }
     void importMedia() {
         tap("Add media");
-        tap("Import");
+        tap("Choose files");
     }
     void openStarts() { tap(Point{196, 782}); }  // the round button has no words
     void beginProject() {
@@ -201,8 +202,8 @@ TEST(a_background_is_made_without_any_file) {
     User user;
     user.beginProject();
     user.tap("Add media");
-    CHECK(user.sees("Import") && user.sees("Create"));
-    user.tap("Create");
+    CHECK(user.sees("Phone") && user.sees("Choose files"));
+    user.tap("Backgrounds");
     CHECK(user.sees("Backgrounds") && user.sees("Surprise"));
     user.tap("Waving grid");
     CHECK(user.sees("Background") && user.sees("Distortion") && user.sees("Cells"));
@@ -228,7 +229,7 @@ TEST(a_background_that_was_edited_is_kept_for_all_projects) {
     User user;
     user.beginProject();
     user.tap("Add media");
-    user.tap("Create");
+    user.tap("Backgrounds");
     user.tap("Saved");
     CHECK(!user.sees("Save this one"));
     user.tap("Ready");
@@ -252,7 +253,7 @@ TEST(a_background_that_was_edited_is_kept_for_all_projects) {
         user.look();
     }
     user.tap("Media");
-    user.tap("Create");
+    user.tap("Backgrounds");
     user.tap("Saved");
     user.tap("Rings");
     CHECK(user.sees("Settings"));
@@ -285,22 +286,67 @@ TEST(a_panel_opened_from_another_leads_back_to_it) {
 
     goBack();  // nothing is selected
 
-    user.tap("Media");
-    user.tap("Create");
-    CHECK(user.sees("Surprise") && !user.sees("Import"));
-    goBack();
-    CHECK(user.sees("Import") && !user.sees("Surprise"));
-    // The hook at the right closes all of them.
-    user.tap("Create");
-    user.tap(Point{363, user.placeOf("Backgrounds").y});
-    CHECK(!user.sees("Surprise") && !user.sees("Import"));
     // What was chosen from is done with once something is chosen.
-    user.tap("Media");
-    user.tap("Create");
-    user.tap("Waving grid");
-    CHECK(user.sees("Distortion"));
+    user.tap("Shapes");
+    user.tap("Star");
+    CHECK(user.sees("Copies"));
     goBack();
-    CHECK(!user.sees("Surprise") && !user.sees("Distortion") && !user.sees("Import"));
+    CHECK(!user.sees("Copies") && !user.sees("Draw freely"));
+    goBack();
+
+    user.tap("Utilities");
+    user.tap("Captions");
+    CHECK(user.sees("Motion") && !user.sees("Frame back"));
+    goBack();
+    CHECK(user.sees("Frame back") && !user.sees("Motion"));
+    // The hook at the right closes all of them.
+    user.tap("Captions");
+    user.tap(Point{363, user.placeOf("Captions").y});
+    CHECK(!user.sees("Frame back") && !user.sees("Motion"));
+}
+
+TEST(videos_and_photos_of_the_phone_are_added_from_the_app) {
+    User user(true);
+    studio::GalleryItem video{"content://video/1", "video.mp4", "Camera", true, 83 * kSecond}, photo{"content://photo/2", "photo.jpg", "Trip", false, 0};
+    user.device.phone.pictures.items = {photo, video};
+    user.beginProject();
+    user.tap("Add media");
+    CHECK(user.sees("Allow") && !user.sees("Recent"));
+    user.device.phone.pictures.answer = studio::GalleryAccess::Some;
+    user.tap("Allow");
+    user.app.onReturn();
+    CHECK(user.waitsFor("1:23"));
+    CHECK(user.sees("Allow more") && user.sees("Trip"));
+    user.tap("Photos");
+    CHECK(!user.sees("1:23"));
+    user.tap("Camera");
+    user.tap("1:23");
+    CHECK(user.sees("Add 1"));
+    user.tap("1:23");
+    CHECK(!user.sees("Add 1"));
+    user.tap("1:23");
+    user.tap("Add 1");
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    CHECK(!user.sees("Allow more"));
+}
+
+TEST(only_what_is_seen_of_the_gallery_is_brought) {
+    User user(true);
+    fakes::FakeGallery& gallery = user.device.phone.pictures;
+    gallery.allowed = studio::GalleryAccess::All;
+    for (int i = 0; i < 20'000; i++) gallery.items.push_back({"content://photo/" + std::to_string(i), "photo.jpg", "Camera", i == 0, i == 0 ? 5 * kSecond : 0});
+    user.beginProject();
+    user.tap("Add media");
+    CHECK(user.waitsFor("0:05"));
+    for (int i = 0; i < 100; i++) {
+        user.look();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(gallery.pictures > 8 && gallery.pictures < 40);
+    // It goes on being the same after the user was away, until something is new.
+    user.app.onReturn();
+    user.look();
+    CHECK(user.sees("0:05"));
 }
 
 TEST(an_empty_project_tells_what_is_missing_in_a_message) {
@@ -1317,6 +1363,41 @@ TEST(a_shape_is_made_point_by_point) {
     CHECK(user.sees("Edit points"));
 }
 
+TEST(a_text_is_pinned_to_what_moves_in_a_video) {
+    User user;
+    timeline::Project project;
+    const auto video = edit::addAsset(project, samples::video());
+    edit::insertIntoMain(project, video, 0);
+    const auto text = edit::addClip(project, timeline::TextContent{.text = "Hello"}, 0, 5 * kSecond);
+    timeline::TargetPath path;
+    for (int i = 0; i < 300; i++) path.spots.push_back({static_cast<float>(i) / 1000, 0});
+    edit::addTarget(project, video, 0.2f, 0.2f, path);
+    std::string id;
+    CHECK(user.device.store.create(project, id).ok());
+    user.app.openProject(id);
+    user.look();
+    user.tap("Hello");
+    user.tap("Pin to");
+    CHECK(!user.sees("Position"));
+    user.tap("Target 1");
+    for (const char* choice : {"Position", "Size", "Rotation", "Hide while it is out of sight"}) CHECK(user.sees(choice));
+    user.tap("Size");
+    user.tap("Track something new");
+    CHECK(user.sees("Track it"));
+    user.swipe({196, 200}, {230, 220});  // the box, not the text
+    user.tap("Track it");  // a video of one color
+    CHECK(user.waitsFor("There is too little to see in the box"));
+    user.tap("Target 1");
+    CHECK(user.sees("Correct from here"));
+    user.app.onPause();
+    fakes::finish(user.app.background());
+    timeline::Project read;
+    CHECK(user.device.store.load(id, read).ok());
+    const timeline::Clip& pinned = *read.clip(text);
+    CHECK(pinned.pin && pinned.pin.place && pinned.pin.size && !pinned.pin.turn);
+    CHECK_EQ(0.0f, pinned.look.transform.x.base());
+}
+
 TEST(layers_are_put_into_a_group_and_edited_inside) {
     User user;
     user.beginProject();
@@ -1352,6 +1433,13 @@ void checkSound(const std::vector<timeline::Track>& tracks) {
 }
 
 // Something of every kind.
+// Goes to the right and grows.
+timeline::TargetPath somePath() {
+    timeline::TargetPath path;
+    for (int i = 0; i < 300; i++) path.spots.push_back({static_cast<float>(i) / 1000, 0, 1 + static_cast<float>(i) / 300, static_cast<float>(i) / 10, i % 100 < 90});
+    return path;
+}
+
 timeline::Project fullProject() {
     timeline::Project project;
     const auto video = edit::addAsset(project, samples::video()), music = edit::addAsset(project, samples::music());
@@ -1365,6 +1453,11 @@ timeline::Project fullProject() {
     edit::addClip(project, timeline::ModelContent{}, 0, 3 * kSecond);
     edit::addClip(project, timeline::CameraContent{}, 0, 3 * kSecond);
     (void)edit::makeGroup(project, {over, text}, "Group 1", nullptr);
+    const auto pinned = edit::addClip(project, timeline::TextContent{.text = "Pinned"}, 5 * kSecond, 3 * kSecond);
+    const auto target = edit::addTarget(project, video, 0.2f, 0.3f, somePath());
+    timeline::Pin& pin = project.clip(pinned)->pin;
+    pin.target = target;
+    pin.size = pin.turn = true;
     return project;
 }
 

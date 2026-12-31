@@ -18,7 +18,7 @@ constexpr float kProgressEvery = 0.08f;
 }  // namespace
 
 App::App(studio::Tools tools)
-    : tools_(std::move(tools)), samples_(tools_.graphics, tools_.wake), background_(tools_.wake), worker_(tools_.wake) {
+    : tools_(std::move(tools)), samples_(tools_.graphics, tools_.wake), gallery_(tools_.phone.gallery(), tools_.wake), background_(tools_.wake), worker_(tools_.wake) {
     screen_ = std::make_unique<HomeScreen>(*this);
 }
 
@@ -53,11 +53,13 @@ void App::onPause() {
     gestures_.onPointer(PointerAction::Cancel, {}, now_);  // nobody will tell that the finger is gone
     gestures_.onPinchEnd();
     screen_->onPause();
+    gallery_.forgetAll();
     samples_.forgetAll();  // out of sight, a program with little in memory is the last to be ended
 }
 
 void App::onLowMemory() {
     samples_.forgetUnseen();
+    gallery_.forgetUnseen();
     screen_->onLowMemory();
 }
 

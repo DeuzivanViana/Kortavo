@@ -128,13 +128,14 @@ Sound goes through `audio::Mixer`, for the loudspeaker and for the file. While p
 | one that closes | ends decoders nobody needs, which takes a phone a moment |
 | two for thumbnails, one for waveforms | `engine::AssetPreviews`, first rough and then exact; kept in `previews/` of the project |
 | samples | the small pictures of effects and filters |
+| two for the gallery | `studio::GalleryShelf`: the list of what is on the phone, and the small pictures of what is seen; from the first look on |
 | one for light copies | `engine::LightCopies`, one video after the other; it waits while somebody works with the preview |
 | the sound's | `audio::Mixer` fills the buffer of `engine::Player`, which opens and closes the loudspeaker |
 | the loudspeaker's | takes from that buffer, and fades where there is nothing more, so that no gap clicks |
 | one that saves | `studio::Saver` writes the project |
 | one for each 3D file | `engine::ModelShelf` reads it once |
 | one for each export's notice | `studio::WorkNotice` tells the notification how far it is; the screen's thread stands still out of sight |
-| workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer |
+| workers | one job each that the user waits for, or not: exports, captions, imports, the reverser, the stabilizer, the follower |
 
 Those that are not urgent step back (`base/threads.h`), so that the finger and the sound come first.
 
@@ -149,6 +150,20 @@ Both look at a file once and keep what they found, so the preview stays quick.
   copies of several sizes, with doubt about what moves in front) and adds the movements up to a `timeline::MotionPath`.
   `render::steadyAt` smooths it at the moment that is drawn and says how to move, turn and enlarge the picture so that it follows the
   smooth path and no edge gets into sight. One uniform of the layer shader does the rest.
+
+## Pins
+
+A layer can go along with something that moves in a video. The parts know little of each other, so each can be used alone:
+
+* **Target.** `engine::TargetFollower` follows what is in a box from picture to picture: spots inside of it by Lucas and Kanade's
+  method, there and back, and what most of them agree on. Pictures of how it looked say when that went wrong, and where it is again.
+  `engine::followTarget` does it for a file, on from the chosen moment and back from it. The `timeline::Target` belongs to the
+  `Asset`: all clips of the file have it, and any number of layers can use it. `edit::correctTarget` replaces the way from a moment on.
+* **Pin.** `Clip::pin` says which target, and what the layer takes from it: place, size, rotation, whether it hides. The layer keeps
+  its own numbers, which say where it is while the target is at `Pin::from`; so keyframes and fingers work as always.
+* **Carry.** `render::carryAt` works out what a pin does at one moment, through all that is done to the video (`render::Ground`: crop,
+  stabilizer, mirror, place). Nothing is written into the project, so a layer stays with its target when the video is moved, cut or
+  slowed down. Clips are looked for on the same tracks: a pin does not reach out of a group.
 
 ## Effects
 
@@ -224,7 +239,7 @@ a finger, which starts from the same project every time. The last two are one st
 | a part of a look to copy | an entry that says which clips take it, and gives it | `edit/look_parts.cpp` |
 | something to do with several clips | a function, and a button | `edit/several.cpp`, `ui/together_panels.cpp` |
 | favorites for another list of pictures | a `Front` in its panel | `ui/panel.h`; the name in the file is in `nameOf`, `ui/panel.cpp` |
-| something to ask the phone | a method in `studio/phone.h` | both phones in `platform/`; what only Java can do goes into NativeForge's android-bridge first, or, when only Kortavo needs it, into a Kotlin object that `platform/android_class.h` calls |
+| something to ask the phone | a method in `studio/phone.h` | both phones in `platform/`; what only Java can do goes into NativeForge's android-bridge first, or into a class beside `PhoneGallery.kt`, which `platform/own_class.h` finds and `platform/android_class.h` calls |
 | a color, a corner radius | | `ui/theme.h` |
 | another theme | an entry in the file of its family; a family is a line in `kThemeFamilies` | `ui/*_themes.h`, `ui/theme.h` |
 

@@ -238,12 +238,11 @@ void Front::draw(Painter& p, const Rect& rect, const std::vector<Tile>& tiles, s
     drawSections(p, rect, host_->samples(), kind_, sections, current, scroll, use, backwards);
 }
 
-void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action, bool leadsOn) {
+void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action) {
     p.canvas.fill(row, color::raised, p.u(radius::medium));
     Rect inner = row.inset(p.u(12), p.u(7));
     p.icon(inner.cutLeft(p.u(26)), icon, color::accent);
     inner.cutLeft(p.u(12));
-    if (leadsOn) p.icon(inner.cutRight(p.u(20)), Icon::Forward, color::faint, 16);
     p.label(inner.cutTop(inner.h / 2), name);
     p.label(inner, about, Font::Small, color::muted);
     p.onTap(row, std::move(action));

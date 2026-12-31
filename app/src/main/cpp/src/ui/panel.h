@@ -29,6 +29,8 @@ public:
     virtual void onCovered() {}
     // True when one looks closely at the clip on the preview: fingers enlarge the picture there, not the clip.
     virtual bool looksClosely() const { return false; }
+    // True when it is not about the layers on the preview, which are then only seen there.
+    virtual bool leavesLayers() const { return false; }
     // What the preview shows of one clip alone while it is open.
     virtual render::Inspection inspection() const { return {}; }
     // Draws over the preview, whose movie is at `movie`, and takes its touches.
@@ -141,8 +143,8 @@ std::vector<Tile> tilesOf(const Entries& entries) {
     return tiles;
 }
 
-// One of a few ways to go on: an icon, a name and a line about it. An arrow at the end when more is chosen after it.
-void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action, bool leadsOn = false);
+// One of a few ways to go on: an icon, a name and a line about it.
+void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action);
 
 // Round colors to choose from, in a row that scrolls: a wheel that opens the panel for any other, those the user has kept,
 // and the ready ones. `pick` must stay valid as long as the panel that shows them.

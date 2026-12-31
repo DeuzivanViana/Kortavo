@@ -8,6 +8,7 @@
 #include "base/pixels.h"
 #include "base/progress.h"
 #include "base/status.h"
+#include "studio/gallery.h"
 
 namespace kortavo::studio {
 
@@ -25,6 +26,8 @@ public:
 
     // Lets the user choose files. `picked` runs later on the thread of the screen, or never when nothing was chosen.
     virtual void pick(PickKind kind, bool many, std::function<void(std::vector<PickedFile>)> picked) = 0;
+    // Its videos and photos, to show them in the program; null where there is no way to them.
+    virtual Gallery* gallery() { return nullptr; }
     // Brings a chosen file into a folder of the program. From any thread.
     virtual Status copy(const std::string& source, const std::string& path, Progress& progress) = 0;
 

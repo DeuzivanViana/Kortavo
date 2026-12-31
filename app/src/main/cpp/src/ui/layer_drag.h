@@ -32,12 +32,15 @@ public:
 private:
     // Only what is drawn has a place.
     const timeline::Clip* layer() const;
+    // So far on the canvas from where it was.
+    void go(float x, float y);
     void place(float x, float y);
     void show(std::optional<float> across, std::optional<float> down);
 
     studio::Session& session_;
     bool held_ = true;
     float x_ = 0, y_ = 0, z_ = 0;
+    timeline::Carry carry_;              // by what it is pinned to: its own numbers are not its place on the canvas then
     float closeness_ = 1;                // seen through a camera, what is near goes faster than what is far
     std::optional<render::View> view_;   // seen from aside, what follows the finger also goes into the depth
     edit::Extent across_, down_;         // as it is seen

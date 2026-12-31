@@ -26,6 +26,19 @@ const Asset* Project::asset(AssetId id) const {
     return found == assets.end() ? nullptr : &*found;
 }
 
+const Asset* Project::assetOf(TargetId id) const {
+    if (id == TargetId::None) return nullptr;
+    const auto found = std::find_if(assets.begin(), assets.end(), [id](const Asset& asset) {
+        return std::any_of(asset.targets.begin(), asset.targets.end(), [id](const Target& target) { return target.id == id; });
+    });
+    return found == assets.end() ? nullptr : &*found;
+}
+
+const Target* Project::target(TargetId id) const {
+    const Asset* asset = assetOf(id);
+    return asset == nullptr ? nullptr : &*std::find_if(asset->targets.begin(), asset->targets.end(), [id](const Target& target) { return target.id == id; });
+}
+
 const Clip* Project::clip(ClipId id) const {
     if (id == ClipId::None) return nullptr;
     for (const Track& track : tracks) {

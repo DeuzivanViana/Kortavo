@@ -32,6 +32,7 @@ bool LayerDrag::begin() {
     x_ = t.x.at(local);
     y_ = t.y.at(local);
     z_ = t.z.at(local);
+    carry_ = render::carryAt(session_.project(), *clip, session_.playhead());
     closeness_ = 1;
     across_ = {x_, 0};
     down_ = {y_, 0};
@@ -65,12 +66,13 @@ void LayerDrag::move(Point by, Along along) {
     if (view_ && view_->isTurned()) {
         const Point way{by.x / closeness_, by.y / closeness_};
         // Along an axis of the scene it goes as far as the finger does, however the camera stands.
-        if (along != Along::Free) return along == Along::X ? place(x_ + way.x, y_) : place(x_, y_ + way.y);
+        if (along != Along::Free) return along == Along::X ? go(way.x, 0) : go(0, way.y);
         const render::Vector to = view_->matrix.undone({way.x, way.y, 0});
+        const timeline::Carry::Place own = carry_.undone(to[0], to[1]);
         return session_.drag([&, id = clip->id](timeline::Project& project) {
             timeline::Clip& changed = *project.clip(id);
             const edit::Numbers numbers = edit::placeOf(changed);
-            edit::setTogether(numbers, numbers, std::array{x_ + to[0], y_ + to[1], z_ + to[2]}, session_.localTime(changed));
+            edit::setTogether(numbers, numbers, std::array{x_ + own.x, y_ + own.y, z_ + to[2]}, session_.localTime(changed));
             return Status::success();
         });
     }
@@ -79,7 +81,12 @@ void LayerDrag::move(Point by, Along along) {
     const edit::Snap across = along == Along::Y ? edit::Snap{} : edit::snapped({across_.middle + by.x, across_.half}, uprights_, kReach);
     const edit::Snap down = along == Along::X ? edit::Snap{} : edit::snapped({down_.middle + by.y, down_.half}, levels_, kReach);
     show(across.line, down.line);
-    place(x_ + (by.x + across.by) / closeness_, y_ + (by.y + down.by) / closeness_);
+    go((by.x + across.by) / closeness_, (by.y + down.by) / closeness_);
+}
+
+void LayerDrag::go(float x, float y) {
+    const auto [ownX, ownY] = carry_.undone(x, y);
+    place(x_ + ownX, y_ + ownY);
 }
 
 void LayerDrag::place(float x, float y) {
@@ -106,12 +113,13 @@ void LayerDrag::show(std::optional<float> across, std::optional<float> down) {
 
 void LayerDrag::pinch(const Pinch& pinch, float whole) {
     if (layer() == nullptr || session_.project().isLocked(session_.selection())) return;
+    const auto way = render::carryAt(session_.project(), *layer(), session_.playhead()).undone((pinch.to.x - pinch.from.x) / whole, (pinch.to.y - pinch.from.y) / whole);
     session_.tweak("pinch", [&](timeline::Clip& clip, Micros local) {
         timeline::Transform& t = clip.look.transform;
         t.scale.set(local, std::clamp(t.scale.at(local) * pinch.scale, kSmallest, kLargest));
         t.rotation.set(local, t.rotation.at(local) + pinch.turn);
-        t.x.set(local, t.x.at(local) + (pinch.to.x - pinch.from.x) / whole);
-        t.y.set(local, t.y.at(local) + (pinch.to.y - pinch.from.y) / whole);
+        t.x.set(local, t.x.at(local) + way.x);
+        t.y.set(local, t.y.at(local) + way.y);
     });
 }
 

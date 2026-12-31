@@ -401,14 +401,15 @@ TEST(copies_of_several_clips_keep_their_distances) {
     Project project = s.project;
     const ClipId over = addClip(project, words("a"), kSecond, kSecond);
     const Clip first = project.main().clips[0];
+    project.clip(over)->pin = {.target = timeline::TargetId{7}, .clip = first.id};
     const std::vector<ClipId> copies = duplicateTogether(project, {first.id, over});
     CHECK_EQ(size_t{2}, copies.size());
     CHECK_EQ(size_t{4}, project.main().clips.size());
     CHECK(project.main().clips[1].content == first.content && project.main().clips[1].id != first.id);
     for (const ClipId id : copies) {
-        if (project.trackOf(id)->kind == TrackKind::Text) CHECK_EQ(first.duration + kSecond, project.clip(id)->start);
+        if (project.trackOf(id)->kind == TrackKind::Text) CHECK(project.clip(id)->start == first.duration + kSecond && project.clip(id)->pin.clip == project.main().clips[1].id);
     }
-    CHECK_EQ(kSecond, project.clip(over)->start);
+    CHECK(project.clip(over)->start == kSecond && project.clip(over)->pin.clip == first.id);
     CHECK(isSound(project));
 }
 

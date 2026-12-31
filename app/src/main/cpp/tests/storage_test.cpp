@@ -6,6 +6,7 @@
 #include "base/tar.h"
 #include "captions/caption_track.h"
 #include "check.h"
+#include "edit/pins.h"
 #include "edit/groups.h"
 #include "samples.h"
 #include "storage/preferences.h"
@@ -85,6 +86,9 @@ timeline::Project fullProject() {
     backdrop.speed = 1.5f;
     backdrop.start = -kSecond;
     edit::insertContentIntoMain(project, backdrop, 0, kSecond);
+    timeline::TargetPath path{kSecond, kSecond / 30, {{0.25f, -0.5f, 1, 0, true}, {0.5f, 0.125f, 1.5f, -90, false}}};
+    const auto target = edit::addTarget(project, project.assets.front().id, 0.25f, 0.5f, path);
+    project.clip(s.b)->pin = {target, s.a, {0.5f, 0.25f, 2, 45}, false, true, true, true, 0.5f};
     project.clip(s.b)->locked = true;
     project.tracks.back().locked = true;
     project.tracks.back().clips.front().follow = timeline::Follow::Always;
