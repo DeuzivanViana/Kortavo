@@ -14,6 +14,26 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+option(KORTAVO_DOWNLOAD_WHISPER "On a computer without whisper.cpp, download it and build it in, for captions" ON)
+
+# Makes the library `whisper` of its source code, a part of the program. In a function, so that its settings stay here.
+function(kortavo_download_whisper)
+    include(FetchContent)
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)  # it takes the settings below instead of its own
+    set(BUILD_SHARED_LIBS OFF)
+    set(WHISPER_ALL_WARNINGS OFF)
+    set(GGML_ALL_WARNINGS OFF)
+    message(STATUS "Getting whisper.cpp for the captions (10 MB, once). Without the internet: -DKORTAVO_DOWNLOAD_WHISPER=OFF")
+    FetchContent_Declare(whisper_cpp
+        URL https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.tar.gz
+        URL_HASH SHA256=7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445
+        DOWNLOAD_EXTRACT_TIMESTAMP OFF)
+    FetchContent_MakeAvailable(whisper_cpp)
+    if(TARGET parakeet)
+        set_target_properties(parakeet PROPERTIES EXCLUDE_FROM_ALL TRUE)  # another recognizer that comes along
+    endif()
+endfunction()
+
 find_package(Threads REQUIRED)
 if(NATIVEFORGE)
     # NativeForge passes the libraries chosen in More › Libraries.
@@ -28,6 +48,9 @@ else()
     find_package(SDL3_ttf REQUIRED CONFIG)
     find_package(SDL3_image REQUIRED CONFIG)
     find_package(whisper QUIET CONFIG)
+    if(NOT whisper_FOUND AND KORTAVO_DOWNLOAD_WHISPER)
+        kortavo_download_whisper()
+    endif()
     set(WHISPER whisper)
     set(JSON nlohmann_json::nlohmann_json)
     set(SCREEN SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf SDL3::SDL3)
@@ -58,7 +81,7 @@ kortavo_layer(studio kortavo_engine kortavo_storage)
 kortavo_layer(ui kortavo_studio)
 # Captions written from what is said. Without whisper.cpp everything else works the same.
 # NativeForge gives the file of a library, not its name.
-if(whisper_FOUND OR NATIVEFORGE_LIBRARIES MATCHES "whisper")
+if(TARGET whisper OR NATIVEFORGE_LIBRARIES MATCHES "whisper")
     kortavo_layer(speech kortavo_captions ${WHISPER})
 endif()
 if(NATIVEFORGE OR ANDROID)

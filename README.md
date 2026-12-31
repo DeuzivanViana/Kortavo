@@ -184,7 +184,9 @@ A tag, such as `v0.1.0`, publishes its APKs under [Releases](https://github.com/
 ### On a computer, without Android
 
 For work on the interface and for the tests, on Linux. It needs CMake 3.22, a C++20 compiler, SDL3, SDL3_image, SDL3_ttf, nlohmann-json,
-EGL and OpenGL ES; the programs `ffmpeg` and `ffprobe` do the work of the codecs. With whisper.cpp installed it writes captions too.
+EGL and OpenGL ES; the programs `ffmpeg` and `ffprobe` do the work of the codecs. The first time,
+CMake downloads [whisper.cpp](https://github.com/ggml-org/whisper.cpp), which writes the captions, unless it is installed;
+`-DKORTAVO_DOWNLOAD_WHISPER=OFF` builds without it.
 
 ```bash
 cmake -S . -B build && cmake --build build && ctest --test-dir build
