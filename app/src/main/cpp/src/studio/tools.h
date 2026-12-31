@@ -8,6 +8,7 @@
 #include "media/movie_writer.h"
 #include "storage/preferences.h"
 #include "storage/project_store.h"
+#include "storage/shelf.h"
 #include "studio/phone.h"
 
 namespace kortavo::studio {
@@ -22,6 +23,7 @@ struct Tools {
     storage::ProjectStore& store;
     Phone& phone;
     storage::PreferencesFile& preferences;
+    storage::Shelf& shelf;
     captions::Transcribers transcribers;
     std::function<void()> wake;  // makes the screen look again; from any thread
 

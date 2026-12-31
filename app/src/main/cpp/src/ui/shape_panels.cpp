@@ -33,7 +33,7 @@ public:
         ways.cutLeft(p.u(8));
         p.button(ways, "Draw freely", [this] { desk_.open(panels::draw(desk_)); }, ButtonStyle::Plain, Icon::Edit);
         rect.cutTop(p.u(8));
-        drawTiles(p, rect, host().samples(), engine::SampleKind::Shape, tilesOf(render::shapes()), "-", false, scroll_, [this](const std::string& id) {
+        front_.draw(p, rect, tilesOf(render::shapes()), "-", false, true, scroll_, [this](const std::string& id) {
             timeline::ClipId added = timeline::ClipId::None;
             session().change([&](timeline::Project& project) { added = edit::addClip(project, render::makeShape(id, kNewColor), session().playhead(), kNewClip); });
             session().select(added);
@@ -43,6 +43,7 @@ public:
     }
 
 private:
+    Front front_{host(), engine::SampleKind::Shape};
     Scroll scroll_;
 };
 

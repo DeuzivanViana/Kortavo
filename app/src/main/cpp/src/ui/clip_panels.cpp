@@ -141,8 +141,8 @@ public:
         if (tab_ != Tab::Loop) drawLength(p, rect.cutBottom(p.u(Column::kRow)));
         const timeline::Motion& motion = clip().look.motion;
         const std::string& current = tab_ == Tab::In ? motion.in : tab_ == Tab::Out ? motion.out : motion.loop;
-        const auto kind = tab_ == Tab::Loop ? engine::SampleKind::Loop : engine::SampleKind::Entrance;
-        drawTiles(p, rect, host().samples(), kind, tab_ == Tab::Loop ? fitting(render::loops()) : fitting(render::entrances()), current, true, list_, [this](const std::string& id) { pick(id); }, tab_ == Tab::Out);
+        Front& front = tab_ == Tab::Loop ? loops_ : entrances_;
+        front.draw(p, rect, tab_ == Tab::Loop ? fitting(render::loops()) : fitting(render::entrances()), current, true, unit_ == 0, list_, [this](const std::string& id) { pick(id); }, tab_ == Tab::Out);
     }
 
 private:
@@ -194,6 +194,7 @@ private:
 
     Tab tab_ = Tab::In;
     int unit_ = 0;
+    Front entrances_{host(), engine::SampleKind::Entrance}, loops_{host(), engine::SampleKind::Loop};
     Scroll tabs_, units_, list_;
 };
 

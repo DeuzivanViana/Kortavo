@@ -40,7 +40,7 @@ public:
         });
         rect.cutTop(p.u(6));
         if (!current.empty()) animate(p, rect.cutBottom(p.u(Column::kRow)), timeline::property("filter"));
-        drawTiles(p, rect, host().samples(), SampleKind::Filter, filtersOf(group_), current, true, scroll_, [this](const std::string& id) {
+        front_.draw(p, rect, filtersOf(group_), current, true, group_ == 0, scroll_, [this](const std::string& id) {
             apply([&](Clip& c) { c.look.filter.id = id; });
         });
     }
@@ -65,6 +65,7 @@ private:
     }
 
     int group_ = groupOf(clip());
+    Front front_{host(), SampleKind::Filter};
     Scroll groups_, scroll_;
 };
 
@@ -237,7 +238,7 @@ public:
             scroll_ = {};
         });
         rect.cutTop(p.u(6));
-        drawTiles(p, rect, host().samples(), SampleKind::Transition, shownTiles(), c.transition.id, true, scroll_, [this](const std::string& id) { pick(id); });
+        front_.draw(p, rect, shownTiles(), c.transition.id, true, group_ == 0, scroll_, [this](const std::string& id) { pick(id); });
     }
 
     std::function<void()> forAll() override {
@@ -271,6 +272,7 @@ private:
     }
 
     int group_ = groupOf(clip());
+    Front front_{host(), SampleKind::Transition};
     Scroll scroll_, groups_;
 };
 

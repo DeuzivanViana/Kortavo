@@ -47,11 +47,11 @@ public:
         switch (tab_) {
             case Tab::Write: field_.draw(p, rect, "Type here"); break;
             case Tab::Ready:
-                drawTiles(p, rect, host().samples(), engine::SampleKind::TextPreset, readyTiles(), "-", false, scroll_, [this](const std::string& id) { useReady(id); });
+                ready_.draw(p, rect, readyTiles(), "-", false, true, scroll_, [this](const std::string& id) { useReady(id); });
                 break;
             case Tab::Style: drawStyle(p, rect); break;
             case Tab::Font:
-                drawTiles(p, rect, host().samples(), engine::SampleKind::Font, tilesOf(render::fonts()), style().font, false, scroll_, [this](const std::string& id) {
+                fonts_.draw(p, rect, tilesOf(render::fonts()), style().font, false, true, scroll_, [this](const std::string& id) {
                     set([&](TextContent& text) { text.style.font = id; });
                 });
                 break;
@@ -182,13 +182,14 @@ private:
         if (mark.hasRoom) tuneStyle(p, rect.cutTop(p.u(kMarkRow)), "Mark size", style().markSize, {0, 2.5f, 1}, &TextStyle::markSize);
         if (mark.hasLine) tuneStyle(p, rect.cutTop(p.u(kMarkRow)), "Thickness", style().markLine, {0.3f, 3, 1}, &TextStyle::markLine);
         if (content().words.empty()) p.paragraph(rect.cutBottom(p.u(32)), "The time is shared among the words by their length. Captions made from the sound have exact times.", Font::Small, color::faint);
-        drawTiles(p, rect, host().samples(), engine::SampleKind::Spoken, tilesOf(render::spokenWays()), render::spokenWay(content().karaoke).id, false, scroll_, [this](const std::string& id) {
+        spoken_.draw(p, rect, tilesOf(render::spokenWays()), render::spokenWay(content().karaoke).id, false, true, scroll_, [this](const std::string& id) {
             set([&](TextContent& text) { text.karaoke = render::findSpokenWay(id)->karaoke; });
         });
     }
 
     TextField field_;
     Tab tab_;
+    Front ready_{host(), engine::SampleKind::TextPreset}, fonts_{host(), engine::SampleKind::Font}, spoken_{host(), engine::SampleKind::Spoken};
     Scroll tabs_, scroll_, letters_, second_, outline_, glow_, shadow_, box_;
     float length_ = 0;
 };

@@ -111,6 +111,24 @@ int swingAt(double seconds);
 // Entries of a catalog as pictures in a grid, "None" first when `none`.
 void drawTiles(Painter& p, const Rect& rect, engine::Samples& samples, engine::SampleKind kind, const std::vector<Tile>& tiles, std::string_view current, bool none, Scroll& scroll,
                const std::function<void(const std::string&)>& pick, bool backwards = false);
+
+// The entries of one kind that stand before the others: the favorites, and those used last. As they were when the panel was
+// opened, so that nothing jumps away under a finger. A panel has one for each kind it shows.
+class Front {
+public:
+    Front(Host& host, engine::SampleKind kind);
+
+    // As drawTiles, and a finger held on an entry makes it a favorite, or none any more. With `first` the favorites and the
+    // last ones come first, under headings.
+    void draw(Painter& p, const Rect& rect, const std::vector<Tile>& tiles, std::string_view current, bool none, bool first, Scroll& scroll,
+              const std::function<void(const std::string&)>& pick, bool backwards = false);
+
+private:
+    Host* host_;  // a pointer: a panel may take a new Front
+    engine::SampleKind kind_;
+    std::string_view name_;  // in the file
+    std::vector<std::string> favorites_, recent_;
+};
 template <typename Entries>
 std::vector<Tile> tilesOf(const Entries& entries) {
     std::vector<Tile> tiles;

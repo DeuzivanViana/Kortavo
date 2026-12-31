@@ -196,9 +196,10 @@ struct Device {
     storage::ProjectStore store{folder.path()};
     FakePhone phone;
     storage::PreferencesFile preferences{files::join(folder.path(), "preferences.json")};
+    storage::Shelf shelf{files::join(folder.path(), "shelf.json")};
 
     studio::Tools tools(captions::Transcribers transcribers = {}) {
-        return {library, writers, graphics, output, recorder, store, phone, preferences, std::move(transcribers), [] {}};
+        return {library, writers, graphics, output, recorder, store, phone, preferences, shelf, std::move(transcribers), [] {}};
     }
 };
 

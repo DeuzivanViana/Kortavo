@@ -112,6 +112,13 @@ public:
         app.onPointer(PointerAction::Up, at, now_);
         look();
     }
+    void hold(const std::string& text) {
+        const Point at = placeOf(text);
+        app.onPointer(PointerAction::Down, at, now_);
+        for (int i = 0; i < 60; i++) look();
+        app.onPointer(PointerAction::Up, at, now_);
+        look();
+    }
     void importMedia() {
         tap("Add media");
         tap("Import");
@@ -948,6 +955,29 @@ TEST(filters_are_found_by_their_group) {
     std::string filter;
     timeline::forEachClip(saved.tracks, [&](const timeline::Clip& clip) { filter = clip.look.filter.id; });
     CHECK_EQ(std::string("thriller"), filter);
+}
+
+TEST(favorites_and_the_last_used_come_first) {
+    User user;
+    const auto goBack = [&] {
+        user.app.onKey(Key::Back);
+        user.look();
+    };
+    user.beginProject();
+    user.tap("Filters");
+    CHECK(user.sees("Hold one to make it a favorite") && !user.sees("Favorites"));
+    user.tap("Drama");
+    user.hold("Thriller");
+    CHECK(user.device.shelf.isFavorite("filter", "thriller"));
+    CHECK(user.device.shelf.recent("filter").empty());  // to hold is not to choose
+    user.tap("Thriller");
+    user.tap("All");
+    CHECK(!user.sees("Favorites"));  // nothing jumps while the panel is open
+    goBack();
+    goBack();
+    user.tap("Filters");
+    CHECK(user.sees("Favorites") && user.sees("Used last") && user.sees("Thriller"));
+    CHECK(user.placeOf("Favorites").y < user.placeOf("Used last").y);
 }
 
 TEST(a_locked_layer_does_not_move) {

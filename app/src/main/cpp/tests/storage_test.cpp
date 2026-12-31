@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 
 #include "base/files.h"
@@ -10,6 +11,7 @@
 #include "storage/project_json.h"
 #include "storage/project_package.h"
 #include "storage/project_store.h"
+#include "storage/shelf.h"
 
 using namespace kortavo;
 using namespace kortavo::storage;
@@ -209,6 +211,30 @@ TEST(preferences_stay_and_damaged_ones_do_not_matter) {
     CHECK(saver.get().preview == Preferences::Preview::Smooth && saver.get().sixtyFrames && saver.get().thirds);
     saver.change([](Preferences& p) { p.sixtyFrames = false; });
     CHECK(!PreferencesFile(path).get().sixtyFrames);
+}
+
+TEST(favorites_and_what_was_used_last_are_kept) {
+    TempFolder temp;
+    std::filesystem::create_directories(temp.path);
+    const std::string path = (temp.path / "shelf.json").string();
+    {
+        storage::Shelf shelf(path);
+        CHECK(shelf.toggleFavorite("filter", "drama") && shelf.toggleFavorite("filter", "noir"));
+        CHECK(!shelf.toggleFavorite("filter", "drama"));
+        for (int i = 0; i < 20; i++) shelf.use("filter", "f" + std::to_string(i));
+        shelf.use("filter", "f15");
+        shelf.use("filter", "");  // none is nothing to come back to
+    }
+    const storage::Shelf shelf(path);
+    CHECK(shelf.favorites("filter") == std::vector<std::string>{"noir"});
+    CHECK(shelf.isFavorite("filter", "noir") && !shelf.isFavorite("font", "noir"));
+    const std::vector<std::string> recent = shelf.recent("filter");
+    CHECK_EQ(storage::Shelf::kMostRecent, recent.size());
+    CHECK(recent[0] == "f15" && recent[1] == "f19" && std::count(recent.begin(), recent.end(), "f15") == 1);
+    CHECK(files::write(path, R"({"filter": {"favorites": [1, "a", "a", ""], "recent": 7}, "font": 3})").ok());
+    CHECK(storage::Shelf(path).favorites("filter") == std::vector<std::string>{"a"} && storage::Shelf(path).recent("filter").empty());
+    CHECK(files::write(path, "{\"filter").ok());
+    CHECK(storage::Shelf(path).favorites("filter").empty());
 }
 
 TEST(the_one_effect_of_older_projects_begins_the_stack) {

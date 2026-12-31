@@ -255,6 +255,7 @@ private:
     void browse() {
         if (stack().size() >= timeline::kMostEffects) return session().say("A clip can have eight effects");
         page_ = Page::Browser;
+        front_ = Front(host(), engine::SampleKind::Effect);
         stopSearch();
     }
 
@@ -285,7 +286,7 @@ private:
             if (fits) tiles.push_back({entry.id, entry.label});
         }
         if (tiles.empty()) p.paragraph(rect.inset(p.u(2), p.u(8)), "No effect has this name.", Font::Small, color::muted);
-        drawTiles(p, rect, host().samples(), engine::SampleKind::Effect, tiles, "-", false, tiles_, [this](const std::string& id) {
+        front_.draw(p, rect, tiles, "-", false, !searches_ && group_ == 0, tiles_, [this](const std::string& id) {
             stopSearch();
             apply([&](Clip& c) { c.look.effects.push_back(render::makeEffect(id)); });
             page_ = Page::Stack;
@@ -294,6 +295,7 @@ private:
     }
 
     Page page_ = Page::Stack;
+    Front front_{host(), engine::SampleKind::Effect};
     size_t open_ = 0;
     Scroll list_, settings_, colors_, groups_, tiles_;
     float listLength_ = 0, settingsLength_ = 0;
