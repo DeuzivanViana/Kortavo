@@ -17,6 +17,23 @@ struct Scroll {
     float start = 0;  // when the finger came down
 };
 
+// The value beside a slider: as it is shown, and how one that was typed is read back into what the slider holds. Without
+// a way of its own it is a number, of which "%" is a hundredth.
+struct Reading {
+    using Read = std::function<std::optional<float>(std::string_view typed)>;
+
+    Reading(std::string text) : text(std::move(text)) {}  // NOLINT: most values are only a text
+    Reading(const char* text) : text(text) {}             // NOLINT
+    Reading(std::string text, Read read) : text(std::move(text)), read(std::move(read)) {}
+
+    std::optional<float> parse(std::string_view typed) const;
+
+    std::string text;
+    Read read;
+};
+// The number a text begins with, also with a comma, as many languages write it.
+std::optional<float> numberIn(std::string_view text);
+
 enum class Side { Left, Center, Right };
 enum class ButtonStyle { Accent, Plain, Danger };
 
@@ -38,6 +55,9 @@ public:
     const Viewport& view;
     const double seconds;  // since the program began, for what moves
     const float elapsed;   // since the last frame
+
+    // Asks for a line of text over the screen, beginning with one that is there. Empty where nobody can be asked.
+    std::function<void(const std::string& title, const std::string& text, std::function<void(const std::string&)> answer)> ask;
 
     float u(float units) const { return units * view.unit; }
     // Something is still moving, so another frame must follow at once.
@@ -84,8 +104,9 @@ public:
     // A row of chips that scrolls sideways. `pick` gets the number of one.
     void chips(const Rect& rect, std::span<const std::string_view> labels, int current, Scroll& scroll, const std::function<void(int)>& pick);
     void toggle(const Rect& rect, std::string_view text, bool on, Action action);
-    // Label, line and value. `change` gets every new value, `done` comes when the finger leaves.
-    void slider(const Rect& rect, std::string_view text, float value, const SliderRange& range, std::string_view shown, std::function<void(float)> change, Action done);
+    // Label, line and value. `change` gets every new value, `done` comes when the finger leaves. A tap on the value lets one
+    // type it.
+    void slider(const Rect& rect, std::string_view text, float value, const SliderRange& range, const Reading& shown, std::function<void(float)> change, Action done);
 
 private:
     Rect touchable(const Rect& rect) const;
@@ -96,5 +117,7 @@ private:
 
 // "35%", with a sign when `sign` and it is not 0.
 std::string percent(float value, bool sign = false);
+// A value as so many percent of `whole`, and back.
+Reading partOf(float value, float whole);
 
 }  // namespace kortavo::ui

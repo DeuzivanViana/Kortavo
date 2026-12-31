@@ -1,7 +1,9 @@
 #include "ui/painter.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 
 namespace kortavo::ui {
@@ -142,10 +144,11 @@ void Painter::toggle(const Rect& rect, std::string_view text, bool on, Action ac
     onTap(rect, std::move(action));
 }
 
-void Painter::slider(const Rect& rect, std::string_view text, float value, const SliderRange& range, std::string_view shown, std::function<void(float)> change, Action done) {
+void Painter::slider(const Rect& rect, std::string_view text, float value, const SliderRange& range, const Reading& shown, std::function<void(float)> change, Action done) {
     Rect rest = rect;
     label(rest.cutLeft(u(84)), text, Font::Body, color::muted);
-    label(rest.cutRight(u(48)), shown, Font::Body, color::text, Side::Right);
+    const Rect number = rest.cutRight(u(48));
+    label(number, shown.text, Font::Body, color::text, Side::Right);
     const Rect line = rest.inset(u(10), (rect.h - u(3)) / 2);
     const float length = range.to - range.from;
     const auto placeOf = [&](float v) { return line.x + line.w * std::clamp((v - range.from) / length, 0.0f, 1.0f); };
@@ -162,12 +165,48 @@ void Painter::slider(const Rect& rect, std::string_view text, float value, const
     });
     onDrag({line.x - knob, rect.y, line.w + 2 * knob, rect.h},
            {.begin = {}, .move = [=](Point, Point delta) { change(settle(value + delta.x / line.w * length)); }, .end = [done](Point) { done(); }}, Axis::Across);
+    if (!ask) return;
+    const float width = std::min(canvas.textWidth(Font::Body, shown.text), number.w);
+    canvas.fill({number.right() - width, number.center().y + canvas.textHeight(Font::Body) / 2 + u(1), width, u(0.8f)}, color::line, 0);
+    onTap({line.right() + u(6), rect.y, rect.right() - line.right() - u(6), rect.h}, [=, ask = ask, title = std::string(text)] {
+        ask(title, shown.text, [=](const std::string& typed) {
+            const std::optional<float> to = shown.parse(typed);
+            if (!to) return;
+            change(std::clamp(*to, std::min(range.from, range.to), std::max(range.from, range.to)));
+            done();
+        });
+    });
+}
+
+std::optional<float> numberIn(std::string_view text) {
+    std::string number(text);
+    std::replace(number.begin(), number.end(), ',', '.');
+    char* end = nullptr;
+    const float value = std::strtof(number.c_str(), &end);
+    if (end == number.c_str() || !std::isfinite(value)) return std::nullopt;
+    if (*end != ':') return value;
+    // Minutes and seconds, as on a clock.
+    const std::optional<float> seconds = numberIn(end + 1);
+    return seconds ? std::optional(value * 60 + *seconds) : std::nullopt;
+}
+
+std::optional<float> Reading::parse(std::string_view typed) const {
+    if (read) return read(typed);
+    const std::optional<float> value = numberIn(typed);
+    return value && text.ends_with('%') ? *value / 100 : value;
 }
 
 std::string percent(float value, bool sign) {
     char text[16];
     std::snprintf(text, sizeof text, sign && std::lround(value * 100) != 0 ? "%+ld%%" : "%ld%%", std::lround(value * 100));
     return text;
+}
+
+Reading partOf(float value, float whole) {
+    return {percent(value / whole), [whole](std::string_view typed) {
+                const std::optional<float> part = numberIn(typed);
+                return part ? std::optional(*part / 100 * whole) : std::nullopt;
+            }};
 }
 
 }  // namespace kortavo::ui

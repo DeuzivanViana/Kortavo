@@ -40,7 +40,11 @@ public:
         char shown[16];
         std::snprintf(shown, sizeof shown, "%.2fx", media.speed);
         studio::Session& session = this->session();
-        p.slider(rect.cutTop(p.u(Column::kRow)), "Speed", static_cast<float>(std::log2(media.speed)), {-3, 3, 0}, shown,
+        p.slider(rect.cutTop(p.u(Column::kRow)), "Speed", static_cast<float>(std::log2(media.speed)), {-3, 3, 0},
+                 {shown, [](std::string_view typed) {
+                      const std::optional<float> times = numberIn(typed);
+                      return times && *times > 0 ? std::optional(std::log2(*times)) : std::nullopt;
+                  }},
                  [&session](float to) {
                      const double speed = std::round(std::exp2(to) * 20) / 20;
                      session.tweakProject("speed", [&](timeline::Project& project) { edit::setSpeed(project, session.selection(), std::max(speed, 0.1)); });

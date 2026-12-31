@@ -610,6 +610,45 @@ TEST(typed_values_are_understood) {
     CHECK(!across.parsed("a lot") && !across.parsed("nan") && !across.parsed(""));
 }
 
+TEST(a_typed_value_is_read_as_it_is_shown) {
+    CHECK(Reading("35%").parse("40") == std::optional(0.4f));
+    CHECK(Reading("35%").parse("12,5 %") == std::optional(0.125f));
+    CHECK(Reading("120\u00B0").parse("-90") == std::optional(-90.0f));
+    CHECK(Reading("0:00.5").parse("0:01.5") == std::optional(1.5f));
+    CHECK(partOf(0.03f, 0.06f).text == "50%" && partOf(0.03f, 0.06f).parse("100") == std::optional(0.06f));
+    CHECK(!Reading("35%").parse("much") && !Reading("35%").parse("nan"));
+}
+
+TEST(the_value_of_a_slider_can_be_typed) {
+    User user;
+    user.beginProject();
+    user.device.phone.choice = {{"content://1", "video.mp4"}};
+    user.importMedia();
+    CHECK(user.waitsFor("0:00.0 / 0:10"));
+    const auto type = [&](const std::string& old, const std::string& value) {
+        user.tap(old);
+        CHECK(user.sees("Set"));
+        for (size_t i = 0; i < old.size(); i++) user.app.onKey(Key::Backspace);
+        user.app.onText(value);
+        user.app.onKey(Key::Enter);
+        user.look();
+    };
+    user.tap("Edit");
+    user.tap("Speed");
+    type("1.00x", "2,5");
+    CHECK(user.sees("2.50x"));
+    type("2.50x", "1000");  // no further than the slider goes
+    CHECK(user.sees("8.00x"));
+    user.app.onKey(Key::Undo);
+    user.look();
+    CHECK(user.sees("2.50x"));  // one step
+    user.app.onKey(Key::Back);
+    user.look();
+    user.tap("Volume");
+    type("100%", "37");
+    CHECK(user.sees("37%"));
+}
+
 TEST(every_theme_can_be_read) {
     // As the web tells how far two colors are apart: 4.5 is enough for text.
     const auto light = [](Color c) {

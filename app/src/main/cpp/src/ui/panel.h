@@ -60,7 +60,7 @@ protected:
     const timeline::Clip& clip() const { return *session().selected(); }
     Micros local() const { return session().localTime(clip()); }
     // A slider that changes the clip.
-    void tune(Painter& p, const Rect& rect, std::string_view text, float value, const SliderRange& range, std::string_view shown, Set set) const;
+    void tune(Painter& p, const Rect& rect, std::string_view text, float value, const SliderRange& range, const Reading& shown, Set set) const;
     // The same for a number that keyframes can move, with a diamond beside it that sets one. By its id in
     // timeline/properties.cpp. Draws nothing for one the clip does not have now.
     void animate(Painter& p, Column& rows, std::string_view property) const;

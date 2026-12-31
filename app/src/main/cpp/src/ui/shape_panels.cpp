@@ -168,7 +168,7 @@ public:
     void draw(Painter& p, Rect rect) override {
         p.label(rect.cutTop(p.u(30)), "Draw on the picture. Each line becomes a shape", Font::Small, color::muted);
         drawColors(p, rect.cutTop(p.u(46)), color_, colors_, [this](Color to) { color_ = to; });
-        p.slider(rect.cutTop(p.u(Column::kRow)), "Width", width_, {0.004f, 0.06f, 0.014f}, percent(width_ / 0.06f), [this](float to) { width_ = to; }, [] {});
+        p.slider(rect.cutTop(p.u(Column::kRow)), "Width", width_, {0.004f, 0.06f, 0.014f}, partOf(width_, 0.06f), [this](float to) { width_ = to; }, [] {});
         p.toggle(rect.cutTop(p.u(Column::kRow)), "It draws itself", drawsItself_, [this] { drawsItself_ = !drawsItself_; });
     }
 

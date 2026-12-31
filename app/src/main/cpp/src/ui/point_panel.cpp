@@ -245,7 +245,7 @@ private:
         const Node& node = nodeAt(*chosen_.begin());
         const float value = node.round.at(local());
         if (node.smooth) p.label(rect, "A curved point. Move its two handles on the picture", Font::Small, color::muted);
-        else tune(p, rect, "Round", value, {0, 0.5f, 0}, percent(value * 2), [this](Clip& c, Micros at, float to) { edit::setRound(*c.as<ShapeContent>(), chosen(), at, to); });
+        else tune(p, rect, "Round", value, {0, 0.5f, 0}, partOf(value, 0.5f), [this](Clip& c, Micros at, float to) { edit::setRound(*c.as<ShapeContent>(), chosen(), at, to); });
     }
 
     // ---------------------------------------------------------------- the contours

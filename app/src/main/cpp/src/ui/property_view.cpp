@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 
 #include "render/catalog.h"
 
@@ -75,11 +74,9 @@ std::string PropertyView::text(float value) const {
 }
 
 std::optional<float> PropertyView::parsed(std::string_view text) const {
-    std::string number(text);
-    std::replace(number.begin(), number.end(), ',', '.');
-    char* end = nullptr;
-    float value = std::strtof(number.c_str(), &end);
-    if (end == number.c_str() || !std::isfinite(value)) return std::nullopt;
+    const std::optional<float> number = numberIn(text);
+    if (!number) return std::nullopt;
+    float value = *number;
     if (unit_ == Unit::Signed || unit_ == Unit::Percent || unit_ == Unit::Factor) value /= 100;
     if (unit_ == Unit::Thousandths) value /= 1000;
     if (unit_ == Unit::Count) value = std::round(value);

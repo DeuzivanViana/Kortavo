@@ -98,7 +98,8 @@ private:
     }
     void tuneStyle(Painter& p, const Rect& rect, std::string_view name, float value, const SliderRange& range, float TextStyle::* member) const {
         studio::Session& session = this->session();
-        p.slider(rect, name, value, range, percent(value / (range.to > 1 ? 1 : range.to)),
+        const float whole = range.to > 1 ? 1 : range.to;
+        p.slider(rect, name, value, range, partOf(value, whole),
                  [this, &session, member, what = std::string(name)](float to) {
                      session.tweakProject(what, [&](timeline::Project& project) {
                          project.clip(session.selection())->as<TextContent>()->style.*member = to;

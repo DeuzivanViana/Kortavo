@@ -14,7 +14,7 @@ constexpr std::array<uint32_t, 20> kColors{0xFFFFFF, 0xC9CDD3, 0x7A818B, 0x33373
 
 }  // namespace
 
-void ClipPanel::tune(Painter& p, const Rect& rect, std::string_view text, float value, const SliderRange& range, std::string_view shown, Set set) const {
+void ClipPanel::tune(Painter& p, const Rect& rect, std::string_view text, float value, const SliderRange& range, const Reading& shown, Set set) const {
     studio::Session& session = this->session();
     p.slider(rect, text, value, range, shown,
              [&session, set = std::move(set), what = std::string(text)](float to) {
@@ -41,7 +41,13 @@ void ClipPanel::animate(Painter& p, const Rect& rect, const timeline::Property& 
                      session().release();
                  },
                  value->isAnimated() ? color::key : color::faint);
-    tune(p, line, view.label, view.toSlider(now), view.slider(), view.text(now), [&property, view](timeline::Clip& changed, Micros at, float to) { property.of(changed)->set(at, view.fromSlider(to)); });
+    tune(p, line, view.label, view.toSlider(now), view.slider(),
+         {view.text(now),
+          [view](std::string_view typed) {
+              const std::optional<float> value = view.parsed(typed);
+              return value ? std::optional(view.toSlider(*value)) : std::nullopt;
+          }},
+         [&property, view](timeline::Clip& changed, Micros at, float to) { property.of(changed)->set(at, view.fromSlider(to)); });
 }
 
 void switchKey(timeline::Animated& value, Micros at, bool on) {
