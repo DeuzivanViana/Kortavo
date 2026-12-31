@@ -196,7 +196,8 @@ Status Session::apply(timeline::Project& whole, const edit::Editor::Change& chan
 }
 
 bool Session::change(const edit::Editor::Change& change) {
-    const Status status = editor_.change([&](timeline::Project& project) { return apply(project, change); });
+    const edit::Editor::Change whole = [&](timeline::Project& project) { return apply(project, change); };
+    const Status status = step_.empty() ? editor_.change(whole) : editor_.adjust(step_, whole);
     changed();
     say(status);
     return status.ok();
@@ -207,6 +208,12 @@ bool Session::change(const std::function<void(timeline::Project&)>& change) {
         change(project);
         return Status::success();
     }));
+}
+
+void Session::inOneStep(const std::string& what, const std::function<void()>& work) {
+    step_ = what;
+    work();
+    step_.clear();
 }
 
 void Session::tweak(const std::string& what, const std::function<void(timeline::Clip&, Micros)>& change) {

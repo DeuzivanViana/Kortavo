@@ -28,7 +28,7 @@ public:
     void repaint() { texture_ = 0; }
 
 private:
-    using Moment = std::tuple<uint64_t, Micros, int, int>;  // of the project: its revision and the time
+    using Moment = std::tuple<uint64_t, Micros, int, int, render::Inspection>;  // of the project: its revision and the time
 
     void paint(Painter& p);
     void measure(Painter& p);

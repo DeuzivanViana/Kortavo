@@ -80,7 +80,7 @@ unsigned Stage::paint(const timeline::Project& project, Micros time, int width, 
     copies_.want(wantedBy(preferences_.get()));
     const render::FramePlan plan = render::planFrame(project, time);
     frames_.request(project, plan, comingUp(project, time));
-    painter_->paint(plan, frames_, width, height);
+    painter_->paint(render::inspected(plan, inspection_), frames_, width, height);
     return painter_->texture();
 }
 

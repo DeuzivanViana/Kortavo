@@ -7,6 +7,7 @@
 #include "edit/cuts.h"
 #include "edit/drawing.h"
 #include "edit/editor.h"
+#include "edit/keying.h"
 #include "edit/markers.h"
 #include "edit/reversal.h"
 #include "edit/snapping.h"
@@ -467,4 +468,28 @@ TEST(a_way_that_flows_does_not_stop_at_its_keyframes) {
     CHECK(speed(kSecond) > 0.4f && std::fabs(speed(kSecond) - speed(kSecond - kSecond / 50)) < 0.1f);
     CHECK(speed(0) < 0.1f);
     for (Micros at = 0; at < 4 * kSecond; at += kSecond / 20) CHECK(x.at(at) >= -0.001f && x.at(at) <= 2.001f && speed(at) > -0.01f);
+}
+
+TEST(the_colors_of_a_green_screen_choose_how_they_are_compared) {
+    Key key;
+    CHECK(key.method == timeline::KeyMethod::Screen);
+    setKeyColor(key, 0, {240, 240, 238});  // a white wall
+    CHECK(key.method == timeline::KeyMethod::Exact && key.light.base() == 1 && key.spill.base() == 0);
+    setKeyColor(key, 0, {30, 60, 200});
+    CHECK(key.method == timeline::KeyMethod::Screen && key.light.base() == 0 && key.spill.base() == 1);
+    setKeyColor(key, 0, {200, 40, 30});
+    CHECK_EQ(0.0f, key.spill.base());  // skin has red in it
+
+    for (int i = 0; i < 9; i++) setKeyColor(key, keyColorCount(key), {0, 200, static_cast<uint8_t>(i)});
+    CHECK_EQ(timeline::kMostKeyColors, keyColorCount(key));
+    removeKeyColor(key, 0);
+    CHECK(keyColor(key, 0) == Color({0, 200, 0}) && keyColorCount(key) == 3);
+    removeKeyColor(key, 2);
+    removeKeyColor(key, 1);
+    removeKeyColor(key, 0);  // one stays
+    CHECK(keyColorCount(key) == 1 && keyColor(key, 0) == Color({0, 200, 0}));
+
+    key.reach.addKey({0, 0.7f, {}});
+    setKeyMethod(key, timeline::KeyMethod::Exact);
+    CHECK_EQ(0.7f, key.reach.at(0));
 }
