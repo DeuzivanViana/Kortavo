@@ -63,8 +63,8 @@ private:
         return tiles;
     }
 
-    int group_ = groupOf(clip());
     Front front_{host(), SampleKind::Filter};
+    int group_ = front_.isEmpty() ? groupOf(clip()) : 0;  // what stands in front is only in the first
     Scroll groups_, scroll_;
 };
 
@@ -221,8 +221,8 @@ private:
         session().play();
     }
 
-    int group_ = groupOf(clip());
     Front front_{host(), SampleKind::Transition};
+    int group_ = front_.isEmpty() ? groupOf(clip()) : 0;  // what stands in front is only in the first
     Scroll scroll_, groups_;
 };
 

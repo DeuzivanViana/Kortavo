@@ -126,6 +126,8 @@ public:
     void draw(Painter& p, const Rect& rect, const std::vector<Tile>& tiles, std::string_view current, bool none, bool first, Scroll& scroll,
               const std::function<void(const std::string&)>& pick, bool backwards = false);
 
+    bool isEmpty() const { return favorites_.empty() && recent_.empty(); }
+
 private:
     Host* host_;  // a pointer: a panel may take a new Front
     engine::SampleKind kind_;

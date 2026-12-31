@@ -59,14 +59,15 @@ object SharedMedia {
     private fun filesOf(intent: Intent?): List<Uri> {
         if (intent?.action != Intent.ACTION_SEND && intent?.action != Intent.ACTION_SEND_MULTIPLE) return emptyList()
         // Another app may have put anything there.
-        return runCatching {
+        val files: List<Uri> = runCatching {
             val clip = intent.clipData
-            val inClip = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            val inClip: List<Uri> = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
             inClip.ifEmpty {
-                if (intent.action == Intent.ACTION_SEND) listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM))
+                if (intent.action == Intent.ACTION_SEND) listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
                 else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty().filterNotNull()
             }
-        }.getOrDefault(emptyList()).filter { it.scheme == SCHEME }.distinct()
+        }.getOrDefault(emptyList())
+        return files.filter { it.scheme == SCHEME }.distinct()
     }
 
     // ---------------------------------------------------------------- in the process of the program

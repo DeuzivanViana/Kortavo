@@ -79,7 +79,7 @@ void StorageView::drawPart(Painter& p, const Rect& row, std::string_view name, i
     if (bytes > 0) p.button(inner.cutRight(p.u(64)).inset(0, p.u(5)), "Clear", std::move(clear));
     inner.cutRight(p.u(8));
     Rect top = inner.cutTop(inner.h / 2);
-    p.label(top.cutRight(p.u(70)), sizeText(bytes), Font::Body, color::muted, Side::Right);
+    p.label(top.cutRight(p.u(70)), bytes > 0 ? sizeText(bytes) : "Nothing", Font::Body, color::muted, Side::Right);
     p.label(top, name);
     p.label(inner, about, Font::Small, color::faint);
 }
