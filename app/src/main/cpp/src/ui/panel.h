@@ -29,6 +29,8 @@ public:
     virtual void onCovered() {}
     // True when one looks closely at the clip on the preview: fingers enlarge the picture there, not the clip.
     virtual bool looksClosely() const { return false; }
+    // What the preview shows of one clip alone while it is open.
+    virtual render::Inspection inspection() const { return {}; }
     // Draws over the preview, whose movie is at `movie`, and takes its touches.
     virtual void drawOver(Painter&, const Rect& movie) { (void)movie; }
     // "To all" beside the title; empty: no such button.
@@ -122,7 +124,12 @@ std::vector<Tile> tilesOf(const Entries& entries) {
 // One of a few ways to go on: an icon, a name and a line about it.
 void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, std::string_view about, Painter::Action action);
 
-// Round colors to choose from, in a row that scrolls.
-void drawColors(Painter& p, const Rect& rect, Color current, Scroll& scroll, const std::function<void(Color)>& pick);
+// Round colors to choose from, in a row that scrolls: a wheel that opens the panel for any other, those the user has kept,
+// and the ready ones. `pick` must stay valid as long as the panel that shows them.
+void drawColors(Painter& p, Desk& desk, const Rect& rect, Color current, Scroll& scroll, const std::function<void(Color)>& pick);
+// The same without the wheel.
+void drawKeptColors(Painter& p, const storage::Preferences& preferences, const Rect& rect, Color current, Scroll& scroll, const std::function<void(Color)>& pick);
+// Round, with all hues around and `current` in the middle.
+void drawWheel(Painter& p, const Rect& box, Color current, bool on);
 
 }  // namespace kortavo::ui

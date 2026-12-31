@@ -87,14 +87,14 @@ void PreviewView::paint(Painter& p) {
         height = std::get<3>(painted_);
         p.lookAgainIn(static_cast<float>(stillAt_ - p.seconds));
     }
-    const Moment now{session_.revision(), time, width, height};
     studio::Stage& stage = session_.stage();
+    const Moment now{session_.revision(), time, width, height, stage.inspection()};
     // Asked before painting: a picture that comes in between is painted with the next frame.
     const bool settled = stage.settled();
     if (session_.playing() || now != painted_ || !complete_) quietAt_ = p.seconds + kQuiet;
     session_.setQuiet(p.seconds >= quietAt_);
     if (p.seconds < quietAt_) p.lookAgainIn(static_cast<float>(quietAt_ - p.seconds));
-    const bool isSoon = session_.playing() && p.seconds < paintedAt_ + kSoon && std::get<0>(now) == std::get<0>(painted_);
+    const bool isSoon = session_.playing() && p.seconds < paintedAt_ + kSoon && std::get<0>(now) == std::get<0>(painted_) && std::get<4>(now) == std::get<4>(painted_);
     if (texture_ == 0 || (!isSoon && (now != painted_ || !complete_))) {
         paintedAt_ = p.seconds;
         paintings_++;

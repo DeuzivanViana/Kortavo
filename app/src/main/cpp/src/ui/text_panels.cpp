@@ -155,7 +155,7 @@ private:
     void colorRow(Painter& p, Column& rows, std::string_view name, Color current, Scroll& scroll, void (*change)(TextStyle&, Color)) const {
         Rect row = rows.row(46);
         p.label(row.cutLeft(p.u(64)), name, Font::Body, color::muted);
-        drawColors(p, row, current, scroll, [this, change](Color to) { set([&](TextContent& text) { change(text.style, to); }); });
+        drawColors(p, desk_, row, current, scroll, [this, change](Color to) { set([&](TextContent& text) { change(text.style, to); }); });
     }
 
     // In captions first those about the word being said.
@@ -175,7 +175,7 @@ private:
     }
 
     void drawKaraoke(Painter& p, Rect rect) {
-        drawColors(p, rect.cutTop(p.u(46)), style().highlight, letters_, [this](Color to) { set([to](TextContent& text) { text.style.highlight = to; }); });
+        drawColors(p, desk_, rect.cutTop(p.u(46)), style().highlight, letters_, [this](Color to) { set([to](TextContent& text) { text.style.highlight = to; }); });
         const render::SpokenMark& mark = render::spokenWay(content().karaoke).mark;
         if (mark.corner >= 0) tuneStyle(p, rect.cutTop(p.u(kMarkRow)), "Corners", style().markCorner < 0 ? mark.corner : style().markCorner, {0, 1, mark.corner}, &TextStyle::markCorner);
         if (mark.hasRoom) tuneStyle(p, rect.cutTop(p.u(kMarkRow)), "Mark size", style().markSize, {0, 2.5f, 1}, &TextStyle::markSize);

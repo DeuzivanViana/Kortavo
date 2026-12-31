@@ -95,7 +95,10 @@ void describe(V& v, Is<MaskOf<Animated>> auto& m) {
 }
 
 template <typename V>
-void describe(V& v, Is<ChromaKey> auto& c) { v("on", c.on); v("color", c.color); v("reach", c.reach); v("softness", c.softness); }
+void describe(V& v, Is<ChromaKeyOf<Animated>> auto& c) {
+    v("on", c.on); v("method", c.method); v("color", c.color); v("more", c.more); v("reach", c.reach); v("softness", c.softness); v("light", c.light);
+    v("black", c.black); v("white", c.white); v("shrink", c.shrink); v("feather", c.feather); v("spill", c.spill); v("keep", c.keep);
+}
 
 template <typename V>
 void describe(V& v, Is<Motion> auto& m) { v("in", m.in); v("out", m.out); v("loop", m.loop); v("inTime", m.inTime); v("outTime", m.outTime); }
@@ -202,6 +205,7 @@ static_assert(std::size(kContentNames) == std::variant_size_v<Content>);
 constexpr int lastOf(Easing::Kind) { return static_cast<int>(Easing::Kind::Elastic); }
 constexpr int lastOf(Fill) { return static_cast<int>(Fill::Radial); }
 constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Star); }
+constexpr int lastOf(KeyMethod) { return static_cast<int>(KeyMethod::Exact); }
 constexpr int lastOf(Blend) { return static_cast<int>(Blend::Lighten); }
 constexpr int lastOf(Align) { return static_cast<int>(Align::Right); }
 constexpr int lastOf(Karaoke) { return static_cast<int>(Karaoke::RiseFall); }
@@ -310,6 +314,13 @@ void readFirstEffect(const Json& json, Look& look) {
     if (!first.id.empty()) look.effects.push_back({.id = first.id, .on = true, .amount = first.amount});
 }
 
+// A green screen had only the exact way once, and other numbers to begin with.
+void readFirstKey(const Json& json, ChromaKeyOf<Animated>& key) {
+    if (!json.is_object() || json.contains("method")) return;
+    if (key.on) key.method = KeyMethod::Exact;
+    else key = {};
+}
+
 // How deep in groups the reader is: a file made by hand could go down for ever.
 thread_local int groupsAround = 0;
 
@@ -393,6 +404,7 @@ void Reader::read(const Json& json, T& value) {
         Reader reader(json);
         describe(reader, value);
         if constexpr (std::is_same_v<T, Look>) readFirstEffect(json, value);
+        if constexpr (std::is_same_v<T, ChromaKeyOf<Animated>>) readFirstKey(json, value);
     }
 }
 
@@ -469,6 +481,7 @@ void repair(const Project& project, Clip& clip, Ids& ids) {
         group->start = std::clamp<Micros>(group->start, 0, kLongest);
         repair(project, group->tracks, ids);
     }
+    if (clip.look.chroma.more.size() >= kMostKeyColors) clip.look.chroma.more.resize(kMostKeyColors - 1);
     if (clip.look.effects.size() > kMostEffects) clip.look.effects.resize(kMostEffects);
     for (EffectUse& use : clip.look.effects) {
         use.from = std::clamp<Micros>(use.from, 0, kLongest);

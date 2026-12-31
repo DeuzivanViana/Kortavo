@@ -147,8 +147,12 @@ uniform int maskShape;   // 0: none
 uniform vec4 maskPlace;  // x, y, size, angle
 uniform float maskFeather, maskInverted;
 
-uniform vec3 key;
-uniform vec2 keyReach;   // 0: no green screen
+uniform int keyCount;    // 0: no green screen
+uniform vec3 keys[4];
+uniform vec4 keyMatch;   // 1 for the exact way, reach, soft range, how much the light counts
+uniform vec4 keyMatte;   // black, white; shrink and feather in heights of the picture
+uniform vec2 keySpill;   // how much is taken off, how far other hues are kept
+uniform float showsMatte;
 
 uniform vec4 hold;       // x, y, angle and zoom: moves the picture under its edges, to stand still
 uniform float whole;     // width by height of all of the picture
@@ -275,18 +279,61 @@ float masked() {
     return mix(inside, 1.0 - inside, maskInverted);
 }
 
+// A color without its brightness: shadows on the green stay green.
+const mat3x2 kChroma = mat3x2(-0.169, 0.5, -0.331, -0.419, 0.5, -0.081);
+
+float apartFrom(vec3 wall, vec3 rgb) {
+    vec2 wanted = kChroma * wall, has = kChroma * rgb;
+    float strength = length(wanted);
+    // Grey walls have nothing but their brightness.
+    if (keyMatch.x > 0.5 || strength < 0.05) return length(vec3(has - wanted, (lumaOf(rgb) - lumaOf(wall)) * max(keyMatch.w, 1.0 - smoothstep(0.03, 0.08, strength))));
+    vec2 way = wanted / strength;
+    return 1.0 - (dot(has, way) - abs(dot(has, vec2(-way.y, way.x)))) / strength;  // 0: the wall, 1: a grey
+}
+
+float stays(vec4 c) {
+    if (c.a <= 0.0) return 0.0;
+    float apart = 100.0;
+    for (int i = 0; i < keyCount; i++) apart = min(apart, apartFrom(keys[i], c.rgb / c.a));
+    float part = smoothstep(keyMatch.y, keyMatch.y + max(keyMatch.z, 0.005), apart);
+    return clamp((part - keyMatte.x) / max(keyMatte.y - keyMatte.x, 0.01), 0.0, 1.0);
+}
+
+float matte(vec4 c) {
+    float reach = abs(keyMatte.z) + keyMatte.w;
+    if (reach <= 0.0) return stays(c);
+    // The part of a disc that stays tells how far the edge is.
+    float sum = 0.0;
+    for (int i = 0; i < 24; i++) {
+        float r = sqrt((float(i) + 0.5) / 24.0), a = float(i) * 2.39996;
+        sum += stays(at(uv + vec2(cos(a) * shape.y / shape.x, sin(a)) * r * reach));
+    }
+    float inside = (sum / 12.0 - 1.0) * reach, soft = max(keyMatte.w, 0.75 / size.y);
+    return smoothstep(-soft, soft, inside - keyMatte.z);
+}
+
+// Takes the light of the wall off, and leaves the brightness.
+vec3 withoutSpill(vec3 rgb) {
+    float near = 1.0;
+    for (int i = 0; i < keyCount; i++) {
+        vec2 wanted = kChroma * keys[i], has = kChroma * rgb;
+        float strength = length(wanted);
+        if (strength < 0.03) continue;
+        vec2 way = wanted / strength;
+        if (keyMatch.x > 0.5) near = 1.0 - smoothstep(keyMatch.y, keyMatch.y + keyMatch.z + 0.25, distance(has, wanted));
+        vec2 off = way * max(dot(has, way) - abs(dot(has, vec2(-way.y, way.x))) * keySpill.y, 0.0) * keySpill.x * near;
+        rgb -= vec3(1.402 * off.y, -0.344 * off.x - 0.714 * off.y, 1.772 * off.x);
+    }
+    return rgb;
+}
+
 void main() {
     vec4 c = sampled();
     vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
     float alpha = c.a;
-    if (keyReach.x > 0.0) {
-        // Compares colors without their brightness: shadows on the green stay green.
-        const mat3x2 chroma = mat3x2(-0.169, 0.5, -0.331, -0.419, 0.5, -0.081);
-        float apart = distance(chroma * rgb, chroma * key);
-        alpha *= smoothstep(keyReach.x, keyReach.x + max(keyReach.y, 0.005), apart);
-        // Takes the reflection of the green off what stays.
-        float spill = 1.0 - smoothstep(keyReach.x, keyReach.x + keyReach.y + 0.25, apart);
-        rgb = mix(rgb, vec3(lumaOf(rgb)), spill * 0.8);
+    if (keyCount > 0) {
+        alpha *= matte(c);
+        rgb = withoutSpill(rgb);
     }
     rgb = clamp(adjusted(rgb), 0.0, 1.0);
     if (gradeAmount > 0.0) rgb = graded(rgb);  // most pictures have no filter
@@ -297,6 +344,10 @@ void main() {
         rgb += grained() * gradeGrain * gradeAmount * 0.35 * (0.3 + 2.8 * light * (1.0 - light));
     }
     rgb = fogged(rgb);
+    if (showsMatte > 0.5) {
+        rgb = vec3(alpha);
+        alpha = 1.0;
+    }
     // Smooth edges for pictures that are turned.
     vec2 edge = min(uv, 1.0 - uv) / max(fwidth(uv), vec2(1e-6));
     if (blur == 0.0 || melts == 0.0) alpha *= clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);

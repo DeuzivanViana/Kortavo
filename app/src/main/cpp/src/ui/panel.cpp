@@ -1,11 +1,17 @@
 #include "ui/panel.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <numbers>
+
+#include "base/hsv.h"
+#include "ui/panels.h"
 
 namespace kortavo::ui {
 namespace {
 
-constexpr float kTile = 66, kTileLabel = 20, kTileGap = 8, kDot = 28;
+constexpr float kTile = 66, kTileLabel = 20, kTileGap = 8, kDot = 28, kDotGap = 10;
 constexpr int kRest = 22;              // pictures long
 constexpr size_t kLater = 3;           // pictures, for each one after the first
 
@@ -127,18 +133,64 @@ void drawEntry(Painter& p, const Rect& row, Icon icon, std::string_view name, st
     p.onTap(row, std::move(action));
 }
 
-void drawColors(Painter& p, const Rect& rect, Color current, Scroll& scroll, const std::function<void(Color)>& pick) {
-    const float dot = p.u(kDot), step = dot + p.u(10);
+void drawWheel(Painter& p, const Rect& box, Color current, bool on) {
+    static const auto wheel = [] {
+        constexpr int kSide = 64;
+        auto pixels = std::make_shared<Pixels>(Pixels::blank(kSide, kSide));
+        for (int y = 0; y < kSide; y++) {
+            for (int x = 0; x < kSide; x++) {
+                const float angle = std::atan2(static_cast<float>(y) - kSide / 2 + 0.5f, static_cast<float>(x) - kSide / 2 + 0.5f);
+                const Color color = Hsv{angle * 180 / std::numbers::pi_v<float> + 180, 0.85f, 1}.color();
+                std::copy_n(std::array{color.r, color.g, color.b, color.a}.data(), 4, pixels->at(x, y));
+            }
+        }
+        return std::shared_ptr<const Pixels>(std::move(pixels));
+    }();
+    p.canvas.picture(wheel, box, box.w / 2);
+    const Rect middle = box.centered(box.w * 0.56f);
+    p.canvas.fill(middle, current.withAlpha(1), middle.w / 2);
+    p.canvas.outline(middle, color::onPicture, middle.w / 2, p.u(1.5f));
+    if (on) p.canvas.outline(box.inset(-p.u(3), -p.u(3)), color::bright, box.w / 2 + p.u(3), p.u(2));
+}
+
+namespace {
+
+std::vector<Color> colorsToChoose(const storage::Preferences& preferences) {
+    std::vector<Color> colors;
+    for (const uint32_t kept : preferences.colors) colors.push_back(Color::fromHex(kept));
+    for (const uint32_t ready : kColors) {
+        if (std::find(preferences.colors.begin(), preferences.colors.end(), ready) == preferences.colors.end()) colors.push_back(Color::fromHex(ready));
+    }
+    return colors;
+}
+
+}  // namespace
+
+void drawKeptColors(Painter& p, const storage::Preferences& preferences, const Rect& rect, Color current, Scroll& scroll, const std::function<void(Color)>& pick) {
+    const std::vector<Color> colors = colorsToChoose(preferences);
+    const float dot = p.u(kDot), step = dot + p.u(kDotGap);
     const Painter::Clipped clipped = p.clip(rect);
-    p.scroll(rect, scroll, step * static_cast<float>(kColors.size()), Axis::Across);
-    for (size_t i = 0; i < kColors.size(); i++) {
-        const Color color = Color::fromHex(kColors[i]);
-        const Rect place{rect.x + p.u(2) + static_cast<float>(i) * step - scroll.at, rect.center().y - dot / 2, dot, dot};
+    p.scroll(rect, scroll, step * static_cast<float>(colors.size()), Axis::Across);
+    for (size_t i = 0; i < colors.size(); i++) {
+        const Color color = colors[i];
+        const Rect place{rect.x + p.u(4) + static_cast<float>(i) * step - scroll.at, rect.center().y - dot / 2, dot, dot};
+        if (!p.visible(place)) continue;
         p.canvas.fill(place, color, dot / 2);
-        const bool on = color.withAlpha(1) == current.withAlpha(1);
+        const bool on = color == current.withAlpha(1);
         p.canvas.outline(on ? place.inset(-p.u(3), -p.u(3)) : place, on ? color::bright : color::line, dot / 2 + (on ? p.u(3) : 0), p.u(on ? 2 : 1));
         p.onTap(place.inset(-p.u(4), -p.u(4)), [pick, color] { pick(color); });
     }
+}
+
+void drawColors(Painter& p, Desk& desk, const Rect& rect, Color current, Scroll& scroll, const std::function<void(Color)>& pick) {
+    const storage::Preferences& preferences = desk.session().tools().preferences.get();
+    const std::vector<Color> colors = colorsToChoose(preferences);
+    const bool isAnother = std::find(colors.begin(), colors.end(), current.withAlpha(1)) == colors.end();
+    Rect rest = rect;
+    const Rect wheel = rest.cutLeft(p.u(kDot + kDotGap));
+    drawWheel(p, Rect{wheel.x + p.u(4), wheel.center().y - p.u(kDot) / 2, p.u(kDot), p.u(kDot)}, current, isAnother);
+    p.onTap(wheel, [&desk, current, pick] { desk.open(panels::color(desk, current, pick)); });
+    drawKeptColors(p, preferences, rest, current, scroll, pick);
 }
 
 }  // namespace kortavo::ui

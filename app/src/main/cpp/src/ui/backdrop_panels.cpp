@@ -227,7 +227,7 @@ private:
         const auto choose = [&](std::string_view name, Color BackdropContent::* which, Scroll& scroll) {
             Rect row = rows.row(44);
             p.label(row.cutLeft(p.u(58)), name, Font::Small, color::muted);
-            drawColors(p, row, content().*which, scroll, [this, which](Color to) { change([&](BackdropContent& b) { b.*which = to; }); });
+            drawColors(p, desk_, row, content().*which, scroll, [this, which](Color to) { change([&](BackdropContent& b) { b.*which = to; }); });
         };
         choose("Ground", &BackdropContent::first, first_);
         choose("Drawing", &BackdropContent::second, second_);

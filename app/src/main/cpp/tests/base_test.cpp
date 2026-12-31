@@ -2,6 +2,7 @@
 
 #include "base/progress.h"
 #include "base/files.h"
+#include "base/hsv.h"
 #include "base/text.h"
 #include "base/time.h"
 #include "base/sha256.h"
@@ -72,4 +73,17 @@ TEST(little_memory_is_noticed) {
     CHECK(kortavo::isMemoryTight("MemTotal:        3800000 kB\nMemAvailable:     600000 kB\n"));
     CHECK(!kortavo::isMemoryTight("MemTotal:        1900000 kB\nMemAvailable:     600000 kB\n"));  // small phones always have little
     CHECK(!kortavo::isMemoryTight(""));
+}
+
+TEST(colors_go_to_hues_and_to_text_and_back) {
+    for (const uint32_t rgb : {0x000000u, 0xFFFFFFu, 0x7A818Bu, 0xFF5238u, 0x18A999u, 0x8A56E8u, 0x00FF01u}) {
+        const Color color = Color::fromHex(rgb);
+        CHECK(Hsv::from(color).color() == color);
+        CHECK(colorFromHex(hexOf(color)) == color);
+    }
+    CHECK_EQ(120.0f, Hsv::from({0, 200, 0}).hue);
+    CHECK(Hsv({360, 1, 1}).color() == Color::fromHex(0xFF0000));
+    CHECK(colorFromHex(" 1a2b3c ") == Color::fromHex(0x1A2B3C));
+    CHECK(colorFromHex("#f80") == Color::fromHex(0xFF8800));
+    for (const std::string_view wrong : {"", "#12345", "12345g", "#1234567"}) CHECK(!colorFromHex(wrong));
 }
