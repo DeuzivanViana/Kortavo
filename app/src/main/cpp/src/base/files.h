@@ -19,6 +19,9 @@ std::optional<std::string> readBeginning(const std::string& path, size_t most);
 std::vector<std::string> entriesOf(const std::string& folder);
 // Written under another name first and renamed when complete, so a full disk or a crash never leaves half a file.
 Status write(const std::string& path, std::string_view contents);
+// The same, and waits until it is on the disk: otherwise a phone that goes off just then may have the new name and nothing in
+// it. For what nobody could make again, and not on the thread of the screen.
+Status writeToDisk(const std::string& path, std::string_view contents);
 
 std::string join(const std::string& folder, std::string_view name);
 // "holiday.mp4" of "/a/b/holiday.mp4".

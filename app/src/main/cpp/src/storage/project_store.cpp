@@ -145,7 +145,7 @@ Status ProjectStore::save(const std::string& id, const timeline::Project& projec
         }
     }
     const std::string file = files::join(folder(id), kProjectFile);
-    if (Status status = files::write(file, toJson(saved)); !status.ok()) return status;
+    if (Status status = files::writeToDisk(file, toJson(saved)); !status.ok()) return status;
     writeDigest(files::join(folder(id), kDigest), stampOf(file), {project.name, project.duration()});
     return Status::success();
 }

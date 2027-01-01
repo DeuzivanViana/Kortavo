@@ -71,6 +71,17 @@ TEST(a_file_is_known_by_its_sum) {
     CHECK_EQ(size_t{64}, sha256Of(path).size());
 }
 
+TEST(a_file_is_replaced_as_a_whole_or_not_at_all) {
+    const fakes::TemporaryFolder folder;
+    const std::string path = files::join(folder.path(), "project.json");
+    for (const auto write : {files::write, files::writeToDisk}) {
+        CHECK(write(path, "the first").ok() && write(path, "2nd").ok());
+        CHECK_EQ(std::string("2nd"), files::read(path).value_or(""));
+        CHECK_EQ(size_t{1}, files::entriesOf(folder.path()).size());  // nothing half written is left
+        CHECK(!write(files::join(folder.path(), "missing/project.json"), "x").ok());
+    }
+}
+
 TEST(only_the_beginning_of_a_large_file_is_read) {
     const std::string path = (std::filesystem::temp_directory_path() / "kortavo-beginning").string();
     CHECK(files::write(path, "0123456789").ok());
