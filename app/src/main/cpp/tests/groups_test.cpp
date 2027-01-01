@@ -127,6 +127,21 @@ TEST(a_group_is_cut_copied_and_trimmed_like_a_video) {
     CHECK_EQ(4 * kSecond, project.clip(id)->duration);  // there is no more in it
 }
 
+TEST(in_a_copy_of_a_group_layers_are_pinned_to_the_copy_of_their_video) {
+    Project project;
+    timeline::Asset file = samples::video();
+    file.targets.push_back({.id = timeline::TargetId{77}});
+    const ClipId video = edit::insertIntoMain(project, edit::addAsset(project, file), 0), text = addText(project, "me", 0, 4 * kSecond);
+    project.clip(text)->pin.target = timeline::TargetId{77};
+    project.clip(text)->pin.clip = video;
+    const ClipId id = group(project, {video, text});
+    ClipId right = ClipId::None;
+    CHECK(edit::split(project, id, 2 * kSecond, &right).ok());
+    const GroupContent& copy = groupOf(project, right);
+    CHECK(copy.tracks.back().clips.front().pin.clip == copy.tracks.front().clips.front().id);
+    CHECK(groupOf(project, id).tracks.back().clips.front().pin.clip == video);
+}
+
 TEST(a_group_is_kept_in_the_file) {
     Project project;
     addMain(project, 5 * kSecond);

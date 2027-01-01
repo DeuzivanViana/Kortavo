@@ -480,6 +480,7 @@ Status detachAudio(Project& project, ClipId id, ClipId* sound) {
     }
     Clip detached = *clip;
     detached.id = project.newId<ClipId>();
+    renumber(project, detached);
     detached.look = {};
     detached.transition = {};
     if (sound != nullptr) *sound = detached.id;

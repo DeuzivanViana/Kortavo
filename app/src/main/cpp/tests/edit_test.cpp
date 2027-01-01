@@ -1,4 +1,5 @@
 #include <cmath>
+#include <set>
 
 #include "check.h"
 #include "edit/camera_moves.h"
@@ -8,6 +9,7 @@
 #include "edit/drawing.h"
 #include "edit/editor.h"
 #include "edit/gaps.h"
+#include "edit/groups.h"
 #include "edit/keying.h"
 #include "edit/markers.h"
 #include "edit/look_parts.h"
@@ -711,6 +713,20 @@ TEST(a_way_that_flows_does_not_stop_at_its_keyframes) {
     CHECK(speed(kSecond) > 0.4f && std::fabs(speed(kSecond) - speed(kSecond - kSecond / 50)) < 0.1f);
     CHECK(speed(0) < 0.1f);
     for (Micros at = 0; at < 4 * kSecond; at += kSecond / 20) CHECK(x.at(at) >= -0.001f && x.at(at) <= 2.001f && speed(at) > -0.01f);
+}
+
+TEST(the_sound_taken_out_of_a_group_has_ids_of_its_own) {
+    samples::ThreeClips s;
+    timeline::ClipId group = timeline::ClipId::None, sound = timeline::ClipId::None;
+    CHECK(edit::makeGroup(s.project, {s.a, s.b}, "Group 1", &group).ok());
+    CHECK(edit::detachAudio(s.project, group, &sound).ok());
+    std::set<timeline::ClipId> ids;
+    size_t count = 0;
+    timeline::forEachClip(s.project.tracks, [&](const timeline::Clip& clip) {
+        ids.insert(clip.id);
+        count++;
+    });
+    CHECK_EQ(count, ids.size());
 }
 
 TEST(the_colors_of_a_green_screen_choose_how_they_are_compared) {
