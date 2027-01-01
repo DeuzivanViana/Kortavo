@@ -277,7 +277,9 @@ like any other touch (`TouchMap::onWheel`), and every list has one because `Pain
 ## Editing
 
 `edit/operations.h` has a function for each thing that can be done to a project. `edit::Editor` runs them on a copy and keeps the
-old one: that is the whole undo. An operation that fails leaves nothing behind, and one that is added needs no undo code.
+old one: that is the whole undo. An operation that fails leaves nothing behind, and one that is added needs no undo code. The old ones
+are kept as `edit::Snapshot`s, which share every clip and file that did not change from one step to the next: a step costs what it
+changed, not the whole project.
 
 `studio::Session` offers this to the screens in three forms: `change()` for what ends at once, `tweak()` for a slider, and `drag()` for
 a finger, which starts from the same project every time. The last two are one step to undo.
@@ -304,7 +306,7 @@ a finger, which starts from the same project every time. The last two are one st
 | a format of the movie | an entry | `ui/formats.h` |
 | a setting | a field, and a row | `storage/preferences.h`, `ui/settings_view.cpp` |
 | a panel | a `Panel` | `ui/panels.h` and the file it belongs to |
-| a kind of clip | a struct in `Content` | `timeline/clip.h`; the compiler then lists every place that must know it |
+| a kind of clip | a struct in `Content` | `timeline/clip.h`; the compiler then asks for its name, its drawing and its file. Other places ask `clip.as<...>()`: look for a kind like it |
 | something every clip has | a field | `timeline/look.h`, `storage/project_json.cpp`, `render/frame_plan.cpp` |
 | a language to choose | an entry | `captions/languages.cpp` |
 | a speech recognizer | a `captions::Transcriber` | `transcribers()` in `main.cpp`; see [CAPTIONS.md](CAPTIONS.md) |
@@ -334,6 +336,10 @@ New files are picked up by CMake on their own. Effects show up in their panel, w
 * **A project is a folder** with everything it uses, so it survives when the gallery is tidied up.
 * **A file may lie.** What comes from outside (projects, subtitles, names) is repaired or refused with a `Status`, never trusted: a project
   reaches only the files in its own folder, and a name becomes a file through `files::safeName`.
+* **What is newer is left alone.** A project of a newer Kortavo is refused, and listed with the reason, because saving it would drop
+  what this version does not know. So raise `kProjectVersion` (`storage/project_json.h`) with everything an older one would lose.
+* **The list of projects reads no project.** Beside each `project.json` lies `summary.json`, with its name and length. It only saves
+  time: it says which file it was made of, and is made again when that changed.
 
 ## Tests
 
@@ -341,6 +347,6 @@ New files are picked up by CMake on their own. Effects show up in their panel, w
 the +, adds a video, exports it and looks at what the encoder got. `edit_test.cpp` also throws thousands of random edits at a
 project and checks after each that it still makes sense. Add a test there for a feature, and one beside the layer for the logic.
 
-## What comes next
-
-1. Several clips selected at once: `Session::selection()` becomes a set.
+`tests/drawing/` is a program of its own, `kortavo_drawing_tests`, which draws with the real `gl` and `platform`. It needs OpenGL ES,
+but no window and no graphics card: Mesa is enough. Both run on GitHub for every pull request (`.github/workflows/tests.yml`). Part of a
+name runs only the tests that have it: `kortavo_tests undo`.
