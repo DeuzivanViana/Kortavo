@@ -117,6 +117,13 @@ TEST(high_tones_of_another_rate_stay_clean) {
     CHECK((all - tone) / all < 1e-5);
 }
 
+TEST(a_converter_knows_which_sound_it_was_made_for) {
+    const audio::PcmConverter converter(44'100, 6);
+    CHECK(converter.takes(44'100, 6));
+    CHECK(!converter.takes(48'000, 6) && !converter.takes(44'100, 2));
+    CHECK(audio::PcmConverter(0, 0).takes(0, 0));
+}
+
 TEST(the_middle_channel_is_heard_on_both_sides) {
     audio::PcmConverter converter(media::kSampleRate, 6);
     std::vector<float> in(6 * 100, 0.0f), out;

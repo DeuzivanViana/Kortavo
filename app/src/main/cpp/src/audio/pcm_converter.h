@@ -9,6 +9,8 @@ namespace kortavo::audio {
 class PcmConverter {
 public:
     PcmConverter(int rate, int channels);
+    // Whether it was made for sound like this. A decoder may give another from one block to the next.
+    bool takes(int rate, int channels) const;
 
     // Appends the converted sound to `out`. Blocks that follow each other join without a click. The last few samples come
     // with the next block, as each needs those after it.
@@ -21,6 +23,7 @@ private:
     void write(double end, std::vector<float>& out);
 
     size_t channels_;
+    int rate_;
     double step_;            // input frames for each output frame
     size_t reach_ = 0;       // how many input frames on each side an output frame is made of
     std::vector<float> weights_;  // for kPlaces places between two input frames, 2 * reach_ of them each

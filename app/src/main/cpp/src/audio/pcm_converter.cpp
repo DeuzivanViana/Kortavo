@@ -22,9 +22,13 @@ double weight(double x, double cut, double reach) {
     return wave * (0.42 + 0.5 * std::cos(part) + 0.08 * std::cos(2 * part));
 }
 
+// A decoder that knows nothing says 0.
+int rateOf(int rate) { return std::max(rate, 1); }
+size_t channelsOf(int channels) { return static_cast<size_t>(std::max(channels, 1)); }
+
 }  // namespace
 
-PcmConverter::PcmConverter(int rate, int channels) : channels_(static_cast<size_t>(std::max(channels, 1))), step_(static_cast<double>(std::max(rate, 1)) / media::kSampleRate) {
+PcmConverter::PcmConverter(int rate, int channels) : channels_(channelsOf(channels)), rate_(rateOf(rate)), step_(static_cast<double>(rate_) / media::kSampleRate) {
     if (step_ == 1) return;
     const double wide = std::max(1.0, step_);
     reach_ = static_cast<size_t>(std::ceil(kReach * wide));
@@ -42,6 +46,8 @@ PcmConverter::PcmConverter(int rate, int channels) : channels_(static_cast<size_
     input_.assign(reach_ * 2, 0.0f);
     position_ = static_cast<double>(reach_);
 }
+
+bool PcmConverter::takes(int rate, int channels) const { return rateOf(rate) == rate_ && channelsOf(channels) == channels_; }
 
 void PcmConverter::append(const float* samples, size_t frames) {
     input_.reserve(input_.size() + frames * 2);
