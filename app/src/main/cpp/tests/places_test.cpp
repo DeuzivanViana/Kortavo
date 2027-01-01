@@ -76,6 +76,35 @@ TEST(a_place_is_filled_without_moving_a_cut) {
     CHECK_EQ(before[0].clips[1].duration, project.clip(right)->duration);
 }
 
+TEST(a_place_keeps_the_way_its_speed_changes) {
+    timeline::Project project;
+    const ClipId a = edit::insertIntoMain(project, edit::addAsset(project, samples::video("one.mp4", 20 * kSecond)), 0);
+    CHECK(edit::split(project, a, 5 * kSecond, nullptr).ok());
+    edit::remove(project, a);
+    const ClipId clip = project.main().clips.front().id;
+    edit::setSpeedCurve(project, clip, {{5 * kSecond, 1}, {10 * kSecond, 3}, {15 * kSecond, 1}});
+    const timeline::Clip before = *project.clip(clip);
+    const auto& old = *before.as<timeline::MediaContent>();
+    const Micros middle = before.duration / 2;
+    const double fast = timeline::speedAt(old, middle);
+    const Micros shown = timeline::sourceTimeAt(old, middle) - old.sourceStart;
+
+    // The same part of a file as long, from its beginning.
+    timeline::Project same = project;
+    CHECK(edit::fillPlace(same, edit::placesOf(same).front(), edit::addAsset(same, samples::video("two.mp4", 20 * kSecond))).ok());
+    const auto& filled = mediaOf(same, clip);
+    CHECK_EQ(before.duration, same.clip(clip)->duration);
+    CHECK_EQ(Micros{0}, filled.sourceStart);
+    CHECK(std::abs(timeline::speedAt(filled, middle) - fast) < 0.01);
+    CHECK(std::abs(timeline::sourceTimeAt(filled, middle) - shown) < kSecond / 100);
+
+    // Of one half as long everything is half as fast, and it lasts to the end.
+    CHECK(edit::fillPlace(project, edit::placesOf(project).front(), edit::addAsset(project, samples::video("short.mp4", 7'500'000))).ok());
+    const auto& slow = mediaOf(project, clip);
+    CHECK(std::abs(timeline::speedAt(slow, middle) - fast / 2) < 0.01);
+    CHECK(timeline::sourceTimeAt(slow, before.duration) <= 7'500'000 + kSecond / 100);
+}
+
 TEST(sound_taken_out_of_a_video_goes_with_it) {
     timeline::Project project;
     const ClipId a = edit::insertIntoMain(project, edit::addAsset(project, samples::video("one.mp4")), 0);

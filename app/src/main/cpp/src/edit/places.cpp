@@ -17,7 +17,6 @@ using timeline::Track;
 using timeline::TrackKind;
 
 constexpr Micros kTouching = kSecond / 100;  // pieces this near go on where the other ends
-constexpr double kSlowest = 0.1;             // as edit::setSpeed
 
 // Every clip that may be exchanged, with the moment it is seen. `shift` leads from the time of the tracks to the movie's,
 // where they are seen from `begin` to `end`.
@@ -50,6 +49,11 @@ struct Piece {
     Micros from, to, start;
     bool isPicture, isPhoto;
 };
+
+double slowestOf(const MediaContent& media) {
+    if (media.curve.empty()) return media.speed;
+    return std::min_element(media.curve.begin(), media.curve.end(), [](const auto& a, const auto& b) { return a.speed < b.speed; })->speed;
+}
 
 std::string secondsText(Micros time) {
     char text[32];
@@ -114,7 +118,7 @@ Status fillPlace(Project& project, const Place& place, timeline::AssetId with) {
     bool isTooSlow = false;
     changeClips(project, place.clips, [&](const Clip& clip) {
         const auto* media = clip.as<MediaContent>();
-        isTooSlow |= media != nullptr && !media->frozen && slower < 1 && media->speed * slower < kSlowest;
+        isTooSlow |= media != nullptr && !media->frozen && slower < 1 && slowestOf(*media) * slower < timeline::kSlowest;
     });
     if (isTooSlow) return Status::failure("This video is too short: " + secondsText(place.length()) + " are needed");
 
@@ -122,9 +126,11 @@ Status fillPlace(Project& project, const Place& place, timeline::AssetId with) {
         auto* media = clip.as<MediaContent>();
         if (media == nullptr) return;
         media->asset = with;
+        const auto placed = [&](Micros at) { return static_cast<Micros>(static_cast<double>(at - place.from) * slower); };
         // A photo keeps the numbers, for a video that may follow it.
-        media->sourceStart = static_cast<Micros>(static_cast<double>(std::max<Micros>(media->sourceStart - place.from, 0)) * slower);
+        media->sourceStart = std::max<Micros>(placed(media->sourceStart), 0);
         media->speed *= slower;
+        for (timeline::SpeedPoint& point : media->curve) point = {placed(point.at), point.speed * slower};
         media->steady = 0;
         clip.sound.beats.clear();
     };
