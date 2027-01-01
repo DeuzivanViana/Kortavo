@@ -104,7 +104,7 @@ Status LightCopies::make(const timeline::Asset& asset, const std::string& path, 
     timeline::Project project = soloProject(asset, 0, asset.duration);
     project.main().clips.front().sound.muted = true;
     const std::string between = path + ".part.mp4";  // the end tells some writers what to write
-    Status status = exportMovie(project, format, between, tools_, progress);
+    Status status = exportMovie(project, format, between, tools_, progress, Direction::Forwards, Missing::Fails);
     std::error_code error;
     if (status.ok()) std::filesystem::rename(between, path, error);
     if (error) status = Status::failure("The storage is full");

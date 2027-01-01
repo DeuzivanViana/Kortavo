@@ -20,7 +20,7 @@ constexpr int kLookHeight = 320;
 int even(double value) { return static_cast<int>(std::lround(value / 2)) * 2; }
 
 // Draws and mixes everything into the writer.
-Status write(const timeline::Project& project, const media::MovieFormat& format, media::MovieWriter& writer, const ExportTools& tools, Progress& progress, Direction direction) {
+Status write(const timeline::Project& project, const media::MovieFormat& format, media::MovieWriter& writer, const ExportTools& tools, Progress& progress, Direction direction, Missing missing) {
     const bool backwards = direction == Direction::Backwards;
     const size_t longest = backwards ? kBackwardsBlock : kSoundBlock;
     const std::unique_ptr<render::FramePainter> painter = tools.graphics.makePainter();
@@ -39,6 +39,7 @@ Status write(const timeline::Project& project, const media::MovieFormat& format,
         const render::FramePlan plan = render::planFrame(project, backwards ? (count - 1 - i) * kSecond / format.framesPerSecond : time);
         frames.keepOnly(plan);
         painter->paint(plan, frames, format.width, format.height);
+        if (frames.missedOne() && missing == Missing::Fails) return Status::failure("A picture of the video could not be read");
         painter->copyTo(writer.beginFrame(), format.width, format.height);
         if (Status status = writer.endFrame(time); !status.ok()) return status;
         if (tools.watch != nullptr) {
@@ -84,12 +85,12 @@ int64_t expectedSize(const media::MovieFormat& format, Micros duration) {
     return static_cast<int64_t>(toSeconds(duration) * (static_cast<double>(format.videoBitRate) + format.audioBitRate) / 8);
 }
 
-Status exportMovie(const timeline::Project& project, const media::MovieFormat& format, const std::string& path, const ExportTools& tools, Progress& progress, Direction direction) {
+Status exportMovie(const timeline::Project& project, const media::MovieFormat& format, const std::string& path, const ExportTools& tools, Progress& progress, Direction direction, Missing missing) {
     if (project.duration() == 0) return Status::failure("There is nothing to export yet");
     Status status = Status::success();
     {
         const std::unique_ptr<media::MovieWriter> writer = tools.writers.create(path, format, status);
-        if (writer) status = write(project, format, *writer, tools, progress, direction);
+        if (writer) status = write(project, format, *writer, tools, progress, direction, missing);
     }
     if (!status.ok()) std::remove(path.c_str());
     return status;

@@ -7,6 +7,7 @@
 #include "engine/exporter.h"
 #include "engine/light_copies.h"
 #include "engine/preview_frames.h"
+#include "engine/reverser.h"
 #include "engine/transcription.h"
 #include "fakes.h"
 
@@ -177,6 +178,31 @@ TEST(a_copy_that_was_stopped_or_failed_leaves_the_original) {
     CHECK(!copies.progress());  // and is not tried for ever
 }
 
+TEST(a_copy_with_a_hole_is_not_kept) {
+    fakes::Device device;
+    std::atomic<int> ready{0};
+    const std::string folder = files::join(device.folder.path(), "previews");
+    engine::LightCopies copies({device.library, device.writers, device.graphics}, folder, [&] { ready++; });
+    copies.want(engine::LightCopies::Wanted::ForAll);
+    device.library.refusals = 1000;  // another app has all decoders
+    const timeline::Asset large = samples::video("large.mp4", kSecond);
+    for (int i = 0; i < 300 && ready == 0; i++) {
+        CHECK_EQ(large.path, copies.fileOf(large));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK_EQ(0, ready.load());
+    CHECK(files::entriesOf(folder).empty());
+}
+
+TEST(a_video_that_cannot_be_read_is_not_reversed) {
+    fakes::Device device;
+    device.library.refusals = 1000;
+    Progress progress;
+    const std::string path = device.folder.path() + "/back.mp4";
+    CHECK(!engine::reverse(samples::video(), 0, kSecond, path, {device.library, device.writers, device.graphics}, progress).ok());
+    CHECK(!files::exists(path));
+}
+
 TEST(asking_for_pictures_never_waits_for_a_decoder) {
     samples::FakeLibrary library;
     library.slowMs = 60;
@@ -208,6 +234,15 @@ TEST(an_export_has_every_picture_and_all_the_sound) {
     CHECK_EQ(300, device.graphics.painted);
 }
 
+TEST(the_sound_of_an_export_lasts_until_its_end) {
+    fakes::Device device;
+    timeline::Project project;
+    edit::addMedia(project, edit::addAsset(project, samples::music(2 * kSecond + 99'000)), 0);  // nearly another picture of 0.1 s
+    Progress progress;
+    CHECK(exportTo(device, project, device.folder.path() + "/movie.mp4", progress).ok());
+    CHECK_EQ(static_cast<size_t>(media::timeToSamples(2 * kSecond + 99'000)), device.writers.written.soundFrames);
+}
+
 TEST(a_failed_or_cancelled_export_leaves_no_file) {
     const samples::ThreeClips movie;
     const auto exists = [](const std::string& path) { return files::read(path).has_value(); };
@@ -234,15 +269,6 @@ TEST(sizes_of_an_export_are_even_and_keep_the_shape) {
     const media::MovieFormat format = engine::formatFor(project, {.shortSide = 1080});
     CHECK_EQ(1080, format.width);
     CHECK_EQ(1920, format.height);
-TEST(the_sound_of_an_export_lasts_until_its_end) {
-    fakes::Device device;
-    timeline::Project project;
-    edit::addMedia(project, edit::addAsset(project, samples::music(2 * kSecond + 99'000)), 0);  // nearly another picture of 0.1 s
-    Progress progress;
-    CHECK(exportTo(device, project, device.folder.path() + "/movie.mp4", progress).ok());
-    CHECK_EQ(static_cast<size_t>(media::timeToSamples(2 * kSecond + 99'000)), device.writers.written.soundFrames);
-}
-
     const media::MovieFormat small = engine::formatFor(project, {.shortSide = 480});
     CHECK(small.width % 2 == 0 && small.height % 2 == 0);
 }
