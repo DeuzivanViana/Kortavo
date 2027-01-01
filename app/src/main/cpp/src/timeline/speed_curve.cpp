@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace kortavo::timeline {
 namespace {
@@ -64,6 +65,19 @@ double speedAt(const SpeedCurve& curve, double place) {
 double timeBetween(const SpeedCurve& curve, double from, double to) { return timeAt(curve, to) - timeAt(curve, from); }
 
 double placeAfter(const SpeedCurve& curve, double from, double time) { return placeAt(curve, timeAt(curve, from) + time); }
+
+SpeedCurve between(const SpeedCurve& curve, Micros from, Micros to) {
+    SpeedCurve part;
+    if (curve.front().at < from) part.push_back({from, speedAt(curve, static_cast<double>(from))});
+    std::copy_if(curve.begin(), curve.end(), std::back_inserter(part), [&](const SpeedPoint& point) { return point.at >= from && point.at <= to; });
+    if (curve.back().at > to) part.push_back({to, speedAt(curve, static_cast<double>(to))});
+    return part;
+}
+
+SpeedCurve withRoom(SpeedCurve curve) {
+    for (size_t i = 1; i < curve.size(); i++) curve[i].at = std::max(curve[i].at, curve[i - 1].at + kSpeedPointRoom);
+    return curve;
+}
 
 SpeedCurve repaired(SpeedCurve curve) {
     std::erase_if(curve, [](const SpeedPoint& point) { return !std::isfinite(point.speed); });

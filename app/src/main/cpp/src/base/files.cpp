@@ -1,5 +1,8 @@
 #include "base/files.h"
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -45,19 +48,35 @@ std::vector<std::string> entriesOf(const std::string& folder) {
     return paths;
 }
 
-Status write(const std::string& path, std::string_view contents) {
+namespace {
+
+// Waits for it.
+bool isOnDisk(const std::string& path) {
+    const int file = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (file < 0) return false;
+    const bool done = ::fsync(file) == 0;
+    ::close(file);
+    return done;
+}
+
+Status replace(const std::string& path, std::string_view contents, bool waits) {
     const std::string partial = path + ".part";
     {
         std::ofstream file(partial, std::ios::binary | std::ios::trunc);
         file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
         file.close();
-        if (!file) return Status::failure("Could not write " + nameOf(path) + ": the storage may be full");
+        if (!file || (waits && !isOnDisk(partial))) return Status::failure("Could not write " + nameOf(path) + ": the storage may be full");
     }
     std::error_code error;
     fs::rename(partial, path, error);
     if (error) return Status::failure("Could not write " + nameOf(path) + ": " + error.message());
     return Status::success();
 }
+
+}  // namespace
+
+Status write(const std::string& path, std::string_view contents) { return replace(path, contents, false); }
+Status writeToDisk(const std::string& path, std::string_view contents) { return replace(path, contents, true); }
 
 std::string join(const std::string& folder, std::string_view name) { return (fs::path(folder) / name).string(); }
 

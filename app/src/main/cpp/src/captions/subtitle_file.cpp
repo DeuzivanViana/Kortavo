@@ -63,6 +63,27 @@ std::string plainText(std::string_view line) {
     return text;
 }
 
+// The lines of a caption in a file, where an empty one would end it.
+std::string linesText(std::string_view text) {
+    std::string lines;
+    for (const std::string& line : linesOf(text)) {
+        if (!trimmed(line).empty()) lines += line + '\n';
+    }
+    return lines;
+}
+
+// Without signs that WebVTT takes for more than text.
+std::string escaped(std::string_view text) {
+    std::string result;
+    for (const char c : text) {
+        if (c == '&') result += "&amp;";
+        else if (c == '<') result += "&lt;";
+        else if (c == '>') result += "&gt;";
+        else result += c;
+    }
+    return result;
+}
+
 std::string timeText(Micros time, char point) {
     const auto milli = static_cast<long long>(std::max<Micros>(time, 0) / kMilli);
     char text[40];
@@ -100,13 +121,13 @@ std::vector<Cue> parse(std::string_view file) {
 std::string toSubRip(const std::vector<Cue>& cues) {
     std::string file;
     int number = 1;
-    for (const Cue& cue : cues) file += std::to_string(number++) + '\n' + timesText(cue, ',') + cue.text + "\n\n";
+    for (const Cue& cue : cues) file += std::to_string(number++) + '\n' + timesText(cue, ',') + linesText(cue.text) + '\n';
     return file;
 }
 
 std::string toWebVtt(const std::vector<Cue>& cues) {
     std::string file = "WEBVTT\n\n";
-    for (const Cue& cue : cues) file += timesText(cue, '.') + cue.text + "\n\n";
+    for (const Cue& cue : cues) file += timesText(cue, '.') + escaped(linesText(cue.text)) + '\n';
     return file;
 }
 

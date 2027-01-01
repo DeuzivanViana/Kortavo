@@ -43,12 +43,13 @@ private:
     std::string path_;
 };
 
-// Paints nothing, counts, and says that each layer is half as large as the canvas.
+// Paints nothing, but asks for the pictures it would need, counts, and says that each layer is half as large as the canvas.
 class CountingPainter final : public render::FramePainter {
 public:
     explicit CountingPainter(std::atomic<int>& painted) : painted_(painted) {}
-    void paint(const render::FramePlan& plan, media::FrameProvider&, int, int) override {
+    void paint(const render::FramePlan& plan, media::FrameProvider& frames, int, int) override {
         painted_++;
+        for (const render::NeededFrame& needed : render::neededFrames(plan)) (void)frames.frame(needed.clip, needed.source.asset, needed.source.time);
         outlines_.clear();
         for (const render::Step& step : plan.steps) {
             if (const auto* drawn = std::get_if<render::DrawLayer>(&step)) outlines_.push_back({drawn->layer.clip, drawn->layer.x, drawn->layer.y, 0.5f, 0.5f, 0});

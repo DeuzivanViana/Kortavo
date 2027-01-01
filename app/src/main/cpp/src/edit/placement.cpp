@@ -1,6 +1,7 @@
 #include "edit/placement.h"
 
 #include <algorithm>
+#include <unordered_map>
 #include <vector>
 
 namespace kortavo::edit {
@@ -18,8 +19,8 @@ std::vector<Anchor> anchorsOf(const Project& project) {
     std::vector<Anchor> anchors;
     for (const Track& track : project.tracks) {
         for (const Clip& clip : track.clips) {
-            if (!project.follows(clip.id)) continue;
-            if (const Clip* under = project.clipAt(project.main(), clip.start)) anchors.push_back({clip.id, under->id, clip.start - under->start});
+            if (!project.follows(clip, track.kind)) continue;
+            if (const Clip* under = timeline::clipAt(project.main(), clip.start)) anchors.push_back({clip.id, under->id, clip.start - under->start});
         }
     }
     return anchors;
@@ -33,23 +34,35 @@ void closeGaps(Track& main) {
     }
 }
 
+// In one go over each track: one clip at a time, every one would move all those behind it, which a long movie makes felt.
 void follow(Project& project, const std::vector<Anchor>& anchors) {
-    std::vector<std::pair<Clip, timeline::TrackId>> moved;
+    std::unordered_map<ClipId, const Clip*> mains;
+    for (const Clip& main : project.main().clips) mains.emplace(main.id, &main);
+    std::unordered_map<ClipId, Micros> starts;
     for (const Anchor& anchor : anchors) {
-        const Clip *clip = project.clip(anchor.clip), *main = project.clip(anchor.main);
-        if (clip == nullptr || main == nullptr) continue;
         // Over a part that was trimmed away, it stays at the edge that is left.
-        const Micros start = main->start + std::clamp<Micros>(anchor.offset, 0, main->duration);
-        if (start == clip->start) continue;
-        const timeline::TrackId track = project.trackOf(anchor.clip)->id;
-        moved.emplace_back(take(project, anchor.clip), track);
-        moved.back().first.start = start;
+        if (const auto main = mains.find(anchor.main); main != mains.end()) starts.emplace(anchor.clip, main->second->start + std::clamp<Micros>(anchor.offset, 0, main->second->duration));
+    }
+    struct Moved {
+        Clip clip;
+        timeline::TrackId track;
+        TrackKind kind;
+    };
+    std::vector<Moved> moved;
+    for (Track& track : project.tracks) {
+        const auto stays = [&starts](const Clip& clip) {
+            const auto start = starts.find(clip.id);
+            return start == starts.end() || start->second == clip.start;
+        };
+        const auto going = std::stable_partition(track.clips.begin(), track.clips.end(), stays);
+        for (auto clip = going; clip != track.clips.end(); ++clip) {
+            clip->start = starts.at(clip->id);
+            moved.push_back({std::move(*clip), track.id, track.kind});
+        }
+        track.clips.erase(going, track.clips.end());
     }
     // All are off their tracks before the first is placed, so they do not block each other.
-    for (auto& [clip, track] : moved) {
-        const auto home = std::find_if(project.tracks.begin(), project.tracks.end(), [id = track](const Track& t) { return t.id == id; });
-        place(project, std::move(clip), home->kind, track);
-    }
+    for (Moved& each : moved) place(project, std::move(each.clip), each.kind, each.track);
     removeEmptyTracks(project);
 }
 
@@ -76,8 +89,10 @@ TrackKind naturalTrack(const Project& project, const Clip& clip) {
 }
 
 bool hasRoom(const Track& track, Micros start, Micros end, ClipId except) {
-    return std::none_of(track.clips.begin(), track.clips.end(),
-                        [&](const Clip& clip) { return clip.id != except && clip.start < end && start < clip.end(); });
+    // They lie in order and never over each other.
+    const auto first = std::partition_point(track.clips.begin(), track.clips.end(), [start](const Clip& clip) { return clip.end() <= start; });
+    const auto other = std::find_if(first, track.clips.end(), [except](const Clip& clip) { return clip.id != except; });
+    return other == track.clips.end() || other->start >= end;
 }
 
 void place(Project& project, Clip clip, TrackKind kind, timeline::TrackId preferred) {
@@ -89,7 +104,7 @@ void place(Project& project, Clip clip, TrackKind kind, timeline::TrackId prefer
         const auto after = std::find_if(tracks.begin(), tracks.end(), [kind](const Track& t) { return t.kind > kind; });
         track = tracks.insert(after, Track{.id = project.newId<timeline::TrackId>(), .kind = kind});
     }
-    const auto before = std::find_if(track->clips.begin(), track->clips.end(), [&](const Clip& c) { return c.start > clip.start; });
+    const auto before = std::partition_point(track->clips.begin(), track->clips.end(), [&](const Clip& c) { return c.start <= clip.start; });
     track->clips.insert(before, std::move(clip));
 }
 

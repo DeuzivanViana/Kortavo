@@ -26,6 +26,17 @@ void makeCover(Tools& tools, Worker& worker, const std::string& id, const timeli
         "Cover", [&tools, id, project](Progress&) { return paintCover(tools, project, tools.store.coverPath(id)); }, [](const Status&) {});
 }
 
+void makeCover(Tools& tools, Worker& worker, const std::string& id) {
+    worker.run(
+        "Cover",
+        [&tools, id](Progress&) {
+            timeline::Project project;
+            const Status status = tools.store.load(id, project);
+            return status.ok() ? paintCover(tools, project, tools.store.coverPath(id)) : status;
+        },
+        [](const Status&) {});
+}
+
 void saveStill(Tools& tools, Worker& worker, const timeline::Project& project, Micros time, std::function<void(const Status&, const std::string&)> done) {
     auto place = std::make_shared<std::string>();
     worker.run(

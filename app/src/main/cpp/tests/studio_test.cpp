@@ -13,6 +13,7 @@
 #include "studio/captioning.h"
 #include "studio/cover.h"
 #include "studio/importer.h"
+#include "studio/new_project.h"
 #include "media/model.h"
 #include "studio/outlining.h"
 #include "edit/operations.h"
@@ -188,6 +189,35 @@ TEST(files_nobody_uses_are_gone_when_a_project_opens_again) {
     for ([[maybe_unused]] const auto& entry : std::filesystem::directory_iterator(desk.device.store.mediaFolder(desk.id))) files++;
     CHECK_EQ(1, files);
     CHECK(files::read(desk.project().assets.front().path).has_value());
+}
+
+TEST(a_file_with_the_name_of_one_that_is_gone_is_looked_at_anew) {
+    Desk desk;
+    desk.import({kVideo}, ImportAs::Main);
+    desk.session->change([](timeline::Project& project) { project.main().clips.clear(); });
+    desk.open();  // the file goes, for nobody uses it
+    CHECK(files::entriesOf(desk.device.store.mediaFolder(desk.id)).empty());
+
+    // Another video of the same name, as a second recording may have it.
+    desk.device.library.files["video.mp4"] = samples::video("video.mp4", 3 * kSecond, false);
+    desk.import({kVideo}, ImportAs::Main);
+    CHECK_EQ(size_t{1}, desk.project().main().clips.size());
+    CHECK_EQ(3 * kSecond, desk.project().main().clips.front().duration);
+    CHECK_EQ(size_t{1}, desk.project().assets.size());
+    CHECK(!desk.project().assets.front().hasAudio);
+}
+
+TEST(a_new_project_has_a_name_of_its_own) {
+    fakes::Device device;
+    studio::Tools tools = device.tools();
+    std::string first, second, third;
+    CHECK(studio::newProject(tools, {}, first).ok() && studio::newProject(tools, {}, second).ok());
+    CHECK(device.store.remove(first).ok());
+    CHECK(studio::newProject(tools, {}, third).ok());
+    timeline::Project a, b;
+    CHECK(device.store.load(second, a).ok() && device.store.load(third, b).ok());
+    CHECK_EQ(std::string("Project 2"), a.name);
+    CHECK_EQ(std::string("Project 3"), b.name);
 }
 
 TEST(a_slider_is_one_step_to_undo) {
@@ -463,10 +493,21 @@ TEST(a_picture_is_kept_whatever_the_project_is_called) {
 TEST(a_movie_chosen_as_subtitles_is_refused) {
     Desk desk;
     const std::string cue = "1\n00:00:01,000 --> 00:00:02,000\nhello\n\n";
-    studio::importSubtitles(*desk.session, {cue + std::string(17 << 20, 'x'), "movie.mp4"}, true);
+    studio::importSubtitles(*desk.session, desk.worker, {cue + std::string(17 << 20, 'x'), "movie.mp4"}, true);
+    fakes::finish(desk.worker);
     CHECK(captions::fromProject(desk.project(), "").empty());
-    studio::importSubtitles(*desk.session, {cue, "a.srt"}, true);
+    studio::importSubtitles(*desk.session, desk.worker, {cue, "a.srt"}, true);
+    CHECK(captions::fromProject(desk.project(), "").empty());  // the screen does not wait for a slow file
+    fakes::finish(desk.worker);
     CHECK_EQ(size_t{1}, captions::fromProject(desk.project(), "").size());
+}
+
+TEST(subtitles_that_cannot_be_copied_say_why) {
+    Desk desk;
+    desk.device.phone.onCopy = [](Progress& progress) { progress.cancel(); };
+    studio::importSubtitles(*desk.session, desk.worker, {"1\n00:00:01,000 --> 00:00:02,000\nhello\n", "a.srt"}, true);
+    fakes::finish(desk.worker);
+    CHECK_EQ(std::string(), desk.session->takeMessage());  // who cancels needs no message, least of all a wrong one
 }
 
 namespace {

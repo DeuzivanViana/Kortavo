@@ -187,6 +187,11 @@ private:
             if (skipped == frames) return true;
             startAt_.reset();
         }
+        // In the middle of some files the sound goes on with another rate or other channels.
+        if (converter_ && !converter_->takes(rate, channels)) {
+            converter_->finish(ready_);
+            converter_.reset();
+        }
         if (!converter_) converter_.emplace(rate, channels);
         converter_->convert(decoded_.data() + skipped * static_cast<size_t>(channels), frames - skipped, ready_);
         return true;

@@ -16,7 +16,6 @@ namespace {
 using namespace timeline;
 using Json = nlohmann::json;
 
-constexpr int kVersion = 2;
 constexpr size_t kMostDrawn = 2000;
 constexpr float kMostMark = 3;  // times what a way to show the word being said has
 constexpr Micros kLongest = 24 * 3600 * kSecond;
@@ -551,6 +550,12 @@ void repair(Sound& sound) {
     for (float* band : {&sound.care.bass, &sound.care.middle, &sound.care.treble}) *band = std::clamp(*band, -VoiceCare::kMostDecibels, VoiceCare::kMostDecibels);
 }
 
+void repair(Crop& crop) {
+    for (float* side : {&crop.left, &crop.top}) *side = std::clamp(*side, 0.0f, Crop::kMost);
+    crop.right = std::clamp(crop.right, 0.0f, Crop::kMost - crop.left);
+    crop.bottom = std::clamp(crop.bottom, 0.0f, Crop::kMost - crop.top);
+}
+
 void repair(ToneCurve& curve) {
     for (TonePoint& point : curve) point = {std::clamp(point.x, 0.0f, 1.0f), std::clamp(point.y, 0.0f, 1.0f)};
     std::stable_sort(curve.begin(), curve.end(), [](const TonePoint& a, const TonePoint& b) { return a.x < b.x; });
@@ -566,6 +571,7 @@ void repair(MediaContent& media) {
 
 void repair(const Project& project, Clip& clip, Ids& ids) {
     repair(clip.sound);
+    repair(clip.look.crop);
     GradingOf<Animated>& grading = clip.look.grading;
     if (const Asset* lut = project.asset(grading.lut); lut == nullptr || lut->kind != AssetKind::Lut) grading.lut = AssetId::None;
     for (ToneCurve& curve : grading.curves) repair(curve);
@@ -646,7 +652,7 @@ void repair(Project& project) {
 std::string toJson(const Project& project) {
     Json json;
     Writer writer(json);
-    writer("version", kVersion);
+    writer("version", kProjectVersion);
     describe(writer, project);
     return json.dump(1, ' ', false, Json::error_handler_t::replace);
 }
@@ -654,12 +660,22 @@ std::string toJson(const Project& project) {
 Status fromJson(std::string_view text, Project& project) {
     const Json json = Json::parse(text, nullptr, false);
     if (!json.is_object() || !json.contains("tracks")) return Status::failure("This is not a project file, or it is damaged");
+    // Read only as far as it is understood, the next save would lose the rest of it, and its files would be cleared away.
+    if (const auto version = json.find("version"); version != json.end() && version->is_number() && version->get<double>() > kProjectVersion) {
+        return Status::failure("This project was made with a newer Kortavo. Update the app to open it");
+    }
     Project read;
     Reader reader(json);
     describe(reader, read);
     repair(read);
     project = std::move(read);
     return Status::success();
+}
+
+std::string nameIn(std::string_view text) {
+    const Json json = Json::parse(text, nullptr, false);
+    const auto name = json.is_object() ? json.find("name") : json.end();
+    return name != json.end() && name->is_string() ? validUtf8(name->get<std::string>()) : "";
 }
 
 std::string toJson(const BackdropShelf& shelf) {

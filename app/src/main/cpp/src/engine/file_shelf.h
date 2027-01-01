@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <functional>
 #include <future>
 #include <map>
@@ -48,7 +49,12 @@ private:
         const auto [slot, isNew] = files_.try_emplace(path);
         if (isNew) {
             slot->second = std::async(std::launch::async, [load = load_, wake = wake_, path] {
-                Ptr file = load(path);
+                Ptr file;
+                try {
+                    file = load(path);
+                } catch (const std::exception&) {
+                    // Too large for the memory: then it is one that cannot be read. Kept, it would end the program where it is asked for.
+                }
                 if (wake) wake();
                 return file;
             }).share();

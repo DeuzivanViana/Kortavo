@@ -155,7 +155,7 @@ has that permission.
    It takes a NativeForge newer than 0.17.0: that one does not have the libraries `whisper` and `android-bridge` 1.4 yet.
 3. **Export** makes an APK that installs like any other app.
 
-**Run tests (CTest)** checks everything but the drawing and the codecs.
+**Run tests (CTest)** checks everything but the drawing and the codecs. On a computer and on GitHub the drawing is checked too.
 
 ### With Android Studio or Gradle
 
@@ -182,6 +182,9 @@ secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALI
 run fails, except in pull requests: those from forks get a debug key, and the app before it has to be uninstalled first.
 
 A tag, such as `v0.1.0`, publishes its APKs under [Releases](https://github.com/DeuzivanViana/Kortavo/releases).
+
+Every pull request also has its tests run, those of the drawing included:
+[Tests](https://github.com/DeuzivanViana/Kortavo/actions/workflows/tests.yml).
 
 ### On a computer, without Android
 

@@ -13,6 +13,7 @@
 #include "samples.h"
 #include "storage/preferences.h"
 #include "storage/project_copy.h"
+#include "storage/project_digest.h"
 #include "storage/project_json.h"
 #include "storage/project_package.h"
 #include "storage/project_store.h"
@@ -201,6 +202,110 @@ TEST(projects_of_the_first_version_still_open) {
          "look": {"transform": {"x": {"keys": [[0, 0.1, 0], [1000000, 0.5, 0]]}}}}]}], "nextId": 4})", project).ok());
     const timeline::Clip* clip = project.clip(timeline::ClipId{3});
     CHECK(clip != nullptr && clip->as<timeline::ShapeContent>() != nullptr);
+}
+
+TEST(a_project_of_a_newer_version_is_refused_and_keeps_its_files) {
+    TempFolder temp;
+    ProjectStore store((temp.path / "a").string());
+    std::string id;
+    CHECK(store.create({}, id).ok());
+    const std::string file = files::join(store.mediaFolder(id), "dance.mp4"), json = (temp.path / "a" / id / "project.json").string();
+    CHECK(files::write(file, "a video").ok());
+    // What a later version may add: a kind of clip this one has never heard of.
+    CHECK(files::write(json, R"({"version": 1000, "name": "Later", "assets": [{"id": 9, "path": "media/dance.mp4"}], "tracks": [{"id": 1, "kind": 0, "clips": [
+        {"id": 2, "start": 0, "duration": 2000000, "content": {"kind": "hologram", "asset": 9}}]}], "nextId": 10})").ok());
+
+    timeline::Project project;
+    const Status status = store.load(id, project);
+    CHECK(!status.ok());
+    CHECK(status.message().find("newer") != std::string::npos);
+    CHECK(files::exists(file));
+}
+
+TEST(a_project_that_cannot_be_opened_is_in_the_list_with_the_reason) {
+    TempFolder temp;
+    ProjectStore store((temp.path / "a").string());
+    std::string good, bad, later;
+    timeline::Project trip;
+    trip.name = "Trip";
+    CHECK(store.create(trip, good).ok() && store.create(trip, bad).ok() && store.create(trip, later).ok());
+    CHECK(files::write((temp.path / "a" / bad / "project.json").string(), "{ cut in the mid").ok());
+    CHECK(files::write((temp.path / "a" / later / "project.json").string(), R"({"version": 1000, "name": "Later", "tracks": []})").ok());
+    (void)store.exportFolder();  // is no project
+
+    const std::vector<ProjectSummary> all = store.list();
+    CHECK_EQ(size_t{3}, all.size());
+    for (const ProjectSummary& summary : all) {
+        CHECK_EQ(summary.id != good, !summary.problem.empty());
+        if (summary.id == later) CHECK_EQ(std::string("Later"), summary.name);
+        CHECK(!summary.name.empty());
+    }
+    CHECK(store.remove(bad).ok());
+    CHECK_EQ(size_t{2}, store.list().size());
+}
+
+TEST(the_list_reads_a_project_only_once_as_long_as_it_stays) {
+    TempFolder temp;
+    ProjectStore store((temp.path / "a").string());
+    timeline::Project trip;
+    trip.name = "Trip";
+    edit::insertIntoMain(trip, edit::addAsset(trip, samples::video()), 0);
+    std::string id;
+    CHECK(store.create(trip, id).ok());
+    const std::filesystem::path file = temp.path / "a" / id / "project.json";
+    // As long and as old as it was, but nothing anybody could read.
+    const auto hide = [&file] {
+        const auto changed = std::filesystem::last_write_time(file);
+        CHECK(files::write(file.string(), std::string(std::filesystem::file_size(file), 'x')).ok());
+        std::filesystem::last_write_time(file, changed);
+    };
+    hide();
+    CHECK_EQ(size_t{1}, store.list().size());
+    CHECK_EQ(std::string("Trip"), store.list().front().name);
+    CHECK_EQ(10 * kSecond, store.list().front().duration);
+
+    // One that came another way, as from an earlier version, is read and then known too.
+    trip.name = "Journey";
+    CHECK(files::write(file.string(), toJson(trip)).ok());
+    CHECK_EQ(std::string("Journey"), store.list().front().name);
+    hide();
+    CHECK_EQ(std::string("Journey"), store.list().front().name);
+
+    // And never believed about another one.
+    CHECK(files::write(file.string(), "{}").ok());
+    CHECK(!store.list().front().problem.empty());
+}
+
+TEST(what_was_read_while_a_project_was_written_is_not_believed) {
+    TempFolder temp;
+    std::filesystem::create_directories(temp.path);
+    const std::string file = (temp.path / "project.json").string(), digest = (temp.path / "summary.json").string();
+    CHECK(files::write(file, "before").ok());
+    const std::string stamp = stampOf(file);
+    writeDigest(digest, stamp, {"Before", kSecond});
+    CHECK(readDigest(digest, stampOf(file))->name == "Before");
+    CHECK(files::write(file, "after that").ok());
+    writeDigest(digest, stamp, {"Before", kSecond});  // whoever read the old one comes late
+    CHECK(!readDigest(digest, stampOf(file)));
+    CHECK(stampOf("nowhere").empty() && !readDigest(digest, ""));
+}
+
+TEST(a_crop_always_leaves_something_of_the_picture) {
+    timeline::Project project;
+    const timeline::AssetId file = edit::addAsset(project, samples::video("a.mp4", kSecond));
+    const timeline::ClipId id = edit::insertIntoMain(project, file, 0);
+    for (const timeline::Crop& crop : {timeline::Crop{0.5f, 1, 0.5f, 0}, timeline::Crop{1, 0.2f, 0, 0.8f}, timeline::Crop{-1, 7, 1e30f, -2}}) {
+        project.clip(id)->look.crop = crop;
+        timeline::Project read;
+        CHECK(fromJson(toJson(project), read).ok());
+        const timeline::Crop kept = read.main().clips.front().look.crop;
+        for (const float side : {kept.left, kept.top, kept.right, kept.bottom}) CHECK(side >= 0);
+        CHECK(kept.left + kept.right < 1 && kept.top + kept.bottom < 1);
+    }
+    project.clip(id)->look.crop = {0.1f, 0.2f, 0.3f, 0.4f};
+    timeline::Project read;
+    CHECK(fromJson(toJson(project), read).ok());
+    CHECK((read.main().clips.front().look.crop == timeline::Crop{0.1f, 0.2f, 0.3f, 0.4f}));
 }
 
 TEST(preferences_stay_and_damaged_ones_do_not_matter) {

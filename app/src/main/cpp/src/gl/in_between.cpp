@@ -197,7 +197,7 @@ InBetween::Levels InBetween::shrunk(const Target& picture, int side) {
     Levels levels;
     const Target* larger = &picture;
     const float shape = static_cast<float>(picture.height()) / static_cast<float>(picture.width());
-    for (int longest = std::min(side, std::max(picture.width(), picture.height())); longest >= kCoarsest; longest /= 2) {
+    for (int longest = std::min(side, std::max(picture.width(), picture.height())); longest >= kCoarsest || levels.empty(); longest /= 2) {
         const auto width = static_cast<float>(shape > 1 ? static_cast<float>(longest) / shape : static_cast<float>(longest)), height = width * shape;
         levels.push_back(small_.take(std::max(4, static_cast<int>(std::lround(width))), std::max(4, static_cast<int>(std::lround(height)))));
         const Target& smaller = *levels.back();

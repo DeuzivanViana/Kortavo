@@ -32,7 +32,7 @@ void closeGroup(Project& project, const GroupPath& path, Project inside);
 Micros timeInside(const Clip& group, Micros outside);
 Micros timeOutside(const Clip& group, Micros inside);
 
-// New ids for all that is inside of a copy.
+// New ids for all that is inside of a copy. What was pinned to a clip in it is pinned to the copy of that clip.
 void renumber(Project& project, Clip& clip);
 
 }  // namespace kortavo::edit

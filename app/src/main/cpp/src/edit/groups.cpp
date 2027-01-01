@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numbers>
 #include <set>
 
@@ -366,13 +367,18 @@ void closeGroup(Project& project, const GroupPath& path, Project inside) {
 void renumber(Project& project, Clip& clip) {
     auto* group = clip.as<GroupContent>();
     if (group == nullptr) return;
-    for (Track& track : group->tracks) {
-        track.id = project.newId<timeline::TrackId>();
-        for (Clip& inside : track.clips) {
-            inside.id = project.newId<ClipId>();
-            renumber(project, inside);
+    std::map<ClipId, ClipId> copies;  // by what each was called
+    for (Track& track : group->tracks) track.id = project.newId<timeline::TrackId>();
+    timeline::forEachClip(group->tracks, [&](Clip& inside) {
+        const ClipId copy = project.newId<ClipId>();
+        copies.emplace(std::exchange(inside.id, copy), copy);
+        if (auto* deeper = inside.as<GroupContent>()) {
+            for (Track& track : deeper->tracks) track.id = project.newId<timeline::TrackId>();
         }
-    }
+    });
+    timeline::forEachClip(group->tracks, [&](Clip& inside) {
+        if (const auto video = copies.find(inside.pin.clip); video != copies.end()) inside.pin.clip = video->second;
+    });
 }
 
 }  // namespace kortavo::edit

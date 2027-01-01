@@ -16,6 +16,7 @@ struct ProjectSummary {
     Micros duration = 0;
     std::time_t changed = 0;
     std::string cover;  // path of a picture, which may not exist
+    std::string problem;  // why it cannot be opened; empty: it can
 };
 
 // In bytes.
@@ -30,6 +31,7 @@ struct ProjectSize {
 //     <root>/<id>/media/         the imported files
 //     <root>/<id>/previews/      small pictures of them, for the timeline
 //     <root>/<id>/cover.png      for the list
+//     <root>/<id>/summary.json   for the list too, made again when it does not fit the project
 // Files inside the folder have relative paths, so a folder can be copied or moved.
 class ProjectStore {
 public:

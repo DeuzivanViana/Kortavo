@@ -27,6 +27,19 @@ TEST(text_is_cut_at_characters) {
     CHECK_EQ(std::string("ok é"), validUtf8("ok\xff \xc3\xa9\xc3"));
 }
 
+TEST(letters_of_every_keyboard_become_capitals) {
+    CHECK_EQ(std::string("ABC ÇÃO 1½ ß"), capitals("abc ção 1½ ß"));
+    CHECK_EQ(std::string("ZAŻÓŁĆ GĘŚLĄ JAŹŃ"), capitals("zażółć gęślą jaźń"));  // Polish
+    CHECK_EQ(std::string("PŘÍLIŠ ŽLUŤOUČKÝ KŮŇ"), capitals("příliš žluťoučký kůň"));  // Czech
+    CHECK_EQ(std::string("ȘTIINȚĂ, ŐRÜLT ŰR"), capitals("știință, őrült űr"));  // Romanian, Hungarian
+    CHECK_EQ(std::string("IŞIK"), capitals("ışık"));  // Turkish
+    CHECK_EQ(std::string("TIẾNG VIỆT"), capitals("tiếng việt"));
+    CHECK_EQ(std::string("ΚΑΛΗΜΈΡΑ ΌΛΟΥΣ"), capitals("καλημέρα όλους"));
+    CHECK_EQ(std::string("ПРИВЕТ ЁЖ ҐАНОК ҚАЗАҚ"), capitals("привет ёж ґанок қазақ"));
+    CHECK_EQ(std::string("日本 😀 ÷"), capitals("日本 😀 ÷"));
+    CHECK_EQ(std::string("ÇÃO ŁŃ Ÿ"), capitals("ÇÃO ŁŃ ÿ"));
+}
+
 TEST(lines_end_in_three_ways) {
     CHECK_EQ(size_t{4}, linesOf("a\nb\r\nc\rd").size());
     CHECK_EQ(size_t{3}, linesOf("a\n\nb").size());
@@ -56,6 +69,17 @@ TEST(a_file_is_known_by_its_sum) {
     CHECK_EQ(std::string("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"), sha256Of(path));
     CHECK(files::write(path, std::string(size_t{1} << 18, 'a')).ok());  // no more than one full piece
     CHECK_EQ(size_t{64}, sha256Of(path).size());
+}
+
+TEST(a_file_is_replaced_as_a_whole_or_not_at_all) {
+    const fakes::TemporaryFolder folder;
+    const std::string path = files::join(folder.path(), "project.json");
+    for (const auto write : {files::write, files::writeToDisk}) {
+        CHECK(write(path, "the first").ok() && write(path, "2nd").ok());
+        CHECK_EQ(std::string("2nd"), files::read(path).value_or(""));
+        CHECK_EQ(size_t{1}, files::entriesOf(folder.path()).size());  // nothing half written is left
+        CHECK(!write(files::join(folder.path(), "missing/project.json"), "x").ok());
+    }
 }
 
 TEST(only_the_beginning_of_a_large_file_is_read) {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <set>
@@ -69,6 +70,17 @@ TEST(a_keyframe_moves_but_not_over_its_neighbours) {
     CHECK(value.moveKey(2 * kSecond, 9 * kSecond) < 3 * kSecond);
     CHECK_EQ(size_t{3}, value.keys().size());
     CHECK_EQ(1.0f, value.keys()[1].value);
+}
+
+TEST(a_keyframe_without_room_stays_where_it_is) {
+    Animated value;
+    for (const int second : {0, 1, 2}) value.addKey({second * kSecond, static_cast<float>(second), {}});
+    value.retime([](Micros at) { return at / 50; });  // as when a clip gets very fast
+    for (const Micros to : {Micros{0}, kSecond / 50, kSecond}) {
+        value.moveKey(kSecond / 50, to);
+        CHECK(std::is_sorted(value.keys().begin(), value.keys().end(), [](const auto& a, const auto& b) { return a.at < b.at; }));
+        CHECK_EQ(1.0f, value.keys()[1].value);
+    }
 }
 
 TEST(an_easing_belongs_to_the_way_between_two_keyframes) {

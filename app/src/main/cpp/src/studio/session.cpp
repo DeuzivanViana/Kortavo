@@ -13,8 +13,10 @@ constexpr auto kWaitForPicture = std::chrono::milliseconds(1500);
 constexpr auto kSaveAfter = std::chrono::milliseconds(1200);
 constexpr auto kSaveAgain = std::chrono::seconds(10);  // when it did not work: there may be room by then
 
-// Projects of earlier versions do not have all that effects can be set to.
-timeline::Project complete(timeline::Project project) {
+// Projects of earlier versions do not have all that effects can be set to. And a file nobody uses is deleted now: what was
+// known about it must not be taken for another that gets its name.
+timeline::Project prepared(timeline::Project project) {
+    timeline::removeUnusedAssets(project);
     timeline::forEachClip(project.tracks, [](timeline::Clip& clip) {
         for (timeline::EffectUse& use : clip.look.effects) render::setStarts(use);
     });
@@ -24,7 +26,7 @@ timeline::Project complete(timeline::Project project) {
 }  // namespace
 
 Session::Session(Tools& tools, std::string id, timeline::Project project)
-    : tools_(tools), id_(std::move(id)), editor_(complete(std::move(project))), stage_(tools, tools.store.previewFolder(id_)), previews_(tools.library, tools.graphics, tools.store.previewFolder(id_), tools.wake),
+    : tools_(tools), id_(std::move(id)), editor_(prepared(std::move(project))), stage_(tools, tools.store.previewFolder(id_)), previews_(tools.library, tools.graphics, tools.store.previewFolder(id_), tools.wake),
       player_(tools.library, tools.output), saver_(tools.store, id_), savedRevision_(editor_.revision()) {
     tools_.store.removeUnusedMedia(id_, editor_.project());
     changed();

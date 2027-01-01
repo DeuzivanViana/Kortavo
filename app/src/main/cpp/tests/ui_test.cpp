@@ -776,6 +776,22 @@ TEST(what_another_app_shares_begins_a_project) {
     CHECK(user.sees("Project 2"));
 }
 
+TEST(a_project_of_a_newer_version_says_what_to_do) {
+    User user;
+    user.beginProject();
+    user.app.goHome();
+    user.look();
+    const std::string id = user.device.store.list().front().id;
+    CHECK(files::write(files::join(files::join(user.device.folder.path(), id), "project.json"), R"({"version": 1000, "name": "Later", "tracks": []})").ok());
+    user.app.goHome();
+    user.look();
+    user.look();
+    CHECK(user.sees("Later") && user.sees("Cannot be opened"));
+    user.tap("Later");
+    CHECK(user.seesMessage());
+    CHECK(user.sees("Later"));  // still the list
+}
+
 TEST(shared_files_wait_for_the_export) {
     User user;
     user.beginProject();
@@ -1251,6 +1267,7 @@ TEST(a_font_is_imported_for_every_project) {
     user.device.phone.choice = {{files::read(KORTAVO_SOURCES "/../fonts/Lobster.ttf").value_or(""), "file.ttf"}};  // a copy brings the contents
     user.tap("Import");
     fakes::finish(user.app.worker());
+    user.look();  // the font may be seen while the work still covers the screen
     CHECK(user.waitsFor("Lobster"));
     const std::string id = user.device.fonts.all().front().id;
     user.app.onPause();
@@ -1992,7 +2009,10 @@ TEST(no_number_in_a_project_breaks_the_program) {
     unsigned first = 1, count = 12, steps = 25;
     const char* const wanted = std::getenv("KORTAVO_STRANGE");  // "first seed,how many,steps"
     if (wanted != nullptr) (void)std::sscanf(wanted, "%u,%u,%u", &first, &count, &steps);
-    const std::string file = storage::toJson(fullProject());
+    std::string file = storage::toJson(fullProject());
+    const std::string version = ",\n \"version\": 2";  // another would be refused
+    CHECK(file.find(version) != std::string::npos);
+    file.erase(file.find(version), version.size());
     for (unsigned seed = first; seed < first + count; seed++) {
         if (wanted != nullptr) std::fprintf(stderr, "seed %u\n", seed);
         std::mt19937 random(seed);

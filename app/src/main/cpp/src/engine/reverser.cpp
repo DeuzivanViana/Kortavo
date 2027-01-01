@@ -53,7 +53,7 @@ Status reverseVideo(const timeline::Asset& asset, Micros from, Micros length, co
     loose.videoBitRate = static_cast<int>(std::min(format.videoBitRate * kWholeCosts, 120e6));
     const std::string between = path + ".part.mp4";
     progress.beginPart(0, 0.45, "1 of 2: making every frame stand for itself");
-    Status status = exportMovie(soloProject(asset, from, length), loose, between, tools, progress);
+    Status status = exportMovie(soloProject(asset, from, length), loose, between, tools, progress, Direction::Forwards, Missing::Fails);
     if (!status.ok()) return status;
     timeline::Asset copy = asset;
     copy.path = between;
@@ -61,7 +61,7 @@ Status reverseVideo(const timeline::Asset& asset, Micros from, Micros length, co
     copy.width = format.width;
     copy.height = format.height;
     progress.beginPart(0.45, 1, "2 of 2: writing them from the last to the first");
-    status = exportMovie(soloProject(copy, 0, length), format, path, tools, progress, Direction::Backwards);
+    status = exportMovie(soloProject(copy, 0, length), format, path, tools, progress, Direction::Backwards, Missing::Fails);
     std::remove(between.c_str());
     return status;
 }

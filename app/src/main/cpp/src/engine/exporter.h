@@ -30,10 +30,12 @@ struct ExportTools {
 };
 
 enum class Direction { Forwards, Backwards };
+// What to do about a picture that no decoder gives. A file that stands for another from then on must not have a hole.
+enum class Missing { IsLeftOut, Fails };
 
 // Writes the whole project to `path`, on the thread that calls it. What is unfinished is deleted.
 Status exportMovie(const timeline::Project& project, const media::MovieFormat& format, const std::string& path, const ExportTools& tools, Progress& progress,
-                   Direction direction = Direction::Forwards);
+                   Direction direction = Direction::Forwards, Missing missing = Missing::IsLeftOut);
 
 // One moment of the project as a picture `height` pixels high, on the thread that calls it. Empty when it cannot be made.
 Pixels paintStill(const timeline::Project& project, Micros time, int height, media::MediaLibrary& library, Graphics& graphics);

@@ -43,6 +43,22 @@ TEST(what_is_written_can_be_read) {
     CHECK(parse(toWebVtt(cues)) == cues);
 }
 
+TEST(signs_that_mean_something_to_webvtt_are_written_as_text) {
+    const std::vector<Cue> cues{{kSecond, 2 * kSecond, "I <3 you & <b>him</b> &lt;", {}}};
+    const std::string file = toWebVtt(cues);
+    CHECK(file.find("I &lt;3 you &amp; &lt;b&gt;him") != std::string::npos);
+    CHECK(parse(file) == cues);
+}
+
+TEST(an_empty_line_does_not_end_a_caption_in_a_file) {
+    const std::vector<Cue> cues{{kSecond, 2 * kSecond, "\none\n\n \ntwo\n", {}}};
+    for (const std::string& file : {toSubRip(cues), toWebVtt(cues)}) {
+        const std::vector<Cue> read = parse(file);
+        CHECK_EQ(size_t{1}, read.size());
+        CHECK_EQ(std::string("one\ntwo"), read.front().text);
+    }
+}
+
 TEST(words_become_cues_that_can_be_read) {
     const auto word = [](const char* text, double start) { return timeline::TimedWord{text, fromSeconds(start), fromSeconds(start + 0.3)}; };
     const std::vector<Cue> cues = layOut({word("Hi.", 0), word("How", 0.4), word("are", 0.8), word("you", 1.2), word("today", 3)}, {});

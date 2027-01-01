@@ -30,6 +30,11 @@ double timeBetween(const SpeedCurve& curve, double from, double to);
 // Where it is after it has played for `time` from `from` on.
 double placeAfter(const SpeedCurve& curve, double from, double time);
 
+// The same speeds from one place to another, without the points beyond them.
+SpeedCurve between(const SpeedCurve& curve, Micros from, Micros to);
+// Points that are too near to the one before move on until there is room.
+SpeedCurve withRoom(SpeedCurve curve);
+
 // By place, with room between the points, and no speed beyond the limits.
 SpeedCurve repaired(SpeedCurve curve);
 

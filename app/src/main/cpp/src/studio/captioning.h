@@ -7,7 +7,7 @@
 namespace kortavo::studio {
 
 // Subtitle files in and out, and speech turned into captions.
-void importSubtitles(Session& session, const PickedFile& file, bool replace);
+void importSubtitles(Session& session, Worker& worker, const PickedFile& file, bool replace);
 // Writes a file whose name ends in ".srt" or ".vtt" and asks the user where to keep it.
 void exportSubtitles(Session& session, const std::string& extension, const std::string& language);
 // Lets a recognizer make the captions, instead of those there are in the languages it writes. Any Transcriber goes this way.

@@ -122,3 +122,12 @@ target_include_directories(kortavo_tests PRIVATE tests)
 target_compile_definitions(kortavo_tests PRIVATE KORTAVO_SOURCES="${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(kortavo_tests PRIVATE kortavo_ui)
 add_test(NAME kortavo_tests COMMAND kortavo_tests)
+
+# The drawing too, where there is an OpenGL without a screen: Mesa on Linux, which needs no graphics card.
+if(NOT NATIVEFORGE AND NOT ANDROID)
+    file(GLOB drawing_test_sources CONFIGURE_DEPENDS tests/drawing/*.cpp)
+    add_executable(kortavo_drawing_tests ${drawing_test_sources} tests/main.cpp)
+    target_include_directories(kortavo_drawing_tests PRIVATE tests)
+    target_link_libraries(kortavo_drawing_tests PRIVATE kortavo_platform)
+    add_test(NAME kortavo_drawing_tests COMMAND kortavo_drawing_tests)
+endif()

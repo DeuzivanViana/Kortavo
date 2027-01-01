@@ -35,7 +35,10 @@ struct Header {
     Rgb from{0, 0, 0}, to{1, 1, 1};
 
     bool read(std::string_view word, std::string_view rest) {
-        const auto whole = [&rest] { return static_cast<int>(std::clamp(model::numberOf(model::wordOf(rest)), 0.0f, 1e6f)); };
+        const auto whole = [&rest] {
+            const float number = model::numberOf(model::wordOf(rest));
+            return number > 0 ? static_cast<int>(std::min(number, 1e6f)) : 0;  // it may be "nan"
+        };
         if (word == "LUT_3D_SIZE") cube = whole();
         else if (word == "LUT_1D_SIZE") steps = whole();
         else if (word == "DOMAIN_MIN") return readRgb(rest, from);

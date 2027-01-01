@@ -86,11 +86,13 @@ bool Project::isLocked(ClipId id) const {
 
 bool Project::follows(ClipId id) const {
     const Clip* found = clip(id);
-    if (found == nullptr) return false;
-    const TrackKind kind = trackOf(id)->kind;
-    if (kind == TrackKind::Main) return false;
-    if (found->follow != Follow::AsProject) return found->follow == Follow::Always;
-    return linked && kind != TrackKind::Audio;
+    return found != nullptr && follows(*found, trackOf(id)->kind);
+}
+
+bool Project::follows(const Clip& clip, TrackKind on) const {
+    if (on == TrackKind::Main) return false;
+    if (clip.follow != Follow::AsProject) return clip.follow == Follow::Always;
+    return linked && on != TrackKind::Audio;
 }
 
 const Clip* clipAt(const Track& track, Micros time) {
@@ -120,6 +122,11 @@ std::set<AssetId> usedAssets(const Project& project) {
         }
     });
     return used;
+}
+
+void removeUnusedAssets(Project& project) {
+    const std::set<AssetId> used = usedAssets(project);
+    std::erase_if(project.assets, [&used](const Asset& asset) { return !used.contains(asset.id); });
 }
 
 std::optional<FirstPicture> firstPicture(const Project& project) {

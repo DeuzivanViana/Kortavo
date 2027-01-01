@@ -6,7 +6,8 @@
 namespace kortavo::edit {
 namespace {
 
-constexpr size_t kMostSteps = 200;
+constexpr size_t kMostSteps = 200, kFewestSteps = 20;
+constexpr size_t kMostClips = 30'000;  // in all steps together, some 4 KB each: when every step changes them all there are fewer
 constexpr char kDrag[] = "\1drag";  // no label looks like this
 
 }  // namespace
@@ -17,17 +18,20 @@ Status Editor::change(const Change& change) {
 }
 
 Status Editor::drag(const Change& change) {
-    if (open_ == kDrag) return apply(timeline::Project(undo_.back()), change, true);
-    release();
-    undo_.push_back(project_);  // the base of the calls to come; release() takes it back when nothing changed
-    open_ = kDrag;
-    return apply(timeline::Project(undo_.back()), change, true);
+    if (open_ != kDrag) {
+        release();
+        base_ = project_;
+        remember(project_);  // release() takes it back when nothing changed
+        open_ = kDrag;
+    }
+    return apply(*base_, change, true);
 }
 
 void Editor::release() {
     if (open_ == kDrag) {
-        if (undo_.back() == project_) undo_.pop_back();
+        if (*base_ == project_) undo_.pop_back();
         else redo_.clear();
+        base_.reset();
     }
     open_.clear();
 }
@@ -46,8 +50,7 @@ Status Editor::apply(const timeline::Project& base, const Change& change, bool s
     if (Status status = change(next); !status.ok()) return status;
     if (next == project_) return Status::success();
     if (!sameStep) {
-        undo_.push_back(std::move(project_));
-        if (undo_.size() > kMostSteps) undo_.erase(undo_.begin());
+        remember(std::move(project_));
         redo_.clear();
     }
     project_ = std::move(next);
@@ -55,15 +58,26 @@ Status Editor::apply(const timeline::Project& base, const Change& change, bool s
     return Status::success();
 }
 
+void Editor::remember(timeline::Project project) {
+    undo_.emplace_back(std::move(project), undo_.empty() ? nullptr : &undo_.back());
+    size_t clips = 0, steps = 0;
+    const auto tooMuch = std::find_if(undo_.rbegin(), undo_.rend(), [&](const Snapshot& step) {
+        clips += step.ownClips();
+        return ++steps > kMostSteps || (steps > kFewestSteps && clips > kMostClips);
+    });
+    undo_.erase(undo_.begin(), tooMuch.base());
+}
+
 void Editor::undo() { step(undo_, redo_); }
 void Editor::redo() { step(redo_, undo_); }
 
-void Editor::step(std::vector<timeline::Project>& from, std::vector<timeline::Project>& to) {
+void Editor::step(std::vector<Snapshot>& from, std::vector<Snapshot>& to) {
     release();
     if (from.empty()) return;
+    timeline::Project next = from.back().project();
     // Ids never come back: a new clip must not get the one of a clip that a redo would bring again.
-    const uint32_t nextId = std::max(project_.nextId, from.back().nextId);
-    to.push_back(std::exchange(project_, std::move(from.back())));
+    const uint32_t nextId = std::max(project_.nextId, next.nextId);
+    to.emplace_back(std::exchange(project_, std::move(next)), &from.back());
     from.pop_back();
     project_.nextId = nextId;
     revision_++;
