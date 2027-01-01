@@ -85,7 +85,7 @@ public:
         for (const Row& row : kRows) {
             const float value = crop.*row.side;
             tune(p, rect.cutTop(p.u(Column::kRow)), row.name, value, {0, 0.9f, 0}, percent(value),
-                 [side = row.side, other = row.other](Clip& c, Micros, float to) { c.look.crop.*side = std::min(to, 0.95f - c.look.crop.*other); });
+                 [side = row.side, other = row.other](Clip& c, Micros, float to) { c.look.crop.*side = std::min(to, timeline::Crop::kMost - c.look.crop.*other); });
         }
     }
 

@@ -550,6 +550,12 @@ void repair(Sound& sound) {
     for (float* band : {&sound.care.bass, &sound.care.middle, &sound.care.treble}) *band = std::clamp(*band, -VoiceCare::kMostDecibels, VoiceCare::kMostDecibels);
 }
 
+void repair(Crop& crop) {
+    for (float* side : {&crop.left, &crop.top}) *side = std::clamp(*side, 0.0f, Crop::kMost);
+    crop.right = std::clamp(crop.right, 0.0f, Crop::kMost - crop.left);
+    crop.bottom = std::clamp(crop.bottom, 0.0f, Crop::kMost - crop.top);
+}
+
 void repair(ToneCurve& curve) {
     for (TonePoint& point : curve) point = {std::clamp(point.x, 0.0f, 1.0f), std::clamp(point.y, 0.0f, 1.0f)};
     std::stable_sort(curve.begin(), curve.end(), [](const TonePoint& a, const TonePoint& b) { return a.x < b.x; });
@@ -565,6 +571,7 @@ void repair(MediaContent& media) {
 
 void repair(const Project& project, Clip& clip, Ids& ids) {
     repair(clip.sound);
+    repair(clip.look.crop);
     GradingOf<Animated>& grading = clip.look.grading;
     if (const Asset* lut = project.asset(grading.lut); lut == nullptr || lut->kind != AssetKind::Lut) grading.lut = AssetId::None;
     for (ToneCurve& curve : grading.curves) repair(curve);

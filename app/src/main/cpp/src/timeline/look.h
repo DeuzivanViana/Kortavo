@@ -34,6 +34,8 @@ struct Transform {
 
 // What is cut off each side, as a part of the picture.
 struct Crop {
+    static constexpr float kMost = 0.95f;  // of both sides together: something must stay
+
     float left = 0, top = 0, right = 0, bottom = 0;
 
     bool operator==(const Crop&) const = default;

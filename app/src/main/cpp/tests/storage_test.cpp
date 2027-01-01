@@ -290,6 +290,24 @@ TEST(what_was_read_while_a_project_was_written_is_not_believed) {
     CHECK(stampOf("nowhere").empty() && !readDigest(digest, ""));
 }
 
+TEST(a_crop_always_leaves_something_of_the_picture) {
+    timeline::Project project;
+    const timeline::AssetId file = edit::addAsset(project, samples::video("a.mp4", kSecond));
+    const timeline::ClipId id = edit::insertIntoMain(project, file, 0);
+    for (const timeline::Crop& crop : {timeline::Crop{0.5f, 1, 0.5f, 0}, timeline::Crop{1, 0.2f, 0, 0.8f}, timeline::Crop{-1, 7, 1e30f, -2}}) {
+        project.clip(id)->look.crop = crop;
+        timeline::Project read;
+        CHECK(fromJson(toJson(project), read).ok());
+        const timeline::Crop kept = read.main().clips.front().look.crop;
+        for (const float side : {kept.left, kept.top, kept.right, kept.bottom}) CHECK(side >= 0);
+        CHECK(kept.left + kept.right < 1 && kept.top + kept.bottom < 1);
+    }
+    project.clip(id)->look.crop = {0.1f, 0.2f, 0.3f, 0.4f};
+    timeline::Project read;
+    CHECK(fromJson(toJson(project), read).ok());
+    CHECK((read.main().clips.front().look.crop == timeline::Crop{0.1f, 0.2f, 0.3f, 0.4f}));
+}
+
 TEST(preferences_stay_and_damaged_ones_do_not_matter) {
     TempFolder temp;
     std::filesystem::create_directories(temp.path);
