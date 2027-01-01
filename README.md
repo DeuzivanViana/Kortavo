@@ -219,7 +219,8 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 [SDL3_ttf](https://github.com/libsdl-org/SDL_ttf) (zlib), [nlohmann-json](https://github.com/nlohmann/json) (MIT),
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) and
 [android-bridge](https://github.com/DeuzivanViana/NativeForge/tree/main/packages/android-bridge) (zlib). People are found by the model of
-[Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting) (GPL-3.0), which `tools/pack_person_model.py` made smaller.
+[Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting) (GPL-3.0), which `tools/pack_person_model.py` made smaller, and
+voices by that of [Silero VAD](https://github.com/snakers4/silero-vad) (MIT, Copyright (c) 2020-present Silero Team).
 
 The first nine screenshots come from a phone, some with previews blacked out. The others come from the computer build at the size of a
 phone, with photos that are free to use: the mountain at night by Ian Beckley ([Pexels license](https://www.pexels.com/license/)), the pier
