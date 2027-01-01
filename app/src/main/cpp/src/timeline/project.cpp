@@ -86,11 +86,13 @@ bool Project::isLocked(ClipId id) const {
 
 bool Project::follows(ClipId id) const {
     const Clip* found = clip(id);
-    if (found == nullptr) return false;
-    const TrackKind kind = trackOf(id)->kind;
-    if (kind == TrackKind::Main) return false;
-    if (found->follow != Follow::AsProject) return found->follow == Follow::Always;
-    return linked && kind != TrackKind::Audio;
+    return found != nullptr && follows(*found, trackOf(id)->kind);
+}
+
+bool Project::follows(const Clip& clip, TrackKind on) const {
+    if (on == TrackKind::Main) return false;
+    if (clip.follow != Follow::AsProject) return clip.follow == Follow::Always;
+    return linked && on != TrackKind::Audio;
 }
 
 const Clip* clipAt(const Track& track, Micros time) {
