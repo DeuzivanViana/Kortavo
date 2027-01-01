@@ -5,7 +5,6 @@
 #include <vector>
 
 #include "platform/gl_canvas.h"
-#include "platform/pinch.h"
 #include "platform/sdl_handles.h"
 #include "platform/sdl_phone.h"
 #include "ui/app.h"
@@ -46,6 +45,7 @@ private:
     static bool SDLCALL onLeaving(void* app, SDL_Event* event);
     void handle(const SDL_Event& event, ui::App& app);
     void handlePointer(const SDL_Event& event, ui::App& app);
+    void handleFinger(const SDL_TouchFingerEvent& event, ui::PointerAction action, ui::App& app);
     void handleKey(const SDL_KeyboardEvent& event, ui::App& app);
     void handleWheel(const SDL_MouseWheelEvent& event, ui::App& app);
     void takeDropped(const char* path);
@@ -64,7 +64,6 @@ private:
     std::vector<studio::PickedFile> dropped_;  // on the window, until all of them are here
     uint64_t keyboardLookedAt_ = 0;
     ui::FrameLimit limit_;
-    PinchTracker pinch_;
     bool open_ = true, fitted_ = false, hasDrawn_ = false;
 };
 

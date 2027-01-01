@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -255,6 +256,7 @@ public:
     // Any of the texts on the screen.
     const WrittenCanvas::Text* anyText(unsigned number) const { return canvas_.texts.empty() ? nullptr : &canvas_.texts[number % canvas_.texts.size()]; }
     void wait(uint64_t milliseconds) { now_ += milliseconds; }
+    uint64_t now() const { return now_; }
 
 private:
     const WrittenCanvas::Text* find(const std::string& text) const {
@@ -280,6 +282,60 @@ struct Touched {
         return {[this](Point) { begins++; }, [this](Point, Point) { moves++; }, [this](Point) { ends++; }};
     }
 };
+
+// A camera on the timeline with its panel open, flown by several fingers.
+class Pilot {
+public:
+    User user;
+
+    explicit Pilot(const std::function<void(timeline::Clip&)>& change = {}) {
+        timeline::Project project;
+        edit::addClip(project, timeline::ShapeContent{}, 0, 5 * kSecond);
+        camera_ = edit::addClip(project, timeline::CameraContent{}, 0, 5 * kSecond);
+        if (change) change(*project.clip(camera_));
+        CHECK(user.device.store.create(project, id_).ok());
+        user.app.openProject(id_);
+        user.look();
+        user.tap("Camera");  // on the timeline
+        user.tap(Point{308, 815});  // its tool, which has the same name
+        CHECK(user.sees("Lift"));
+    }
+    void down(Pointer finger, const std::string& pad) {
+        const Point at = user.placeOf(pad);
+        down(finger, Point{at.x, at.y - 40});
+    }
+    void down(Pointer finger, Point at) {
+        fingers_[finger] = at;
+        send(PointerAction::Down, finger);
+    }
+    void move(Pointer finger, Point way) {
+        fingers_[finger].x += way.x;
+        fingers_[finger].y += way.y;
+        send(PointerAction::Move, finger);
+    }
+    void up(Pointer finger) { send(PointerAction::Up, finger); }
+    // Leaves the program, which lets go of everything.
+    timeline::CameraContent saved() {
+        user.app.onPause();
+        timeline::Project project;
+        CHECK(user.device.store.load(id_, project).ok());
+        return *project.clip(camera_)->as<timeline::CameraContent>();
+    }
+
+private:
+    void send(PointerAction action, Pointer finger) {
+        user.wait(16);
+        user.app.onPointer(action, fingers_[finger], user.now(), finger);
+        user.look();
+    }
+    std::string id_;
+    timeline::ClipId camera_{};
+    std::map<Pointer, Point> fingers_;
+};
+
+constexpr Pointer kThumb{1}, kFinger{2}, kOther{3};
+
+bool isNear(float expected, float actual) { return std::fabs(expected - actual) < 0.001f; }
 
 }  // namespace
 
@@ -1364,6 +1420,218 @@ TEST(the_camera_flies_and_clips_are_put_into_the_scene) {
     const timeline::Project there = saved();
     const timeline::Transform& at = there.clip(star)->look.transform;
     CHECK(at.tiltY.base() != 0 || at.z.base() != 0);
+}
+
+TEST(the_camera_flies_lifts_and_looks_at_once) {
+    Pilot pilot;
+    pilot.user.tap("Camera axes");  // those of the world, so that looking does not bend the way
+    pilot.down(kThumb, "Fly");
+    pilot.move(kThumb, {0, -20});
+    pilot.down(kFinger, "Look");
+    pilot.move(kFinger, {20, 0});
+    pilot.move(kThumb, {10, -20});
+    pilot.down(kOther, "Lift");
+    pilot.move(kOther, {0, 30});
+    pilot.move(kFinger, {5, 0});
+    pilot.move(kThumb, {0, -10});
+    const timeline::CameraContent now = pilot.saved();
+    CHECK(isNear(0.5f, now.depth.base()) && isNear(0.1f, now.x.base()));
+    CHECK(isNear(0.3f, now.y.base()));
+    CHECK(isNear(10, now.lookY.base()) && isNear(0, now.lookX.base()));
+}
+
+TEST(what_several_fingers_do_to_the_camera_is_one_step_to_undo) {
+    Pilot pilot;
+    pilot.down(kThumb, "Fly");
+    pilot.move(kThumb, {0, -20});
+    pilot.down(kFinger, "Look");
+    pilot.move(kFinger, {20, 0});
+    pilot.up(kThumb);
+    pilot.move(kFinger, {20, 0});
+    pilot.down(kThumb, "Fly");  // again, while the other goes on
+    pilot.move(kThumb, {0, -20});
+    pilot.up(kFinger);
+    pilot.move(kThumb, {0, -20});
+    pilot.up(kThumb);
+    pilot.user.app.onKey(Key::Undo);
+    const timeline::CameraContent before = pilot.saved();
+    CHECK(before == timeline::CameraContent{});
+    pilot.user.app.onKey(Key::Redo);
+    const timeline::CameraContent after = pilot.saved();
+    CHECK(isNear(16, after.lookY.base()) && after.depth.base() > 0.5f);
+}
+
+TEST(the_camera_flies_where_it_looks_while_it_turns) {
+    Pilot pilot;
+    pilot.down(kThumb, "Fly");
+    pilot.move(kThumb, {0, -50});
+    pilot.down(kFinger, "Look");
+    pilot.move(kFinger, {225, 0});  // a quarter of a turn
+    pilot.move(kThumb, {0, -50});
+    const timeline::CameraContent now = pilot.saved();
+    CHECK(isNear(90, now.lookY.base()));
+    CHECK(isNear(0.5f, now.depth.base()) && isNear(0.5f, now.x.base()));
+}
+
+TEST(a_finger_on_the_movie_looks_around_while_another_flies) {
+    Pilot pilot;
+    pilot.user.tap("Camera axes");
+    pilot.down(kThumb, "Fly");
+    pilot.move(kThumb, {0, -20});
+    pilot.down(kFinger, Point{196, 240});
+    pilot.move(kFinger, {-40, 0});
+    pilot.move(kThumb, {0, -20});
+    const timeline::CameraContent now = pilot.saved();
+    CHECK(isNear(0.4f, now.depth.base()) && now.lookY.base() > 1);
+}
+
+TEST(a_second_finger_that_only_taps_does_not_end_the_flight) {
+    Pilot pilot;
+    pilot.down(kThumb, "Fly");
+    pilot.move(kThumb, {0, -20});
+    pilot.down(kFinger, Point{196, 240});  // alone it would leave the camera
+    pilot.up(kFinger);
+    CHECK(pilot.user.sees("Lift"));
+    pilot.move(kThumb, {0, -20});
+    pilot.down(kFinger, Point{196, 240});
+    pilot.up(kThumb);
+    pilot.down(kThumb, "Fly");
+    pilot.up(kFinger);  // nor the one that came first
+    CHECK(pilot.user.sees("Lift"));
+    pilot.move(kThumb, {0, -20});
+    CHECK(isNear(0.6f, pilot.saved().depth.base()));
+}
+
+TEST(two_fingers_on_the_movie_still_fly_along) {
+    Pilot pilot;
+    pilot.down(kThumb, Point{150, 240});
+    pilot.down(kFinger, Point{240, 240});
+    pilot.move(kFinger, {60, 0});
+    const timeline::CameraContent now = pilot.saved();
+    CHECK(now.depth.base() > 0.1f);
+    CHECK_EQ(0.0f, now.lookY.base());
+}
+
+TEST(a_camera_with_keyframes_gets_one_for_all_that_several_fingers_do) {
+    Pilot pilot([](timeline::Clip& clip) {
+        auto& content = *clip.as<timeline::CameraContent>();
+        for (timeline::Animated* number : {&content.x, &content.y, &content.depth, &content.lookX, &content.lookY}) number->addKey({4 * kSecond, 0});
+    });
+    pilot.user.tap("Camera axes");
+    pilot.down(kThumb, "Fly");
+    pilot.down(kFinger, "Look");
+    pilot.move(kThumb, {0, -30});
+    pilot.move(kFinger, {30, 0});
+    pilot.move(kThumb, {0, -10});
+    const timeline::CameraContent now = pilot.saved();
+    CHECK(now.depth.keys().size() == 2 && now.lookY.keys().size() == 2);
+    CHECK(isNear(0.4f, now.depth.at(0)) && isNear(0, now.depth.at(4 * kSecond)));
+    CHECK(isNear(12, now.lookY.at(0)) && isNear(0, now.lookY.at(4 * kSecond)));
+}
+
+// A change there goes to that keyframe, so reading it back would give another value each time.
+TEST(the_camera_follows_the_finger_right_beside_a_keyframe) {
+    Pilot pilot([](timeline::Clip& clip) {
+        auto& content = *clip.as<timeline::CameraContent>();
+        for (timeline::Animated* number : {&content.x, &content.y, &content.depth, &content.lookX, &content.lookY}) {
+            number->addKey({0, 0});
+            number->addKey({kSecond / 2, 0});
+        }
+        content.lookX.set(0, 30);
+    });
+    pilot.user.press(Key::Right);
+    const Micros at = kSecond / 30;
+    const float before = pilot.saved().lookX.at(at);
+    pilot.down(kThumb, "Look");
+    for (int i = 0; i < 100; i++) pilot.move(kThumb, {1, i % 2 == 0 ? 1.0f : -1.0f});
+    const timeline::CameraContent now = pilot.saved();
+    CHECK(now.lookY.at(0) > 35 && now.lookY.at(0) <= 40.5f);
+    CHECK(now.lookX.at(at) > before - 3);
+}
+
+TEST(a_finger_that_goes_too_far_and_back_leaves_the_camera_as_it_was) {
+    Pilot pilot;
+    pilot.down(kThumb, "Look");
+    pilot.move(kThumb, {0, 300});
+    pilot.down(kFinger, "Fly");
+    pilot.move(kFinger, {20, 0});
+    pilot.move(kThumb, {0, -300});
+    const timeline::CameraContent now = pilot.saved();
+    CHECK(isNear(0, now.lookX.base()));
+    CHECK(isNear(0.2f, now.x.base()));
+}
+
+TEST(a_finger_still_on_a_pad_that_was_closed_flies_nothing) {
+    Pilot pilot;
+    pilot.down(kThumb, "Fly");
+    pilot.user.press(Key::Back);
+    pilot.user.press(Key::Back);
+    CHECK(!pilot.user.sees("Lift"));
+    pilot.move(kThumb, {0, -20});
+    pilot.move(kThumb, {0, -20});
+    pilot.up(kThumb);
+    CHECK(!pilot.user.app.isTouched());
+}
+
+TEST(no_number_of_fingers_moves_a_locked_camera) {
+    Pilot pilot([](timeline::Clip& clip) { clip.locked = true; });
+    pilot.down(kThumb, "Fly");
+    pilot.down(kFinger, "Look");
+    pilot.move(kThumb, {0, -30});
+    CHECK(pilot.user.seesMessage());
+    pilot.move(kFinger, {30, 0});
+    CHECK(pilot.saved() == timeline::CameraContent{});
+}
+
+TEST(all_fingers_are_forgotten_when_the_program_is_left) {
+    Pilot pilot;
+    pilot.down(kThumb, "Fly");
+    pilot.move(kThumb, {0, -20});
+    pilot.down(kFinger, "Look");
+    pilot.move(kFinger, {20, 0});
+    const timeline::CameraContent left = pilot.saved();
+    CHECK(!pilot.user.app.isTouched());
+    pilot.move(kThumb, {0, -20});  // still on the screen, for the phone
+    pilot.up(kThumb);
+    pilot.up(kFinger);
+    CHECK(pilot.saved() == left);
+    pilot.down(kFinger, "Look");  // and the next one is a finger like any other
+    pilot.move(kFinger, {20, 0});
+    CHECK(pilot.saved().lookY.base() > left.lookY.base() + 7);
+}
+
+TEST(nothing_several_fingers_do_breaks_a_scene) {
+    for (unsigned seed = 1; seed <= 6; seed++) {
+        std::mt19937 random(seed);
+        const auto within = [&random](int from, int to) { return static_cast<float>(from + static_cast<int>(random() % static_cast<unsigned>(to - from))); };
+        Pilot pilot;
+        std::array<bool, 4> isDown{};
+        const auto lift = [&](size_t i) {
+            pilot.up(static_cast<Pointer>(i + 1));
+            isDown[i] = false;
+        };
+        for (int i = 0; i < 400; i++) {
+            const size_t which = random() % isDown.size();
+            const auto finger = static_cast<Pointer>(which + 1);
+            if (!isDown[which]) {
+                // Mostly where the pads are.
+                pilot.down(finger, Point{within(5, 387), random() % 3 == 0 ? within(60, 825) : within(540, 680)});
+                isDown[which] = true;
+            } else if (random() % 6 == 0) {
+                lift(which);
+            } else {
+                pilot.move(finger, {within(-40, 40), within(-40, 40)});
+            }
+            if (i % 97 == 96) {
+                pilot.user.app.onPause();
+                isDown = {};
+            }
+        }
+        for (size_t i = 0; i < isDown.size(); i++) lift(i);
+        CHECK(!pilot.user.app.isTouched());
+        pilot.user.app.onPause();
+        fakes::finish(pilot.user.app.background());
+    }
 }
 
 TEST(the_way_of_the_camera_is_bent_and_gets_its_speed) {

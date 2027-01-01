@@ -97,7 +97,7 @@ More of it, from the computer build:
 - **3D scenes**: every clip has a depth, and eight forms or your own GLB, glTF, OBJ and STL files stand among them, in a color or with a
   photo or a video on their faces. Models keep their textures and materials (PBR: metal, roughness, normals, occlusion, glow
   and transparency); pick a ZIP, or the model and its textures together. A camera with keyframes flies along X, Y and Z or along its own axes, looks
-  around, orbits, zooms, rolls, puts things out of focus, and has fog and a light. A map of the scene from above, from the side and
+  around at the same time with another finger, orbits, zooms, rolls, puts things out of focus, and has fog and a light. A map of the scene from above, from the side and
   from the front shows its way, and there the camera and every clip are moved by hand. Fourteen camera moves are ready to use.
 - **Auto beat**: finds the tempo of the music, marks every beat, bar or strong hit, and cuts or fits your clips to the marks: the main ones, or those of the layer you select.
 - **Captions from speech**: whisper.cpp writes them on the phone itself, word by word. It tells Portuguese from English by

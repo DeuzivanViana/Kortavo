@@ -15,6 +15,8 @@ struct Drag {
     std::function<void(Point at)> begin;
     std::function<void(Point at, Point delta)> move;  // delta: since the finger came down
     std::function<void(Point velocity)> end;  // in pixels per second
+    // Other fingers may drag other such areas meanwhile. Without it, a second finger on the screen ends the drag.
+    bool goesAlong = false;
 };
 
 // What two fingers do.
@@ -50,6 +52,8 @@ public:
     std::function<void(Point)> tapAt(Point at) const;
     Drag dragAt(Point at, Axis axis) const;
     Drag holdAt(Point at) const;
+    // The drag there when it goes along with others (Drag::goesAlong), for comparing it with theirs; null when it does not.
+    const Drag* alongAt(Point at) const;
     PinchAction pinchAt(Point at) const;
     std::function<void(Point)> menuAt(Point at) const;
     std::function<void(const Wheel&)> wheelAt(Point at, const Wheel& wheel) const;

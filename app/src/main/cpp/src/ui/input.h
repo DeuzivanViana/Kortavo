@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 
 #include "ui/geometry.h"
@@ -13,6 +14,9 @@ enum class Key { Back, Enter, Backspace, Delete, Left, Right, Home, End, Space, 
 };
 
 enum class PointerAction { Down, Move, Up, Cancel };
+
+// What points: the mouse, or one of the fingers on the screen, by the number the window gave it.
+enum class Pointer : uint64_t { Mouse };
 
 // Two fingers since the last call: where their middle went, how much further apart they are and how far they turned.
 struct Pinch {

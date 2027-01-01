@@ -21,7 +21,7 @@ public:
 
     // ---------------------------------------------------------------- from the window
     void resize(const Viewport& view);
-    void onPointer(PointerAction action, Point at, uint64_t now) { gestures_.onPointer(action, at, now); }
+    void onPointer(PointerAction action, Point at, uint64_t now, Pointer pointer = Pointer::Mouse) { gestures_.onPointer(action, at, now, pointer); }
     void onPinch(const Pinch& pinch) { gestures_.onPinch(pinch); }
     void onPinchEnd() { gestures_.onPinchEnd(); }
     void onWheel(const Wheel& wheel, Point at);

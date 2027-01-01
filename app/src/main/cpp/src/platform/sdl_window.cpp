@@ -79,6 +79,10 @@ void fitToDisplay(SDL_Window* window) {
 SdlLibrary::SdlLibrary() {
     // Back arrives as a key instead of closing the program: it leaves panels and projects first.
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    // A finger comes as a finger and a mouse as a mouse, not each as the other too. A pen comes as a mouse.
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
     // The music goes on being heard where it is, and other apps stop theirs.
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "movie");
     // The fast way to the loudspeaker is for instruments: its buffers are so short that a busy phone leaves gaps, which click.
@@ -231,19 +235,13 @@ void SdlWindow::takeDropped(const char* path) {
 }
 
 void SdlWindow::handlePointer(const SDL_Event& event, ui::App& app) {
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pinch_.onTouchDown();
     const uint64_t now = SDL_GetTicks();
-    if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_MOTION || event.type == SDL_EVENT_FINGER_CANCELED) {
-        const bool wasPinching = pinch_.isActive();
-        if (const auto pinch = pinch_.handle(event.tfinger, size_)) app.onPinch(*pinch);
-        if (pinch_.isActive() && !wasPinching) app.onPointer(PointerAction::Cancel, {}, now);
-        if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) app.onPinchEnd();
-        if (event.type == SDL_EVENT_FINGER_CANCELED) app.onPointer(PointerAction::Cancel, {}, now);
-    }
-    if (pinch_.isActive()) return;
-    // SDL reports the first finger as a mouse too, so one kind of event covers both.
     const auto pixels = [this](float x, float y) { return ui::Point{x * density_.x, y * density_.y}; };
     switch (event.type) {
+        case SDL_EVENT_FINGER_DOWN: handleFinger(event.tfinger, PointerAction::Down, app); break;
+        case SDL_EVENT_FINGER_MOTION: handleFinger(event.tfinger, PointerAction::Move, app); break;
+        case SDL_EVENT_FINGER_UP: handleFinger(event.tfinger, PointerAction::Up, app); break;
+        case SDL_EVENT_FINGER_CANCELED: handleFinger(event.tfinger, PointerAction::Cancel, app); break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             if (event.button.button == SDL_BUTTON_LEFT) app.onPointer(PointerAction::Down, pixels(event.button.x, event.button.y), now);
             // The second of a double click would only close what the first opened.
@@ -253,12 +251,21 @@ void SdlWindow::handlePointer(const SDL_Event& event, ui::App& app) {
             if (event.button.button == SDL_BUTTON_LEFT) app.onPointer(PointerAction::Up, pixels(event.button.x, event.button.y), now);
             break;
         case SDL_EVENT_MOUSE_MOTION:
-            if (kHasMouse && event.motion.which != SDL_TOUCH_MOUSEID) app.onHover(pixels(event.motion.x, event.motion.y));
+            if (kHasMouse) app.onHover(pixels(event.motion.x, event.motion.y));
             app.onPointer(PointerAction::Move, pixels(event.motion.x, event.motion.y), now);
             break;
+        // When Android takes its touch away, a pen is gone without a button that goes up.
+        case SDL_EVENT_PEN_PROXIMITY_OUT: app.onPointer(PointerAction::Cancel, {}, now); break;
         case SDL_EVENT_MOUSE_WHEEL: handleWheel(event.wheel, app); break;
         default: break;
     }
+}
+
+void SdlWindow::handleFinger(const SDL_TouchFingerEvent& event, PointerAction action, ui::App& app) {
+    // Where a finger is goes from 0 to 1, which is the last pixel and not the one after it.
+    const auto pixel = [](float part, float pixels) { return std::clamp(part * pixels, 0.0f, std::max(pixels - 1, 0.0f)); };
+    // SDL counts fingers from 1, and 0 is the mouse.
+    app.onPointer(action, {pixel(event.x, size_.x), pixel(event.y, size_.y)}, SDL_GetTicks(), static_cast<ui::Pointer>(event.fingerID));
 }
 
 void SdlWindow::fitToWindow(ui::App& app) {

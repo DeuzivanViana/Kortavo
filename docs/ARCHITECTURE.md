@@ -274,6 +274,14 @@ library is a line in the table of `ui/library.cpp`, and the properties follow th
 program is made of it. A new shortcut is a line there, a `Key`, and a case in `EditorScreen::onShortcut`. The wheel is an area
 like any other touch (`TouchMap::onWheel`), and every list has one because `Painter::scroll` sets it. See [DESKTOP.md](DESKTOP.md).
 
+## Fingers
+
+While a frame is drawn, `ui::TouchMap` notes what can be touched where. The window only passes on each finger with its number, and
+`ui::Gestures` decides what they do together: one has a `OneFinger`, which tells a tap, a drag and a hold apart, and two pinch. An area
+whose drag goes along with others, as the pads that fly the camera do, says so with `Drag::goesAlong`: then each finger keeps the area
+it came down on, and one that comes down elsewhere after them does nothing. What such a drag changes has to add up with what the others change meanwhile, and only the last one may call
+`Session::release()`, or undo would take back a part of it: see `flight` in `ui/camera_panel.cpp`.
+
 ## Editing
 
 `edit/operations.h` has a function for each thing that can be done to a project. `edit::Editor` runs them on a copy and keeps the
@@ -305,6 +313,7 @@ a finger, which starts from the same project every time. The last two are one st
 | a utility | an entry of the table | `ui/utility_panel.cpp` |
 | a format of the movie | an entry | `ui/formats.h` |
 | a setting | a field, and a row | `storage/preferences.h`, `ui/settings_view.cpp` |
+| a control for several fingers at once | `goesAlong` in its `Drag` | the panel; see *Fingers* above |
 | a panel | a `Panel` | `ui/panels.h` and the file it belongs to |
 | a kind of clip | a struct in `Content` | `timeline/clip.h`; the compiler then asks for its name, its drawing and its file. Other places ask `clip.as<...>()`: look for a kind like it |
 | something every clip has | a field | `timeline/look.h`, `storage/project_json.cpp`, `render/frame_plan.cpp` |

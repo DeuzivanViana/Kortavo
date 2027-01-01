@@ -1,5 +1,6 @@
 #include <array>
 #include <cmath>
+#include <utility>
 
 #include "edit/camera_moves.h"
 #include "edit/together.h"
@@ -63,16 +64,12 @@ public:
     void drawOver(Painter& p, const Rect& movie) override {
         PadPanel::drawOver(p, movie);
         if (tab_ != Tab::Fly) return;
-        p.onDrag(movie, {.begin = [this](Point) { begin(); },
-                         .move = [this, whole = movie.h](Point, Point delta) { look(-delta.x / whole * kLookAcross, delta.y / whole * kLookAcross); },
-                         .end = [this](Point) { session().release(); }});
-        p.touch.onPinch(movie, {.move = [this, whole = movie.h](const Pinch& pinch) {
-                                    if (session().project().isLocked(clip().id)) return;
-                                    start_ = *clip().as<CameraContent>();
-                                    refused_ = false;
+        p.onDrag(movie, flight([this, whole = movie.h](Point step) { look(-step.x / whole * kLookAcross, step.y / whole * kLookAcross); }));
+        p.touch.onPinch(movie, {.move = [this, whole = movie.h, begun = false](const Pinch& pinch) mutable {
+                                    if (!std::exchange(begun, true)) begin();
                                     fly({(pinch.from.x - pinch.to.x) / whole, (pinch.from.y - pinch.to.y) / whole, std::log2(std::max(pinch.scale, 0.01f))}, true);
                                 },
-                                .end = [this] { session().release(); }});
+                                .end = [this] { end(); }});
     }
 
 private:
@@ -132,9 +129,7 @@ private:
         const float side = p.u(14);
         p.canvas.fill({middle.x - side / 2, middle.y - side / 2, side, side}, color::accent, side / 2);
         p.label({rect.x, rect.bottom() - p.u(20), rect.w, p.u(16)}, name, Font::Small, color::muted, Side::Center);
-        p.onDrag(rect, {.begin = [this](Point) { begin(); },
-                        .move = [move, unit = p.view.unit](Point, Point delta) { move({delta.x / unit, delta.y / unit}); },
-                        .end = [this](Point) { session().release(); }});
+        p.onDrag(rect, flight([move, unit = p.view.unit](Point step) { move({step.x / unit, step.y / unit}); }));
     }
 
     // The directions of the world as the camera sees them now.
@@ -164,32 +159,61 @@ private:
         return {across, 0, -down};
     }
 
-    void begin() {
-        session().pause();
-        refused_ = !session().mayMove(clip().id);
-        start_ = *clip().as<CameraContent>();
+    // A finger that moves the camera, while others move it in their own ways: `move` gets how far it went since the last
+    // call, so that what they do adds up.
+    Drag flight(std::function<void(Point step)> move) {
+        return {.begin = [this](Point) { begin(); },
+                .move = [move = std::move(move), before = Point{}](Point, Point delta) mutable {
+                    move({delta.x - before.x, delta.y - before.y});
+                    before = delta;
+                },
+                .end = [this](Point) { end(); },
+                .goesAlong = true};
     }
 
-    // From where it was when the finger came down. `own`: the way counts as the camera looks, not as the scene lies.
+    void begin() {
+        session().pause();
+        session().mayMove(session().selection());  // tells when it is locked
+        if (pilots_++ > 0 || session().selected() == nullptr) return;
+        Clip still = clip();
+        for (timeline::Animated* number : edit::poseOf(still)) *number = number->at(local());
+        if (const auto* camera = still.as<CameraContent>()) flown_ = *camera;
+    }
+
+    // All that the fingers do until the last of them is gone is one step to undo.
+    void end() {
+        if (--pilots_ == 0) session().release();
+    }
+
+    // `own`: the way counts as the camera looks, not as the scene lies.
     void fly(const Vector& way, bool own) {
-        const Vector there = own ? render::viewAt(start_, local()).matrix.undone(way) : way;
+        CameraContent seen = flown_;
+        seen.lookX = tilt();
+        seen.lookY = turn();
+        const Vector there = own ? render::viewAt(seen, 0).matrix.undone(way) : way;
+        flown_.x = flown_.x.base() + there[0];
+        flown_.y = flown_.y.base() + there[1];
+        flown_.depth = flown_.depth.base() + there[2];
         change([&](CameraContent& camera, const edit::Numbers& pose, Micros at) {
-            const std::array to{within(start_.x.at(at) + there[0]), within(start_.y.at(at) + there[1]), within(start_.depth.at(at) + there[2])};
+            const std::array to{within(flown_.x.base()), within(flown_.y.base()), within(flown_.depth.base())};
             edit::setTogether(pose, edit::Numbers{&camera.x, &camera.y, &camera.depth}, to, at);
         });
     }
 
     void look(float aside, float up) {
+        flown_.lookX = flown_.lookX.base() + up;
+        flown_.lookY = flown_.lookY.base() + aside;
         change([&](CameraContent& camera, const edit::Numbers& pose, Micros at) {
-            const std::array to{std::clamp(start_.lookX.at(at) + up, -kStraightUp, kStraightUp), std::clamp(start_.lookY.at(at) + aside, -180.0f, 180.0f)};
-            edit::setTogether(pose, edit::Numbers{&camera.lookX, &camera.lookY}, to, at);
+            edit::setTogether(pose, edit::Numbers{&camera.lookX, &camera.lookY}, std::array{tilt(), turn()}, at);
         });
     }
 
+    float tilt() const { return std::clamp(flown_.lookX.base(), -kStraightUp, kStraightUp); }
+    float turn() const { return std::clamp(flown_.lookY.base(), -180.0f, 180.0f); }
     static float within(float place) { return std::clamp(place, -kFurthest, kFurthest); }
 
     void change(const std::function<void(CameraContent&, const edit::Numbers& pose, Micros at)>& how) const {
-        if (refused_) return;
+        if (session().project().isLocked(session().selection())) return;
         session().tweak("fly", [&](Clip& changed, Micros at) {
             if (auto* camera = changed.as<CameraContent>()) how(*camera, edit::poseOf(changed), at);
         });
@@ -225,9 +249,10 @@ private:
     KeyLane lane_;
     Scroll tabs_, rows_, colors_;
     float length_ = 0;
-    // While a finger moves.
-    CameraContent start_;
-    bool refused_ = false;
+    // While fingers move the camera: how many, and where it is by now, without keyframes and beyond any limit. Read back from
+    // its keyframes it would come out a little different each time, beside one of them.
+    int pilots_ = 0;
+    CameraContent flown_;
 };
 
 }  // namespace

@@ -56,6 +56,11 @@ Drag TouchMap::dragAt(Point at, Axis axis) const {
     return area == nullptr ? Drag{} : area->drag;
 }
 
+const Drag* TouchMap::alongAt(Point at) const {
+    const auto* area = frontMost(shown_.drags, at, kAny);
+    return area == nullptr || !area->drag.goesAlong ? nullptr : &area->drag;
+}
+
 Drag TouchMap::holdAt(Point at) const {
     const auto* area = frontMost(shown_.holds, at, kAny);
     return area == nullptr ? Drag{} : area->what;

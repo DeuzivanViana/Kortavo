@@ -1,49 +1,55 @@
 #pragma once
 
 #include <cstdint>
-#include <deque>
+#include <optional>
+#include <vector>
 
+#include "ui/one_finger.h"
 #include "ui/touch_map.h"
 
 namespace kortavo::ui {
 
-// Tells taps, drags, holds and pinches apart, and calls what the touch map has for them.
+// Decides what the fingers on the screen do together, and lets each that has something of its own do that. Two fingers pinch,
+// unless each holds an area whose drag goes along with others (Drag::goesAlong): then both drag, and more may join them.
 class Gestures {
 public:
     explicit Gestures(const TouchMap& map) : map_(map) {}
 
     void setUnit(float unit) { unit_ = unit; }
-    void onPointer(PointerAction action, Point at, uint64_t now);
+    void onPointer(PointerAction action, Point at, uint64_t now, Pointer pointer = Pointer::Mouse);
     void onPinch(const Pinch& pinch);
     void onPinchEnd();
     void onWheel(const Wheel& wheel, Point at);
+    // All fingers are gone, and nobody told.
+    void letGo();
     // For holding still, which sends no event.
     void update(uint64_t now);
-    bool isWaiting() const { return state_ == State::Pressed && hold_.begin; }
+    bool isWaiting() const;
 
     // While a finger is down its handlers may still be called, so what they point at must stay.
-    bool isActive() const { return state_ != State::Idle || pinch_.move; }
+    bool isActive() const { return !fingers_.empty() || pinch_.move; }
 
 private:
-    enum class State { Idle, Pressed, Dragging, Ignored };
-    struct Sample {
-        Point at;
-        uint64_t time;
+    struct Finger {
+        Pointer pointer;
+        Point down, at;
+        std::optional<OneFinger> own;  // nothing: it pinches, or came down where it would only disturb the others
     };
 
-    void startDrag(Drag drag, Point at);
-    void finish(Point velocity);
-    Point velocity(uint64_t now) const;
+    std::vector<Finger>::iterator find(Pointer pointer);
+    void putDown(Pointer pointer, Point at, uint64_t now);
+    void move(Finger& finger, Point at, uint64_t now);
+    // It is none of the fingers any more.
+    Finger take(std::vector<Finger>::iterator finger);
+    // Whether one more finger there would have something of its own.
+    bool hasRoomAt(Point at) const;
+    void takeOwn();  // from all fingers
 
     const TouchMap& map_;
     float unit_ = 1;
-    State state_ = State::Idle;
-    Point down_, last_;
-    uint64_t downAt_ = 0;
-    std::function<void(Point)> tap_;
-    Drag drag_, hold_;
+    std::vector<Finger> fingers_;  // in the order in which they came down
+    bool pinches_ = false;  // from the second finger until all are up: what is left of a pinch is no drag
     PinchAction pinch_;
-    std::deque<Sample> samples_;  // of the last moments, for the speed at the end
 };
 
 }  // namespace kortavo::ui
