@@ -493,10 +493,21 @@ TEST(a_picture_is_kept_whatever_the_project_is_called) {
 TEST(a_movie_chosen_as_subtitles_is_refused) {
     Desk desk;
     const std::string cue = "1\n00:00:01,000 --> 00:00:02,000\nhello\n\n";
-    studio::importSubtitles(*desk.session, {cue + std::string(17 << 20, 'x'), "movie.mp4"}, true);
+    studio::importSubtitles(*desk.session, desk.worker, {cue + std::string(17 << 20, 'x'), "movie.mp4"}, true);
+    fakes::finish(desk.worker);
     CHECK(captions::fromProject(desk.project(), "").empty());
-    studio::importSubtitles(*desk.session, {cue, "a.srt"}, true);
+    studio::importSubtitles(*desk.session, desk.worker, {cue, "a.srt"}, true);
+    CHECK(captions::fromProject(desk.project(), "").empty());  // the screen does not wait for a slow file
+    fakes::finish(desk.worker);
     CHECK_EQ(size_t{1}, captions::fromProject(desk.project(), "").size());
+}
+
+TEST(subtitles_that_cannot_be_copied_say_why) {
+    Desk desk;
+    desk.device.phone.onCopy = [](Progress& progress) { progress.cancel(); };
+    studio::importSubtitles(*desk.session, desk.worker, {"1\n00:00:01,000 --> 00:00:02,000\nhello\n", "a.srt"}, true);
+    fakes::finish(desk.worker);
+    CHECK_EQ(std::string(), desk.session->takeMessage());  // who cancels needs no message, least of all a wrong one
 }
 
 namespace {

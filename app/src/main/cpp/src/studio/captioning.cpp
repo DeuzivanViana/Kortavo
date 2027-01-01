@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <filesystem>
 
 #include "base/files.h"
 #include "base/sha256.h"
@@ -18,7 +17,7 @@
 namespace kortavo::studio {
 namespace {
 
-constexpr std::uintmax_t kLargestSubtitles = 16 << 20;  // bytes: more than any movie has
+constexpr int64_t kLargestSubtitles = 16 << 20;  // bytes: more than any movie has
 
 // The captions of one clip, whose words count from its beginning.
 void writeOver(timeline::Project& project, timeline::ClipId id, const std::vector<captions::Transcript>& found) {
@@ -38,23 +37,27 @@ void writeOver(timeline::Project& project, timeline::ClipId id, const std::vecto
 
 }  // namespace
 
-void importSubtitles(Session& session, const PickedFile& file, bool replace) {
+void importSubtitles(Session& session, Worker& worker, const PickedFile& file, bool replace) {
     Tools& tools = session.tools();
-    const std::string path = files::freePath(tools.store.exportFolder(), "subtitles");
-    Progress progress;
-    const Status copied = tools.phone.copy(file.source, path, progress);
-    // Any file can be chosen, and a movie would not fit into the memory.
-    std::error_code error;
-    const bool isText = copied.ok() && std::filesystem::file_size(path, error) <= kLargestSubtitles && !error;
-    const std::optional<std::string> text = isText ? files::read(path) : std::nullopt;
-    std::remove(path.c_str());
-    const std::vector<captions::Cue> cues = text ? captions::parse(*text) : std::vector<captions::Cue>{};
-    if (cues.empty()) {
-        session.say("There are no subtitles in this file. It must be .srt or .vtt");
-        return;
-    }
-    session.change([&](timeline::Project& project) { captions::addToProject(project, cues, replace); });
-    session.say(std::to_string(cues.size()) + " captions added");
+    auto cues = std::make_shared<std::vector<captions::Cue>>();
+    worker.run(
+        "Reading the subtitles",
+        [&tools, file, cues](Progress& progress) {
+            const std::string path = files::freePath(tools.store.exportFolder(), "subtitles");
+            Status status = tools.phone.copy(file.source, path, progress);
+            // Any file can be chosen, and a movie would not fit into the memory.
+            const bool isText = status.ok() && files::sizeOf(path) <= kLargestSubtitles;
+            if (isText) *cues = captions::parse(files::read(path).value_or(""));
+            std::remove(path.c_str());
+            if (status.ok() && cues->empty()) status = Status::failure("There are no subtitles in this file. It must be .srt or .vtt");
+            return status;
+        },
+        [&session, life = session.life(), cues, replace](const Status& status) {
+            if (life.expired()) return;
+            if (!status.ok()) return session.say(status);
+            session.change([&](timeline::Project& project) { captions::addToProject(project, *cues, replace); });
+            session.say(std::to_string(cues->size()) + " captions added");
+        });
 }
 
 void exportSubtitles(Session& session, const std::string& extension, const std::string& language) {

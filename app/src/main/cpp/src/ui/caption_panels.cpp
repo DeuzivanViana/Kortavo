@@ -148,7 +148,7 @@ private:
         session().tools().phone.pick(studio::PickKind::Subtitles, false, [&host = host(), &session = session(), life = session().life()](std::vector<studio::PickedFile> files) {
             if (files.empty() || life.expired()) return;
             const bool any = !captions::fromProject(session.project(), "").empty();
-            replace(host, any, [&session, file = files.front()] { studio::importSubtitles(session, file, true); });
+            replace(host, any, [&host, &session, file = files.front()] { studio::importSubtitles(session, host.worker(), file, true); });
         });
     }
 
