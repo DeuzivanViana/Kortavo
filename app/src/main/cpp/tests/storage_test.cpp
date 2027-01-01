@@ -203,6 +203,46 @@ TEST(projects_of_the_first_version_still_open) {
     CHECK(clip != nullptr && clip->as<timeline::ShapeContent>() != nullptr);
 }
 
+TEST(a_project_of_a_newer_version_is_refused_and_keeps_its_files) {
+    TempFolder temp;
+    ProjectStore store((temp.path / "a").string());
+    std::string id;
+    CHECK(store.create({}, id).ok());
+    const std::string file = files::join(store.mediaFolder(id), "dance.mp4"), json = (temp.path / "a" / id / "project.json").string();
+    CHECK(files::write(file, "a video").ok());
+    // What a later version may add: a kind of clip this one has never heard of.
+    CHECK(files::write(json, R"({"version": 1000, "name": "Later", "assets": [{"id": 9, "path": "media/dance.mp4"}], "tracks": [{"id": 1, "kind": 0, "clips": [
+        {"id": 2, "start": 0, "duration": 2000000, "content": {"kind": "hologram", "asset": 9}}]}], "nextId": 10})").ok());
+
+    timeline::Project project;
+    const Status status = store.load(id, project);
+    CHECK(!status.ok());
+    CHECK(status.message().find("newer") != std::string::npos);
+    CHECK(files::exists(file));
+}
+
+TEST(a_project_that_cannot_be_opened_is_in_the_list_with_the_reason) {
+    TempFolder temp;
+    ProjectStore store((temp.path / "a").string());
+    std::string good, bad, later;
+    timeline::Project trip;
+    trip.name = "Trip";
+    CHECK(store.create(trip, good).ok() && store.create(trip, bad).ok() && store.create(trip, later).ok());
+    CHECK(files::write((temp.path / "a" / bad / "project.json").string(), "{ cut in the mid").ok());
+    CHECK(files::write((temp.path / "a" / later / "project.json").string(), R"({"version": 1000, "name": "Later", "tracks": []})").ok());
+    (void)store.exportFolder();  // is no project
+
+    const std::vector<ProjectSummary> all = store.list();
+    CHECK_EQ(size_t{3}, all.size());
+    for (const ProjectSummary& summary : all) {
+        CHECK_EQ(summary.id != good, !summary.problem.empty());
+        if (summary.id == later) CHECK_EQ(std::string("Later"), summary.name);
+        CHECK(!summary.name.empty());
+    }
+    CHECK(store.remove(bad).ok());
+    CHECK_EQ(size_t{2}, store.list().size());
+}
+
 TEST(preferences_stay_and_damaged_ones_do_not_matter) {
     TempFolder temp;
     std::filesystem::create_directories(temp.path);

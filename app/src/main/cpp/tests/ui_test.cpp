@@ -776,6 +776,22 @@ TEST(what_another_app_shares_begins_a_project) {
     CHECK(user.sees("Project 2"));
 }
 
+TEST(a_project_of_a_newer_version_says_what_to_do) {
+    User user;
+    user.beginProject();
+    user.app.goHome();
+    user.look();
+    const std::string id = user.device.store.list().front().id;
+    CHECK(files::write(files::join(files::join(user.device.folder.path(), id), "project.json"), R"({"version": 1000, "name": "Later", "tracks": []})").ok());
+    user.app.goHome();
+    user.look();
+    user.look();
+    CHECK(user.sees("Later") && user.sees("Cannot be opened"));
+    user.tap("Later");
+    CHECK(user.seesMessage());
+    CHECK(user.sees("Later"));  // still the list
+}
+
 TEST(shared_files_wait_for_the_export) {
     User user;
     user.beginProject();

@@ -396,7 +396,8 @@ void HomeScreen::drawCard(Painter& p, const Rect& rect, const storage::ProjectSu
     below.cutTop(p.u(5));
     p.label(below.cutTop(p.u(18)), project.name);
     const std::string size = storage_.sizeOf(project.id);
-    p.label(below.cutTop(p.u(15)), dateOf(project.changed) + (size.empty() ? "" : "  \u00B7  " + size), Font::Small, color::faint);
+    const std::string about = project.problem.empty() ? dateOf(project.changed) + (size.empty() ? "" : "  \u00B7  " + size) : "Cannot be opened";
+    p.label(below.cutTop(p.u(15)), about, Font::Small, color::faint);
 }
 
 }  // namespace kortavo::ui

@@ -97,8 +97,11 @@ std::vector<ProjectSummary> ProjectStore::list() const {
         if (error) continue;
         const std::string id = files::nameOf(path);
         timeline::Project project;
-        if (!load(id, project).ok()) continue;
-        projects.push_back({id, project.name, project.duration(), toTime(changed), coverPath(id)});
+        // One that cannot be opened is listed too: what is not seen cannot be deleted, nor opened after an update.
+        const Status status = load(id, project);
+        if (!status.ok()) project.name = nameIn(files::read(files::join(path, kProjectFile)).value_or(""));
+        if (project.name.empty() && !status.ok()) project.name = "Damaged project";
+        projects.push_back({id, project.name, project.duration(), toTime(changed), coverPath(id), status.ok() ? "" : status.message()});
     }
     std::sort(projects.begin(), projects.end(), [](const auto& a, const auto& b) { return a.changed > b.changed; });
     return projects;

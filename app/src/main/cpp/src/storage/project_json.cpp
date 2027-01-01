@@ -654,12 +654,22 @@ std::string toJson(const Project& project) {
 Status fromJson(std::string_view text, Project& project) {
     const Json json = Json::parse(text, nullptr, false);
     if (!json.is_object() || !json.contains("tracks")) return Status::failure("This is not a project file, or it is damaged");
+    // Read only as far as it is understood, the next save would lose the rest of it, and its files would be cleared away.
+    if (const auto version = json.find("version"); version != json.end() && version->is_number() && version->get<double>() > kVersion) {
+        return Status::failure("This project was made with a newer Kortavo. Update the app to open it");
+    }
     Project read;
     Reader reader(json);
     describe(reader, read);
     repair(read);
     project = std::move(read);
     return Status::success();
+}
+
+std::string nameIn(std::string_view text) {
+    const Json json = Json::parse(text, nullptr, false);
+    const auto name = json.is_object() ? json.find("name") : json.end();
+    return name != json.end() && name->is_string() ? validUtf8(name->get<std::string>()) : "";
 }
 
 std::string toJson(const BackdropShelf& shelf) {

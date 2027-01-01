@@ -16,6 +16,7 @@ struct ProjectSummary {
     Micros duration = 0;
     std::time_t changed = 0;
     std::string cover;  // path of a picture, which may not exist
+    std::string problem;  // why it cannot be opened; empty: it can
 };
 
 // In bytes.
