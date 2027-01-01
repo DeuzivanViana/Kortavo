@@ -23,8 +23,7 @@ std::string numbered(size_t number, const std::string& path) {
 Status write(const ProjectStore& store, const UserFonts& fonts, const std::string& id, const std::string& path, Progress& progress) {
     timeline::Project project;
     if (Status status = store.load(id, project); !status.ok()) return status;
-    const std::set<timeline::AssetId> used = timeline::usedAssets(project);
-    std::erase_if(project.assets, [&used](const timeline::Asset& asset) { return !used.contains(asset.id); });
+    timeline::removeUnusedAssets(project);
     std::vector<std::pair<std::string, std::string>> media;  // name and path
     int64_t all = 1, done = 0;
     size_t number = 0;

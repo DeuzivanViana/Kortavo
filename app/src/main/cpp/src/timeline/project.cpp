@@ -122,6 +122,11 @@ std::set<AssetId> usedAssets(const Project& project) {
     return used;
 }
 
+void removeUnusedAssets(Project& project) {
+    const std::set<AssetId> used = usedAssets(project);
+    std::erase_if(project.assets, [&used](const Asset& asset) { return !used.contains(asset.id); });
+}
+
 std::optional<FirstPicture> firstPicture(const Project& project) {
     std::optional<FirstPicture> first;
     forEachClip(project.tracks, [&](const Clip& clip) {

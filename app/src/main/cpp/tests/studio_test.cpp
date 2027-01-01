@@ -190,6 +190,22 @@ TEST(files_nobody_uses_are_gone_when_a_project_opens_again) {
     CHECK(files::read(desk.project().assets.front().path).has_value());
 }
 
+TEST(a_file_with_the_name_of_one_that_is_gone_is_looked_at_anew) {
+    Desk desk;
+    desk.import({kVideo}, ImportAs::Main);
+    desk.session->change([](timeline::Project& project) { project.main().clips.clear(); });
+    desk.open();  // the file goes, for nobody uses it
+    CHECK(files::entriesOf(desk.device.store.mediaFolder(desk.id)).empty());
+
+    // Another video of the same name, as a second recording may have it.
+    desk.device.library.files["video.mp4"] = samples::video("video.mp4", 3 * kSecond, false);
+    desk.import({kVideo}, ImportAs::Main);
+    CHECK_EQ(size_t{1}, desk.project().main().clips.size());
+    CHECK_EQ(3 * kSecond, desk.project().main().clips.front().duration);
+    CHECK_EQ(size_t{1}, desk.project().assets.size());
+    CHECK(!desk.project().assets.front().hasAudio);
+}
+
 TEST(a_slider_is_one_step_to_undo) {
     Desk desk;
     desk.import({kVideo}, ImportAs::Main);

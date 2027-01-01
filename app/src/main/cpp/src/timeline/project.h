@@ -88,6 +88,8 @@ struct Project {
 
 // The files that clips show or play, and those they were made of.
 std::set<AssetId> usedAssets(const Project& project);
+// Forgets all others. Only for when there is nothing to undo.
+void removeUnusedAssets(Project& project);
 
 // The first picture of the movie: of the main track, or of the layers over it when that has none. Nothing while no clip
 // shows a video or a photo.

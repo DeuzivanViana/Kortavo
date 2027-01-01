@@ -1,7 +1,6 @@
 #include "storage/project_copy.h"
 
 #include <fstream>
-#include <set>
 #include <vector>
 
 #include "base/files.h"
@@ -59,8 +58,7 @@ Status copyFiles(const ProjectStore& from, const std::string& id, const ProjectS
 Status copyProject(const ProjectStore& from, const std::string& id, ProjectStore& to, const std::string& name, Progress& progress, std::string& copy) {
     timeline::Project project;
     if (Status status = from.load(id, project); !status.ok()) return status;
-    const std::set<timeline::AssetId> used = timeline::usedAssets(project);
-    std::erase_if(project.assets, [&used](const timeline::Asset& asset) { return !used.contains(asset.id); });
+    timeline::removeUnusedAssets(project);
     project.name = name;
     timeline::Project empty;
     empty.name = name;
