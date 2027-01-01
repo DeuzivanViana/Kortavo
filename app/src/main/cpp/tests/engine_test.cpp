@@ -1,10 +1,12 @@
 #include <fstream>
+#include <new>
 
 #include "captions/speech_finder.h"
 #include "check.h"
 #include "engine/asset_previews.h"
 #include "engine/exact_frames.h"
 #include "engine/exporter.h"
+#include "engine/file_shelf.h"
 #include "engine/light_copies.h"
 #include "engine/preview_frames.h"
 #include "engine/reverser.h"
@@ -595,4 +597,16 @@ TEST(slow_motion_plays_with_the_picture_that_comes_next) {
     engine::ExactFrames exact(library, project);
     const media::FramePair written = exact.pair(clip, project.assets.front().id, kSecond + kSecond / 60);
     CHECK(written.after && written.partOf(kSecond + kSecond / 60) > 0.3f);
+}
+
+TEST(a_file_that_needs_too_much_memory_is_only_missing) {
+    std::atomic<int> woken{0};
+    engine::FileShelf<int> shelf([](const std::string& path) -> std::shared_ptr<const int> {
+        if (path == "huge") throw std::bad_alloc();
+        return std::make_shared<const int>(7);
+    }, [&woken] { woken++; });
+    shelf.keepOnly({"huge", "small"});
+    CHECK(shelf.wait("huge") == nullptr && shelf.find("huge") == nullptr);
+    CHECK_EQ(7, *shelf.wait("small"));
+    CHECK_EQ(2, woken.load());  // the screen looks again in both cases
 }
