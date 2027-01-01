@@ -12,7 +12,7 @@ class TextArtist final : public render::TextPainter {
 public:
     explicit TextArtist(const storage::UserFonts& fonts) : book_(&fonts) {}
 
-    std::shared_ptr<const Pixels> paint(const render::TextSource& source, int canvasHeight) override;
+    render::TextPicture paint(const render::TextSource& source, int canvasHeight) override;
     std::vector<render::TextPiece> pieces(const render::TextSource& source, int canvasHeight, bool letters) override;
 
 private:
@@ -29,13 +29,14 @@ private:
     struct Painted {
         render::TextSource source;
         int canvasHeight;
-        std::shared_ptr<const Pixels> pixels;
+        render::TextPicture picture;
     };
 
     // Where everything is in the picture.
     struct Page {
         FontBook::Face face;
         std::vector<Line> lines;
+        float density = 1;  // pixels for a canvas height
         float size = 0, widest = 0, pad = 0, shadow = 0, glow = 0;
         float letters = 0, lineHeight = 0;  // of the font, and from line to line
         int outline = 0, width = 0, height = 0;
@@ -46,7 +47,8 @@ private:
 
     std::vector<Line> layOut(const render::TextSource& source, const FontBook::Face& face, float maxWidth);
     Page pageOf(const render::TextSource& source, int canvasHeight);  // without lines when there is nothing to draw
-    Pixels draw(const render::TextSource& source, int canvasHeight);
+    Page pageWith(const render::TextSource& source, int letterSize);   // in pixels, however large it gets
+    Pixels draw(const render::TextSource& source, const Page& page);
 
     FontBook book_;
     std::list<Painted> recent_;  // the last used first

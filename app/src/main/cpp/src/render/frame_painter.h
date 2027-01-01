@@ -44,12 +44,19 @@ struct TextPiece {
     float x, y;  // the middle of the letters themselves
 };
 
+// A text, drawn.
+struct TextPicture {
+    std::shared_ptr<const Pixels> pixels;  // null or empty: there is nothing to see
+    float density = 1;                     // how many of its pixels are one canvas height
+};
+
 // Makes pictures of text. The same source gives the same object while it is in use, so it is not uploaded again.
 class TextPainter {
 public:
     virtual ~TextPainter() = default;
-    // As large as the text needs on a canvas of this height, times the detail of the source.
-    virtual std::shared_ptr<const Pixels> paint(const TextSource& source, int canvasHeight) = 0;
+    // As dense as the canvas of this height, times the detail of the source. Less where the picture would get too large.
+    virtual TextPicture paint(const TextSource& source, int canvasHeight) = 0;
+    // In the pixels of that picture.
     virtual std::vector<TextPiece> pieces(const TextSource& source, int canvasHeight, bool letters) = 0;
 };
 

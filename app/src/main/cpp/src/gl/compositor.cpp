@@ -24,7 +24,8 @@ constexpr float kBlurReach = 0.08f;  // of the strongest blur, in canvas heights
 constexpr float kKeyEdge = 0.015f;   // how far the edge of a green screen can be moved, in heights of the picture
 constexpr int kBackdropShare = 8;    // the blurred backdrop is drawn this much smaller
 constexpr size_t kFramesInFlight = 3;
-constexpr int kLargestPicture = 2048;  // of a shape or a text whose letters move
+constexpr int kLargestPicture = 2048;  // of a shape
+constexpr int kLargestText = 4096;     // whose letters move
 constexpr float kPieceRoom = 1.6f;    // around a text, in its size, for letters that fly
 constexpr int kMaskSide = 640;         // the longer side of what is known about a free mask
 constexpr size_t kMostCoarse = 8;      // pictures that eight bits can add up before one sees it
@@ -667,21 +668,23 @@ Compositor::Kept& Compositor::keep(const std::shared_ptr<const Pixels>& pixels) 
 
 std::optional<Compositor::Picture> Compositor::textPicture(const Layer& layer, const render::TextSource& source) {
     if (!layer.words.empty() || !layer.letters.empty()) return movedPieces(layer, source);
-    const std::shared_ptr<const Pixels> pixels = text_.paint(source, height_);
+    const auto [pixels, density] = text_.paint(source, height_);
     if (!pixels || pixels->empty()) return std::nullopt;
-    const float scale = 1 / static_cast<float>(height_ * source.detail);
+    const float scale = 1 / density;
     return Picture{keep(pixels).texture.id(), static_cast<float>(pixels->width) * scale, static_cast<float>(pixels->height) * scale, nullptr, 0, 0};
 }
 
 Compositor::Picture Compositor::movedPieces(const Layer& layer, const render::TextSource& source) {
     render::TextSource part = source;
     part.part = render::TextSource::Part::Letters;
-    const std::shared_ptr<const Pixels> letters = text_.paint(part, height_);
+    const auto [letters, density] = text_.paint(part, height_);
     if (!letters || letters->empty()) return {};
     const auto wide = static_cast<float>(letters->width), high = static_cast<float>(letters->height);
-    const float size = source.style.size * static_cast<float>(height_ * source.detail), room = size * kPieceRoom;
-    auto target = pool_.take(std::min(even(wide + 2 * room), kLargestPicture), std::min(even(high + 2 * room), kLargestPicture));
-    const auto width = static_cast<float>(target->width()), height = static_cast<float>(target->height());
+    const float size = source.style.size * density, room = size * kPieceRoom;
+    // In pixels of the letters, of which the target has fewer when it would get too large.
+    const auto width = static_cast<float>(even(wide + 2 * room)), height = static_cast<float>(even(high + 2 * room));
+    const float fits = std::min(1.0f, static_cast<float>(kLargestText) / std::max(width, height));
+    auto target = pool_.take(even(width * fits), even(height * fits));
     target->clear(0, 0, 0, 0);
     setBlend(Blend::Normal);
     const Color flash = source.style.highlight;
@@ -704,7 +707,7 @@ Compositor::Picture Compositor::movedPieces(const Layer& layer, const render::Te
     };
     if (source.style.box.a > 0) {
         part.part = render::TextSource::Part::Box;
-        const std::shared_ptr<const Pixels> box = text_.paint(part, height_);
+        const std::shared_ptr<const Pixels> box = text_.paint(part, height_).pixels;
         if (box && !box->empty()) draw(keep(box).texture.id(), {0, 0, 0, 0, wide, high, wide / 2, high / 2}, {});
         target->bind();
     }
@@ -720,7 +723,7 @@ Compositor::Picture Compositor::movedPieces(const Layer& layer, const render::Te
         }
         if (pose.opacity > 0 && pose.scale > 0) draw(texture, piece, pose);
     }
-    const float scale = 1 / static_cast<float>(height_ * source.detail);
+    const float scale = 1 / density;
     const GLuint drawn = target->texture();
     return Picture{drawn, width * scale, height * scale, std::move(target), wide * scale, high * scale};
 }

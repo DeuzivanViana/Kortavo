@@ -15,7 +15,9 @@ using timeline::Align;
 using timeline::Karaoke;
 
 constexpr size_t kMostRecent = 64;
-constexpr int kLargestSide = 4096;
+constexpr int kLargestSide = 4096;                 // of a picture
+constexpr int kSmallestSize = 6, kLargestSize = 600;  // of the letters, in pixels
+constexpr float kSmallestPart = 0.001f;               // of the canvas height, for letters
 constexpr float kSpokenGlow = 0.32f;  // around the word being said, as a part of the size
 constexpr float kDimmed = 0.38f;      // the opacity of the words beside it
 constexpr float kMarkRoom = 0.14f, kMostMarkRoom = kMarkRoom * 1.6f;  // around the word, as parts of the size
@@ -251,15 +253,16 @@ std::string capitals(std::string_view text) {
 
 }  // namespace
 
-std::shared_ptr<const Pixels> TextArtist::paint(const render::TextSource& source, int canvasHeight) {
+render::TextPicture TextArtist::paint(const render::TextSource& source, int canvasHeight) {
     const auto found = std::find_if(recent_.begin(), recent_.end(), [&](const Painted& p) { return p.canvasHeight == canvasHeight && p.source == source; });
     if (found != recent_.end()) {
         recent_.splice(recent_.begin(), recent_, found);
-        return recent_.front().pixels;
+        return recent_.front().picture;
     }
-    recent_.push_front({source, canvasHeight, std::make_shared<const Pixels>(draw(source, canvasHeight))});
+    const Page page = pageOf(source, canvasHeight);
+    recent_.push_front({source, canvasHeight, {std::make_shared<const Pixels>(draw(source, page)), page.density}});
     if (recent_.size() > kMostRecent) recent_.pop_back();
-    return recent_.front().pixels;
+    return recent_.front().picture;
 }
 
 std::vector<TextArtist::Line> TextArtist::layOut(const render::TextSource& source, const FontBook::Face& face, float maxWidth) {
@@ -289,13 +292,26 @@ float TextArtist::Page::left(const Line& line, Align align) const {
 }
 
 TextArtist::Page TextArtist::pageOf(const render::TextSource& source, int canvasHeight) {
+    int size = std::clamp(static_cast<int>(std::lround(source.style.size * static_cast<float>(canvasHeight * source.detail))), kSmallestSize, kLargestSize);
+    for (;;) {
+        Page page = pageWith(source, size);
+        const int side = std::max(page.width, page.height);
+        if (side <= kLargestSide) return page;
+        if (size == kSmallestSize) return {};
+        // Smaller letters for a picture that can be: it is drawn larger then, and only a little less sharp.
+        size = std::clamp(static_cast<int>(static_cast<int64_t>(size) * kLargestSide / side), kSmallestSize, size - 1);
+    }
+}
+
+TextArtist::Page TextArtist::pageWith(const render::TextSource& source, int letterSize) {
     const timeline::TextStyle& style = source.style;
     Page page;
-    page.size = std::clamp(style.size * static_cast<float>(canvasHeight * source.detail), 6.0f, 600.0f);
-    page.face = {style.font, style.bold, style.italic, static_cast<int>(std::lround(page.size)), 0};
+    page.size = static_cast<float>(letterSize);
+    page.density = page.size / std::max(style.size, kSmallestPart);
+    page.face = {style.font, style.bold, style.italic, letterSize, 0};
     TTF_Font* font = book_.font(page.face);
     if (font == nullptr) return page;
-    page.lines = layOut(source, page.face, source.maxWidth * static_cast<float>(canvasHeight * source.detail));
+    page.lines = layOut(source, page.face, source.maxWidth * page.density);
     page.outline = static_cast<int>(std::lround(style.outline * page.size));
     page.shadow = style.shadow * page.size;
     page.glow = std::ceil(std::max(style.glow, source.karaoke == Karaoke::Glow ? kSpokenGlow : 0.0f) * page.size);
@@ -305,7 +321,7 @@ TextArtist::Page TextArtist::pageOf(const render::TextSource& source, int canvas
     for (const Line& line : page.lines) page.widest = std::max(page.widest, line.width);
     page.width = static_cast<int>(std::ceil(page.widest + page.pad * 2));
     page.height = static_cast<int>(std::ceil(page.lineHeight * static_cast<float>(page.lines.size()) + page.pad * 2));
-    if (page.width > kLargestSide || page.height > kLargestSide || page.widest <= 0) page.lines.clear();
+    if (page.widest <= 0) page.lines.clear();
     return page;
 }
 
@@ -343,10 +359,9 @@ std::vector<render::TextPiece> TextArtist::pieces(const render::TextSource& sour
     return pieces;
 }
 
-Pixels TextArtist::draw(const render::TextSource& source, int canvasHeight) {
+Pixels TextArtist::draw(const render::TextSource& source, const Page& page) {
     using Part = render::TextSource::Part;
     const timeline::TextStyle& style = source.style;
-    const Page page = pageOf(source, canvasHeight);
     if (page.lines.empty()) return {};
     const float size = page.size, letters = page.letters, shadow = page.shadow;
     const int outline = page.outline;
