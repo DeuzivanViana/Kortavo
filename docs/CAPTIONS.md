@@ -19,17 +19,15 @@ NativeForge. It runs on the processor of the phone, without a network.
 * **The model** is a file that is downloaded once. `captions/speech_model.cpp` lists the ones offered, with the SHA-256 each must have:
   larger ones understand more and take longer. `studio::downloadModel` brings one through `Phone::download` (`nf_download` of the
   android-bridge) and keeps it next to the preferences, and `studio::importModel` does so with a file the user has.
-* **Long silences are left out** of what Whisper hears (`captions::VoicedSound`). It takes for granted that the first phrase of each 30
-  seconds begins within their first second, and shares the time up to its end among the words: after 20 seconds without a voice, the
-  words of the first phrase would begin 19 seconds too early. So `speech/voice_finder.cpp` first looks for voices, and only they are
-  written, with a little air around each. Silences of up to a second stay. Then every word gets its time in the whole sound back. The
-  voices are found by Silero VAD, a small network that whisper.cpp runs and that knows a voice from music and noise. It is a part of the
-  program, `models/voice.bin`: `models/for-tests-silero-v6.2.0-ggml.bin` of whisper.cpp 1.9.6. Where it finds no voice at all, Whisper hears
-  everything.
 * **The language** is found out by listening. On a phone in Portuguese or English the choice begins as "pt+en": only between those
   two, which is surer than among a hundred. `captions/spoken_language.h` picks the four parts where most is said, and Whisper tells how
   likely each language is there. When the parts disagree, the speakers change: then every half minute is asked, cut in a pause, and
   written in its own language. "Any language" and a fixed one can be chosen too.
+* **When a word is said** is read from where in the sound Whisper listened while it wrote the word (its alignment heads, and "DTW" in
+  whisper.cpp). `speech/attention.cpp` says which heads those are in each model. The times Whisper writes itself are a guess: a phrase that
+  comes at the end of half a minute of music is said to begin with the music, and its words were spread over all of it. Listening gives
+  the end of each word. `captions::spokenWords` lets it begin where the one before ends, but no longer before its end than its letters take,
+  so that the first word after a silence does not begin in it. It costs time: at the size of *Small*, encoding takes about 40 % longer.
 * **Words** are put together from Whisper's tokens, each with its time, so that they light up when they are said. Languages without
   spaces are cut by letters instead: `captions::limitsFor`.
 * **How many words** are seen at once is a choice: `Request::wordsAtOnce`, three at first. `captions::layOut` leaves no word alone

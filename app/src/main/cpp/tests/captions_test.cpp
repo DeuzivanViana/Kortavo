@@ -6,9 +6,9 @@
 #include "captions/languages.h"
 #include "captions/speech_finder.h"
 #include "captions/spoken_language.h"
+#include "captions/spoken_words.h"
 #include "captions/subtitle_file.h"
 #include "captions/translation.h"
-#include "captions/voiced_sound.h"
 #include "check.h"
 #include "samples.h"
 
@@ -254,108 +254,40 @@ TEST(the_language_is_asked_where_most_is_said) {
     CHECK_EQ(std::string(), likeliest({}));
 }
 
-namespace {
-
-// A sound in which each sample says where it was.
-Speech numbered(int seconds) {
-    Speech speech;
-    speech.samples.resize(static_cast<size_t>(Speech::kRate * seconds));
-    for (size_t i = 0; i < speech.samples.size(); i++) speech.samples[i] = static_cast<float>(i);
-    return speech;
+TEST(words_begin_where_what_was_said_before_ends) {
+    const std::vector<timeline::TimedWord> words = spokenWords({{" Hello", fromSeconds(1.4)}, {" every", fromSeconds(1.7)}, {"body", 2 * kSecond}}, kSecond, true);
+    CHECK((words == std::vector<timeline::TimedWord>{{"Hello", kSecond, fromSeconds(1.4)}, {"everybody", fromSeconds(1.4), 2 * kSecond}}));
 }
 
-Stretch between(double from, double to) { return {static_cast<size_t>(from * Speech::kRate), static_cast<size_t>((to - from) * Speech::kRate)}; }
+TEST(a_phrase_after_a_long_silence_does_not_begin_in_it) {
+    // One phrase at the end of half a minute, as it came from a movie: nobody said anything for 24 seconds.
+    const std::vector<timeline::TimedWord> words =
+        spokenWords({{" All", fromSeconds(25.4)}, {" hail", fromSeconds(26.1)}, {" Mega", fromSeconds(27.3)}, {"tron", 28 * kSecond}, {"!", 28 * kSecond}}, 0, true);
+    CHECK_EQ(size_t{3}, words.size());
+    CHECK_EQ(fromSeconds(24.7), words[0].start);
+    CHECK_EQ(fromSeconds(26.1), words[1].end);
+    CHECK_EQ(std::string("Megatron!"), words[2].text);
+    CHECK_EQ(28 * kSecond, words[2].end);
+    for (const timeline::TimedWord& word : words) CHECK(word.end - word.start < 2 * kSecond);
+}
 
-// What a recognizer writes: a cue of words that last half a second each.
-Cue said(const std::vector<std::pair<const char*, double>>& words) {
-    Cue cue;
-    for (const auto& [text, at] : words) {
-        const Micros start = fromSeconds(at);
-        if (cue.words.empty()) cue.start = start;
-        cue.text += (cue.text.empty() ? "" : " ") + std::string(text);
-        cue.words.push_back({text, start - cue.start, start - cue.start + kSecond / 2});
-        cue.end = start + kSecond / 2;
+TEST(a_pause_belongs_to_the_comma_and_not_to_the_word) {
+    const std::vector<timeline::TimedWord> words = spokenWords({{" Well", fromSeconds(0.5)}, {",", fromSeconds(1.5)}, {" yes", fromSeconds(1.8)}}, 0, true);
+    CHECK((words == std::vector<timeline::TimedWord>{{"Well,", 0, fromSeconds(0.5)}, {"yes", fromSeconds(1.5), fromSeconds(1.8)}}));
+}
+
+TEST(letters_without_spaces_are_words_once_they_are_whole) {
+    // The second letter comes in two pieces.
+    const std::vector<timeline::TimedWord> words = spokenWords({{"\u4F60", 100'000}, {"\xE5", 200'000}, {"\xA5\xBD", 300'000}}, 0, false);
+    CHECK((words == std::vector<timeline::TimedWord>{{"\u4F60", 0, 100'000}, {"\u597D", 100'000, 300'000}}));
+}
+
+TEST(words_never_go_back_in_time) {
+    const std::vector<timeline::TimedWord> words = spokenWords({{" one", fromSeconds(2.2)}, {" ", fromSeconds(2.2)}, {" two", fromSeconds(1.9)}, {" three", fromSeconds(2.6)}}, 2 * kSecond, true);
+    CHECK_EQ(size_t{3}, words.size());
+    Micros last = 2 * kSecond;
+    for (const timeline::TimedWord& word : words) {
+        CHECK(word.start >= last && word.end >= word.start);
+        last = word.end;
     }
-    return cue;
-}
-
-}  // namespace
-
-TEST(a_recognizer_hears_a_late_voice_soon) {
-    const Speech whole = numbered(30);
-    const VoicedSound voiced(whole, {between(20, 25)});
-    const std::vector<float>& heard = voiced.speech().samples;
-    // The voice, with a little of what is around it.
-    CHECK_EQ(static_cast<float>(19.6 * Speech::kRate), heard.front());
-    CHECK_EQ(static_cast<float>(25.4 * Speech::kRate - 1), heard.back());
-    CHECK_EQ(fromSeconds(5.8), voiced.speech().duration());
-}
-
-TEST(captions_of_a_late_voice_begin_with_it) {
-    const Speech whole = numbered(30);
-    const VoicedSound voiced(whole, {between(20, 25)});
-    Cue cue = said({{"hello", 0.4}, {"there", 1}});
-    voiced.putBack(cue);
-    CHECK_EQ(20 * kSecond, cue.start);
-    CHECK_EQ(fromSeconds(21.1), cue.end);
-    CHECK_EQ(size_t{2}, cue.words.size());
-    CHECK_EQ(fromSeconds(0.6), cue.words[1].start);  // still from the start of the cue
-    CHECK_EQ(fromSeconds(1.1), cue.words[1].end);
-}
-
-TEST(a_phrase_over_a_long_silence_becomes_two_captions) {
-    const Speech whole = numbered(60);
-    // Heard are 0 to 3.4 s, and then 42.6 to 45.4 s.
-    const VoicedSound voiced(whole, {between(1, 3), between(43, 45)});
-    CHECK_EQ(fromSeconds(3.4 + 2.8), voiced.speech().duration());
-    // The second word begins just before the cut, and the third just after it: each is where most of it is.
-    Cue cue = said({{"one", 2.5}, {"two", 3}, {"three", 3.3}, {"four", 4}});
-    voiced.putBack(cue);
-    CHECK_EQ(fromSeconds(3.4), cue.start + cue.words[1].end);
-    CHECK_EQ(fromSeconds(42.6), cue.start + cue.words[2].start);
-    CHECK_EQ(fromSeconds(43.2), cue.start + cue.words[3].start);
-    const std::vector<Cue> cues = reflow({cue}, CueLimits{});
-    CHECK_EQ(size_t{2}, cues.size());
-    CHECK_EQ(std::string("one two"), cues.front().text);
-    CHECK_EQ(fromSeconds(3.4), cues.front().end);
-    CHECK_EQ(fromSeconds(42.6), cues.back().start);
-}
-
-TEST(short_silences_are_heard_as_they_are) {
-    const Speech whole = numbered(10);
-    const VoicedSound voiced(whole, {between(0.9, 4), between(4.9, 9.2)});
-    CHECK(&voiced.speech() == &whole);  // not even copied
-    Cue cue = said({{"hello", 5}});
-    const Cue before = cue;
-    voiced.putBack(cue);
-    CHECK(cue == before);
-}
-
-TEST(all_is_heard_where_no_voice_was_found) {
-    const Speech whole = numbered(30);
-    CHECK(&VoicedSound(whole, {}).speech() == &whole);
-}
-
-TEST(a_bar_passes_over_the_silences_that_nobody_hears) {
-    const Speech whole = numbered(60);
-    const VoicedSound voiced(whole, {between(20, 22), between(43, 45)});
-    CHECK_EQ(fromSeconds(19.6), voiced.timeOf(0));
-    CHECK_EQ(21 * kSecond, voiced.timeOf(fromSeconds(1.4)));
-    CHECK_EQ(fromSeconds(42.6), voiced.timeOf(fromSeconds(2.8)));
-    CHECK_EQ(60 * kSecond, voiced.timeOf(voiced.speech().duration()));  // nothing is left to hear
-}
-
-TEST(voices_far_apart_are_asked_for_their_language_one_by_one) {
-    // The whole sound is quiet enough to be cut anywhere. What is heard lasts 9 s: as one part, the second voice would be
-    // written in the language of the first.
-    Speech whole;
-    whole.samples.resize(Speech::kRate * 90);
-    const VoicedSound voiced(whole, {between(20, 24), between(80, 83.5)});
-    const std::vector<Stretch> stretches = voiced.stretches(Speech::kRate * 28);
-    CHECK_EQ(size_t{2}, stretches.size());  // and none of the bit of air after the second, which is cut off from it
-    CHECK(stretches.front() == between(0, 4.8));
-    CHECK_EQ(voiced.speech().samples.size(), stretches.back().from + stretches.back().length);
-    CHECK_EQ(stretches.front().length, stretches.back().from);
-    // A sound that is heard as it is has the parts it always had.
-    CHECK(VoicedSound(whole, {}).stretches(Speech::kRate * 28) == stretchesOf(whole, Speech::kRate * 28));
 }
