@@ -70,6 +70,8 @@ timeline::Project fullProject() {
     star.outline = "star";
     star.color = {9, 8, 7, 6};
     star.dials[0].addKey({0, 5, timeline::easingNamed("bounce")});
+    star.dials[0].setBend(0, {timeline::Bend::Turn::Free, 0.5f, -0.25f});
+    star.dials[1].addKey({0, 1, timeline::easingNamed("glide"), {timeline::Bend::Turn::Round}});
     star.drawn = {{0.5f, -0.25f}};
     edit::addClip(project, star, 0, kSecond);
     timeline::ShapeContent own;

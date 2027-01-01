@@ -50,6 +50,7 @@ PanelPtr effect(Desk& desk);
 
 // ---------------------------------------------------------------- all that moves: key_panel.cpp
 PanelPtr keyframes(Desk& desk);
+PanelPtr way(Desk& desk);  // of a place and its turns through their keyframes: way_panel.cpp
 
 // ---------------------------------------------------------------- vector shapes: shape_panels.cpp
 PanelPtr shapes(Desk& desk);  // to choose from

@@ -15,7 +15,7 @@ using timeline::Clip;
 // Where a clip stands in the scene, among the others and the camera.
 class ScenePanel final : public PadPanel {
 public:
-    explicit ScenePanel(Desk& desk) : PadPanel(desk), map_(desk.session()), lane_(desk.session()) {}
+    explicit ScenePanel(Desk& desk) : PadPanel(desk), map_(desk.session()), lane_(desk) {}
 
     std::string_view title() const override { return "3D space"; }
     float height() const override { return clip().look.transform.onScreen ? 150 : 400; }

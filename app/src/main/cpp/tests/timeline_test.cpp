@@ -32,6 +32,54 @@ TEST(a_value_moves_through_its_keyframes) {
     CHECK_EQ(size_t{3}, value.keys().size());
 }
 
+namespace {
+
+// Four moments that are not equally far apart, and turn back once.
+Animated bentWay() {
+    Animated value;
+    value.addKey({0, 0, {}});
+    value.addKey({kSecond, 1, {}});
+    value.addKey({3 * kSecond, 3, {}});
+    value.addKey({4 * kSecond, 1, {}});
+    value.setEasings(easingNamed("glide"));
+    for (const Micros at : {Micros{0}, kSecond, 3 * kSecond, 4 * kSecond}) value.setBend(at, {Bend::Turn::Round});
+    return value;
+}
+float speedOf(const Animated& value, Micros at) { return (value.at(at + kSecond / 100) - value.at(at)) * 100; }
+
+}  // namespace
+
+TEST(a_round_way_has_no_corner_and_no_stop) {
+    const Animated value = bentWay();
+    CHECK_EQ(1.0f, value.at(kSecond));
+    CHECK_EQ(3.0f, value.at(3 * kSecond));
+    for (const Micros at : {kSecond, 3 * kSecond}) CHECK(std::fabs(speedOf(value, at) - speedOf(value, at - kSecond / 100)) < 0.1f);
+    CHECK(speedOf(value, kSecond) > 0.5f);
+    CHECK(std::fabs(speedOf(value, 0)) < 0.1f && std::fabs(speedOf(value, 4 * kSecond - kSecond / 100)) < 0.1f);
+}
+
+TEST(a_cut_does_not_change_how_a_bent_way_goes) {
+    const Animated value = bentWay();
+    for (const Micros cut : {kSecond / 2, 2 * kSecond, 3 * kSecond, 3 * kSecond + kSecond / 3}) {
+        const Animated left = value.until(cut), right = value.from(cut);
+        for (Micros at = 0; at <= 4 * kSecond; at += kSecond / 10) {
+            CHECK(std::fabs(value.at(at) - (at < cut ? left.at(at) : right.at(at - cut))) < 0.005f);
+        }
+    }
+}
+
+TEST(a_new_keyframe_goes_on_as_those_around_it) {
+    Animated value = bentWay();
+    value.set(2 * kSecond, 5);
+    value.set(6 * kSecond, 2);
+    for (const Micros at : {2 * kSecond, 4 * kSecond, 6 * kSecond}) CHECK(value.keyAt(at)->bend.turn == Bend::Turn::Round && value.keyAt(at)->easing == easingNamed("glide"));
+    CHECK(std::fabs(speedOf(value, 4 * kSecond) - speedOf(value, 4 * kSecond - kSecond / 100)) < 0.1f);
+    Animated straight;
+    straight.addKey({0, 0, {}});
+    straight.set(kSecond, 1);
+    CHECK(straight.keys().back() == (Keyframe{kSecond, 1, {}}));
+}
+
 TEST(cutting_an_animation_keeps_the_value_at_the_cut) {
     Animated value;
     value.addKey({0, 0, easingNamed("linear")});

@@ -1366,6 +1366,46 @@ TEST(the_camera_flies_and_clips_are_put_into_the_scene) {
     CHECK(at.tiltY.base() != 0 || at.z.base() != 0);
 }
 
+TEST(the_way_of_the_camera_is_bent_and_gets_its_speed) {
+    User user;
+    timeline::Project project;
+    edit::insertIntoMain(project, edit::addAsset(project, samples::video()), 0);
+    timeline::CameraContent content;
+    for (int i = 0; i < 4; i++) {
+        content.x.addKey({i * kSecond, i % 2 == 0 ? 0.0f : 1.0f, {}});
+        content.depth.addKey({i * kSecond, static_cast<float>(i), {}});
+    }
+    const auto camera = edit::addClip(project, content, 0, 5 * kSecond);
+    std::string id;
+    CHECK(user.device.store.create(project, id).ok());
+    user.app.openProject(id);
+    user.look();
+    const auto now = [&] { return *user.saved().clip(camera)->as<timeline::CameraContent>(); };
+    user.tap("Camera");
+    user.tap(Point{308, 815});
+    user.tap(Icon::Smooth);
+    CHECK(user.sees("Path and speed"));
+    user.tap("Linear");  // only from the first keyframe to the second
+    CHECK(now().x.keys()[0].easing == timeline::easingNamed("linear") && now().x.keys()[1].easing == timeline::Easing{});
+    user.tap("All keyframes");
+    user.tap("Curved path");
+    user.tap("Flow");
+    const timeline::CameraContent flowing = now();
+    for (const timeline::Keyframe& key : flowing.depth.keys()) CHECK(key.easing == timeline::easingNamed("glide") && key.bend.turn == timeline::Bend::Turn::Round);
+    user.app.onKey(Key::Back);
+    user.look();
+    user.tap("Map");
+    // The handle at the first keyframe, beside the camera: the largest of the dots in that color.
+    Rect knob;
+    for (const auto& [rect, ink] : user.fills()) {
+        if (ink == color::key && rect.w == rect.h && rect.w > knob.w) knob = rect;
+    }
+    CHECK(knob.w > 0);
+    user.swipe(knob.center(), {knob.center().x - 60, knob.center().y});
+    CHECK(now().x.keys()[0].bend.turn == timeline::Bend::Turn::Free && now().x.keys()[0].bend.out < 0);
+    CHECK_EQ(0.0f, now().x.keys()[0].value);
+}
+
 TEST(the_app_keeps_to_sixty_frames_when_asked) {
     const auto framesIn = [](uint64_t screenHz) {
         FrameLimit limit;

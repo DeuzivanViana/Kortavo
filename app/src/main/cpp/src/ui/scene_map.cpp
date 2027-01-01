@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 #include "edit/together.h"
@@ -20,7 +21,8 @@ constexpr float kAhead = 1.5f;                      // canvas heights from the c
 constexpr float kFurthest = 10;                     // canvas heights, as in timeline/properties.cpp
 constexpr float kLeast = 1.6f;                      // canvas heights that are always seen
 constexpr float kSmallest = 6, kLargest = 1200;     // pixels for a canvas height
-constexpr int kSteps = 48;                          // of a way
+constexpr int kSteps = 24, kAllSteps = 360;         // of a way between two keyframes, and at most of all of it
+constexpr float kShortest = 34;                     // units from a keyframe to its handles, which the camera would hide
 constexpr Color kAcross = Color::fromHex(0xE5645C), kDown = Color::fromHex(0x7DBB62), kDeep = Color::fromHex(0x5E9BE8);
 
 Vector sum(const Vector& a, const Vector& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
@@ -49,21 +51,25 @@ void SceneMap::draw(Painter& p, Rect rect) {
     std::vector<Handle> handles;
     for (const render::Stand& stand : scene.stands) {
         all.push_back(stand.body.place({}));
-        handles.push_back({Part::Layer, stand.clip, stand.body.place({})});
+        handles.push_back({Part::Layer, stand.clip, stand.body.place({}), {}});
     }
     if (scene.camera != timeline::ClipId::None) {
-        handles.push_back({Part::Aim, scene.camera, aimOf(scene.view)});
-        handles.push_back({Part::Camera, scene.camera, scene.view.eye()});
+        handles.push_back({Part::Aim, scene.camera, aimOf(scene.view), {}});
+        handles.push_back({Part::Camera, scene.camera, scene.view.eye(), {}});
     }
     all.insert(all.end(), way.begin(), way.end());
     all.insert(all.end(), layerWay.begin(), layerWay.end());
     if (fits_) window_ = fitted(rect, all);
+    for (Handle& handle : handles) handle.at = toScreen(handle.place);
 
     drawGrid(p);
     drawWay(p, layerWay);
     drawWay(p, way);
     for (const render::Stand& stand : scene.stands) drawStand(p, stand);
     drawCamera(p, scene);
+    std::vector<Handle> bends;
+    if (selected != nullptr && (selected->id == scene.camera || !layerWay.empty())) drawMoments(p, *selected, bends);
+    handles.insert(handles.end(), bends.begin(), bends.end());
     noteTouches(p, std::move(handles));
 }
 
@@ -120,13 +126,17 @@ SceneMap::Window SceneMap::fitted(const Rect& rect, const std::vector<Vector>& a
 std::vector<Vector> SceneMap::wayOf(const Clip& clip) const {
     Clip copy = clip;
     const edit::Numbers pose = edit::poseOf(copy), place = edit::placeOf(copy);
-    if (edit::keyTimes(pose).size() < 2) return {};
+    const std::vector<Micros> times = edit::keyTimes(pose);
+    if (times.size() < 2) return {};
     const auto* camera = clip.as<CameraContent>();
     std::vector<Vector> way;
-    for (int i = 0; i <= kSteps; i++) {
-        const Micros at = clip.duration * i / kSteps;
-        way.push_back(camera != nullptr ? render::viewAt(*camera, at).eye() : Vector{place[0]->at(at), place[1]->at(at), place[2]->at(at)});
+    // Every keyframe is one of the places, or its corner would be cut off.
+    const int steps = std::clamp(kAllSteps / static_cast<int>(times.size() - 1), 1, kSteps);
+    const auto add = [&](Micros at) { way.push_back(camera != nullptr ? render::viewAt(*camera, at).eye() : Vector{place[0]->at(at), place[1]->at(at), place[2]->at(at)}); };
+    for (size_t k = 0; k + 1 < times.size(); k++) {
+        for (int i = 0; i < steps; i++) add(times[k] + (times[k + 1] - times[k]) * i / steps);
     }
+    add(times.back());
     return way;
 }
 
@@ -165,6 +175,43 @@ void SceneMap::drawGrid(Painter& p) const {
 
 void SceneMap::drawWay(Painter& p, const std::vector<Vector>& way) const {
     for (size_t i = 1; i < way.size(); i++) p.canvas.line(toScreen(way[i - 1]), toScreen(way[i]), color::key.withAlpha(0.8f), p.u(1.6f));
+}
+
+void SceneMap::drawMoments(Painter& p, const Clip& clip, std::vector<Handle>& handles) {
+    Clip copy = clip;
+    const edit::Numbers pose = edit::poseOf(copy), place = edit::placeOf(copy);
+    const std::vector<Micros> times = edit::keyTimes(pose);
+    if (times.size() < 2) return;
+    const auto* camera = clip.as<CameraContent>();
+    const Micros local = session_.localTime(clip);
+    for (size_t i = 0; i < times.size(); i++) {
+        const Micros at = times[i];
+        const Point here = toScreen(camera != nullptr ? render::viewAt(*camera, at).eye() : Vector{place[0]->at(at), place[1]->at(at), place[2]->at(at)});
+        if (std::llabs(at - local) > timeline::kKeyframeReach) {
+            drawDot(p, here, color::key, 8);
+            p.onTap(Rect{here.x, here.y, 0, 0}.inset(-p.u(14), -p.u(14)), [this, to = clip.start + std::min(at, clip.duration - 1)] {
+                session_.pause();
+                session_.seek(to);
+            });
+            continue;
+        }
+        const std::array bends{place[0]->bendAt(local), place[1]->bendAt(local), place[2]->bendAt(local)};
+        for (const bool out : {false, true}) {
+            if (out ? i + 1 == times.size() : i == 0) continue;
+            Vector way{};
+            for (size_t axis = 0; axis < 3; axis++) way[axis] = out ? bends[axis].out : bends[axis].in;
+            const Point end = toScreen(way), origin = toScreen({});
+            Point aside{end.x - origin.x, end.y - origin.y};
+            // One that is short or comes towards the eye is still there to be taken.
+            const float length = std::hypot(aside.x, aside.y), least = p.u(kShortest);
+            if (length < 1) aside = {out ? least : -least, 0};
+            else if (length < least) aside = {aside.x / length * least, aside.y / length * least};
+            const Point knob{here.x + aside.x, here.y + aside.y};
+            p.canvas.line(here, knob, color::key, p.u(1.4f));
+            drawDot(p, knob, color::key, 12);
+            handles.push_back({out ? Part::Out : Part::In, clip.id, way, knob});
+        }
+    }
 }
 
 void SceneMap::drawStand(Painter& p, const render::Stand& stand) const {
@@ -222,7 +269,7 @@ void SceneMap::noteTouches(Painter& p, std::vector<Handle> handles) {
                         fits_ = false;  // or it would move under the finger
                         float nearest = reach;
                         for (const Handle& handle : handles) {
-                            const Point place = toScreen(handle.place);
+                            const Point place = handle.at;
                             // Of several at one place, the one being worked on goes first.
                             const float distance = std::hypot(place.x - at.x, place.y - at.y) - (handle.clip == session_.selection() ? reach / 4 : 0);
                             if (distance >= nearest) continue;
@@ -262,6 +309,11 @@ void SceneMap::move(const Handle& handle, const Vector& way) const {
             CameraContent& camera = *clip->as<CameraContent>();
             const render::Aim aim = render::aimAt(camera, local, sum(handle.place, way));
             edit::setTogether(pose, edit::Numbers{&camera.lookX, &camera.lookY}, std::array{std::clamp(aim.up, -89.0f, 89.0f), aim.aside}, local);
+            return Status::success();
+        }
+        if (handle.part == Part::In || handle.part == Part::Out) {
+            const Vector to = sum(handle.place, way);
+            edit::bendThrough(pose, place, local, handle.part == Part::Out, to);
             return Status::success();
         }
         std::array<float, 3> to{};

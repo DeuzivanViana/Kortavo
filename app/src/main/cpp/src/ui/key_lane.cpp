@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "edit/together.h"
+#include "ui/panels.h"
 
 namespace kortavo::ui {
 
@@ -24,12 +25,13 @@ void KeyLane::draw(Painter& p, Rect rect) {
         }, color::text, possible);
     };
 
-    p.button(rect.cutRight(p.u(42)).inset(0, p.u(2)), Icon::Smooth, "Flow: do not stop at each keyframe", [this, enough = times.size() > 1] {
-        if (!enough) return session_.say("Set keyframes at two moments first");
-        session_.change([this](timeline::Project& project) { edit::flow(edit::poseOf(*project.clip(session_.selection()))); });
-        session_.say("The movement no longer stops at each keyframe");
-    });
-    rect.cutRight(p.u(4));
+    if (opensWay_) {
+        p.button(rect.cutRight(p.u(42)).inset(0, p.u(2)), Icon::Smooth, "Path and speed between keyframes", [this, enough = times.size() > 1] {
+            if (!enough) return session_.say("Set keyframes at two moments first");
+            desk_.open(panels::way(desk_));
+        });
+        rect.cutRight(p.u(4));
+    }
     const bool isKey = here != times.end();
     p.iconButton(rect.cutRight(p.u(34)), isKey ? Icon::KeyframeOn : Icon::Keyframe, [this, isKey] {
         session_.pause();

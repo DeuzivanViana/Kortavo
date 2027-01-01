@@ -10,7 +10,7 @@
 namespace kortavo::ui {
 
 // The scene from outside, without perspective: the layers, the camera with what it sees, and the way it goes. A finger
-// moves what it takes along the two directions of the side one looks from.
+// moves what it takes along the two directions of the side one looks from, and bends the way by the handles of a keyframe.
 class SceneMap {
 public:
     explicit SceneMap(studio::Session& session) : session_(session) {}
@@ -19,11 +19,12 @@ public:
 
 private:
     enum class Side { Above, Aside, Front };
-    enum class Part { Camera, Aim, Layer };
+    enum class Part { Camera, Aim, Layer, In, Out };
     struct Handle {
         Part part;
         timeline::ClipId clip;
-        render::Vector place;
+        render::Vector place;  // of In and Out: how far they are from their keyframe
+        Point at;              // on the map
     };
     struct Window {
         Point middle;     // of the map, in the scene
@@ -40,6 +41,8 @@ private:
     void drawTabs(Painter& p, Rect rect);
     void drawGrid(Painter& p) const;
     void drawWay(Painter& p, const std::vector<render::Vector>& way) const;
+    // The keyframes of the way, to tap; and the handles of the one at the playhead.
+    void drawMoments(Painter& p, const timeline::Clip& clip, std::vector<Handle>& handles);
     void drawStand(Painter& p, const render::Stand& stand) const;
     void drawCamera(Painter& p, const render::Scene& scene) const;
     void noteTouches(Painter& p, std::vector<Handle> handles);

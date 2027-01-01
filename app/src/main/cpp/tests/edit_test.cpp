@@ -785,10 +785,36 @@ TEST(a_way_that_flows_does_not_stop_at_its_keyframes) {
     x.addKey({4 * kSecond, 2, {}});
     const auto speed = [&x](Micros at) { return (x.at(at + kSecond / 50) - x.at(at)) * 50; };
     CHECK(std::fabs(speed(kSecond)) < 0.1f);
-    edit::flow(edit::poseOf(clip));
+    edit::setEasing(edit::poseOf(clip), std::nullopt, timeline::easingNamed("glide"));
     CHECK(speed(kSecond) > 0.4f && std::fabs(speed(kSecond) - speed(kSecond - kSecond / 50)) < 0.1f);
     CHECK(speed(0) < 0.1f);
     for (Micros at = 0; at < 4 * kSecond; at += kSecond / 20) CHECK(x.at(at) >= -0.001f && x.at(at) <= 2.001f && speed(at) > -0.01f);
+}
+
+TEST(one_way_between_keyframes_changes_without_the_others) {
+    timeline::Clip clip;
+    clip.content = timeline::CameraContent{};
+    auto& camera = *clip.as<timeline::CameraContent>();
+    for (int i = 0; i < 4; i++) camera.x.addKey({i * kSecond, static_cast<float>(i), {}});
+    const timeline::Easing snap = timeline::easingNamed("snap");
+    edit::setEasing(edit::poseOf(clip), kSecond + kSecond / 2, snap);
+    CHECK(camera.x.keys()[1].easing == snap && camera.x.keys()[0].easing != snap && camera.x.keys()[2].easing != snap);
+    edit::setTurn(edit::bendingOf(clip), kSecond + kSecond / 2, timeline::Bend::Turn::Round);
+    CHECK(camera.x.keys()[0].bend.turn == timeline::Bend::Turn::Sharp && camera.x.keys()[1].bend.turn == timeline::Bend::Turn::Round);
+    CHECK(camera.x.keys()[2].bend.turn == timeline::Bend::Turn::Round && camera.x.keys()[3].bend.turn == timeline::Bend::Turn::Sharp);
+}
+
+TEST(a_way_is_bent_by_a_handle) {
+    timeline::Clip clip;
+    clip.content = timeline::CameraContent{};
+    auto& camera = *clip.as<timeline::CameraContent>();
+    camera.x.addKey({0, 0, {}});
+    camera.x.addKey({kSecond, 1, {}});
+    camera.x.addKey({3 * kSecond, 2, {}});
+    edit::bendThrough(edit::poseOf(clip), edit::placeOf(clip), kSecond, true, std::array{0.0f, 0.0f, 1.0f});
+    CHECK_EQ(0.0f, camera.depth.at(kSecond));
+    CHECK(camera.depth.at(2 * kSecond) > 0.2f && camera.depth.at(kSecond / 2) < -0.1f);  // without a corner
+    CHECK_EQ(-0.5f, camera.depth.bendAt(kSecond).in);  // for a way that takes half as long
 }
 
 TEST(the_sound_taken_out_of_a_group_has_ids_of_its_own) {

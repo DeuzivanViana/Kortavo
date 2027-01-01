@@ -1,7 +1,4 @@
-#include <array>
-#include <cmath>
-#include <cstdio>
-
+#include "ui/ease_curve.h"
 #include "ui/panels.h"
 
 namespace kortavo::ui::panels {
@@ -11,16 +8,6 @@ using timeline::Animated;
 using timeline::Clip;
 using timeline::Easing;
 using timeline::Property;
-
-constexpr float kHighest = 1.6f, kLowest = -0.6f;  // of the curve, so that it can overshoot
-constexpr float kSpeedPart = 0.3f;                 // of the height, for the fastest moment
-
-// Hundredths matter between two keyframes.
-std::string secondsText(Micros time) {
-    char text[24];
-    std::snprintf(text, sizeof text, "%.2f s", toSeconds(time));
-    return text;
-}
 
 // Every number of the clip that can move: its keyframes on a line of time, and the way between two of them as a curve.
 class KeyPanel final : public ClipPanel {
@@ -138,7 +125,12 @@ private:
         }
         p.chips(rect.cutBottom(p.u(32)), names, current, ways_, [this, ways](int i) { setEasing(ways[static_cast<size_t>(i)].easing); });
         rect.cutBottom(p.u(8));
-        drawCurve(p, rect, *key);
+        const timeline::Keyframe* next = value().after(key->at);
+        if (next == nullptr) return;
+        const PropertyView view(*property_, clip());
+        EaseCurve::Shown shown{value().easingAt(local()), {}, key->at, next->at, local()};
+        for (size_t i = 0; i < shown.levels.size(); i++) shown.levels[i] = view.text(key->value + (next->value - key->value) * static_cast<float>(i) / 2);
+        curve_.draw(p, rect, shown, [this](const Easing& to) { change("curve", [&](Animated& v, Micros at) { v.setEasing(at, to); }); }, [this] { session().release(); });
     }
 
     void setEasing(const Easing& easing) const {
@@ -146,66 +138,11 @@ private:
         session().release();
     }
 
-    // The value over the time between two keyframes, on a grid that tells both; and how fast it changes, faintly.
-    void drawCurve(Painter& p, const Rect& rect, const timeline::Keyframe& key) {
-        const Easing easing = key.easing;
-        const timeline::Keyframe* next = value().after(key.at);
-        if (next == nullptr) return;
-        p.canvas.fill(rect, color::raised, p.u(radius::medium));
-        const Rect box{rect.x + p.u(50), rect.y + p.u(6), rect.w - p.u(62), rect.h - p.u(26)};
-        const auto placeOf = [&](float x, float y) { return Point{box.x + x * box.w, box.y + (kHighest - y) / (kHighest - kLowest) * box.h}; };
-        const auto level = [&](float at, float strength) { p.canvas.line(placeOf(0, at), placeOf(1, at), color::line.withAlpha(strength), p.u(1)); };
-        for (int i = -2; i <= 6; i++) level(static_cast<float>(i) / 4, i == 0 || i == 4 ? 1 : 0.4f);
-        for (int i = 0; i <= 8; i++) p.canvas.line(placeOf(static_cast<float>(i) / 8, kHighest), placeOf(static_cast<float>(i) / 8, kLowest), color::line.withAlpha(i % 4 == 0 ? 0.9f : 0.4f), p.u(1));
-
-        const PropertyView view(*property_, clip());
-        for (const float at : {0.0f, 0.5f, 1.0f}) {
-            const std::string shown = view.text(key.value + (next->value - key.value) * at);
-            p.label({rect.x + p.u(4), placeOf(0, at).y - p.u(8), p.u(42), p.u(16)}, shown, Font::Small, at == 0.5f ? color::faint : color::muted, Side::Right);
-            const Micros time = key.at + static_cast<Micros>(static_cast<double>(next->at - key.at) * at);
-            const Side side = at == 0 ? Side::Left : at == 1 ? Side::Right : Side::Center;
-            p.label({box.x, box.bottom() + p.u(2), box.w, p.u(16)}, secondsText(time), Font::Small, at == 0.5f ? color::faint : color::muted, side);
-        }
-
-        constexpr int kSteps = 64;
-        std::array<float, kSteps + 1> values;
-        for (int i = 0; i <= kSteps; i++) values[static_cast<size_t>(i)] = easing.at(static_cast<float>(i) / kSteps);
-        const auto way = [&values](int i) { return std::fabs(values[static_cast<size_t>(i)] - values[static_cast<size_t>(i - 1)]); };
-        float fastest = 0;
-        for (int i = 1; i <= kSteps; i++) fastest = std::max(fastest, way(i));
-        const auto speedAt = [&](int i) { return Point{box.x + (static_cast<float>(i) - 0.5f) / kSteps * box.w, box.bottom() - way(i) / std::max(fastest, 1e-6f) * box.h * kSpeedPart}; };
-        for (int i = 2; i <= kSteps; i++) p.canvas.line(speedAt(i - 1), speedAt(i), color::accent.withAlpha(0.4f), p.u(1.2f));
-        for (int i = 1; i <= kSteps; i++) p.canvas.line(placeOf(static_cast<float>(i - 1) / kSteps, values[static_cast<size_t>(i - 1)]), placeOf(static_cast<float>(i) / kSteps, values[static_cast<size_t>(i)]), color::text, p.u(2));
-        p.label({box.x, box.y, box.w - p.u(4), p.u(16)}, "Speed", Font::Small, color::accent.withAlpha(0.7f), Side::Right);
-
-        // Where the playhead is.
-        const float now = std::clamp(static_cast<float>(local() - key.at) / static_cast<float>(std::max<Micros>(next->at - key.at, 1)), 0.0f, 1.0f);
-        const Point dot = placeOf(now, easing.at(now));
-        p.canvas.line({dot.x, box.y}, {dot.x, box.bottom()}, color::accent.withAlpha(0.6f), p.u(1));
-        p.canvas.fill({dot.x - p.u(5), dot.y - p.u(5), p.u(10), p.u(10)}, color::accent, p.u(5));
-        if (easing.kind != Easing::Kind::Curve) return;
-        for (const bool first : {true, false}) {
-            const Point end = placeOf(first ? 0 : 1, first ? 0 : 1), handle = first ? placeOf(easing.x1, easing.y1) : placeOf(easing.x2, easing.y2);
-            p.canvas.line(end, handle, color::key, p.u(1.4f));
-            p.canvas.fill({handle.x - p.u(6), handle.y - p.u(6), p.u(12), p.u(12)}, color::key, p.u(6));
-            p.onDrag(Rect{handle.x, handle.y, 0, 0}.inset(-p.u(20), -p.u(20)),
-                     {.begin = [this, easing](Point) { held_ = easing; },
-                      .move = [this, first, box](Point, Point delta) {
-                          Easing to = held_;
-                          float &x = first ? to.x1 : to.x2, &y = first ? to.y1 : to.y2;
-                          x = std::clamp(x + delta.x / box.w, 0.0f, 1.0f);
-                          y = std::clamp(y - delta.y / box.h * (kHighest - kLowest), kLowest, kHighest);
-                          change("curve", [&](Animated& v, Micros at) { v.setEasing(at, to); });
-                      },
-                      .end = [this](Point) { session().release(); }});
-        }
-    }
-
     const Property* property_ = nullptr;
+    EaseCurve curve_;
     Scroll names_, ways_;
     // While a finger moves.
     Micros from_ = 0, moved_ = 0;
-    Easing held_;
 };
 
 }  // namespace

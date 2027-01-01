@@ -9,8 +9,13 @@ namespace {
 
 using Kind = Easing::Kind;
 
+struct Point2 {
+    float x = 0, y = 0;
+};
+
 constexpr EasingEntry kEasings[] = {
     {"smooth", "Smooth", {}},
+    {"glide", "Flow", {Kind::Glide}},
     {"linear", "Linear", {Kind::Curve, 0.33f, 0.33f, 0.67f, 0.67f}},
     {"out", "Slow down", {Kind::Curve, 0.1f, 0.7f, 0.3f, 1}},
     {"in", "Speed up", {Kind::Curve, 0.7f, 0, 0.9f, 0.3f}},
@@ -23,6 +28,28 @@ constexpr EasingEntry kEasings[] = {
 };
 
 float bezier(float a, float b, float s) { return ((1 - 3 * b + 3 * a) * s + (3 * b - 6 * a)) * s * s + 3 * a * s; }
+
+float mix(float a, float b, float s) { return a + (b - a) * s; }
+
+// Where along a curve the time `t` is. Time only goes forward along it, so halving finds the place.
+float placeAt(const Easing& curve, float t) {
+    const float a = std::clamp(curve.x1, 0.0f, 1.0f), b = std::clamp(curve.x2, 0.0f, 1.0f);
+    float low = 0, high = 1;
+    for (int i = 0; i < 16; i++) {
+        const float middle = (low + high) / 2;
+        (bezier(a, b, middle) < t ? low : high) = middle;
+    }
+    return (low + high) / 2;
+}
+
+constexpr float kFlat = 0.0001f;  // a part of a curve that leads nowhere has no handles in parts of its way
+
+// Of the two handles of a part of a curve that begins at `from` and ends at `to`.
+Easing partOf(Point2 from, Point2 first, Point2 second, Point2 to, const Easing& otherwise) {
+    const float across = to.x - from.x, up = to.y - from.y;
+    if (std::fabs(across) < kFlat || std::fabs(up) < kFlat) return otherwise;
+    return {Kind::Curve, (first.x - from.x) / across, (first.y - from.y) / up, (second.x - from.x) / across, (second.y - from.y) / up};
+}
 
 float bounce(float t) {
     constexpr float kFall = 7.5625f, kPart = 2.75f;
@@ -41,17 +68,28 @@ float Easing::at(float t) const {
         case Kind::Hold: return 0;
         case Kind::Bounce: return bounce(t);
         case Kind::Elastic: return 1 - std::exp2(-9 * t) * std::cos(t * 2 * std::numbers::pi_v<float> * 2.75f) * (1 - t * t * t);
+        case Kind::Glide: return t * t * (3 - 2 * t);
         case Kind::Curve: break;
     }
     if (x1 == y1 && x2 == y2) return t;
-    // Time only goes forward along the curve, so halving finds the place.
-    const float a = std::clamp(x1, 0.0f, 1.0f), b = std::clamp(x2, 0.0f, 1.0f);
-    float low = 0, high = 1;
-    for (int i = 0; i < 16; i++) {
-        const float middle = (low + high) / 2;
-        (bezier(a, b, middle) < t ? low : high) = middle;
-    }
-    return bezier(y1, y2, (low + high) / 2);
+    return bezier(y1, y2, placeAt(*this, t));
+}
+
+// De Casteljau: the two halves together are the same curve.
+Easing Easing::from(float t) const {
+    if (kind != Kind::Curve || t <= 0 || t >= 1) return *this;
+    const float s = placeAt(*this, t);
+    const Point2 begin{bezier(x1, x2, s), bezier(y1, y2, s)};
+    const Point2 first{mix(mix(x1, x2, s), mix(x2, 1, s), s), mix(mix(y1, y2, s), mix(y2, 1, s), s)};
+    return partOf(begin, first, {mix(x2, 1, s), mix(y2, 1, s)}, {1, 1}, *this);
+}
+
+Easing Easing::until(float t) const {
+    if (kind != Kind::Curve || t <= 0 || t >= 1) return *this;
+    const float s = placeAt(*this, t);
+    const Point2 end{bezier(x1, x2, s), bezier(y1, y2, s)};
+    const Point2 second{mix(mix(0, x1, s), mix(x1, x2, s), s), mix(mix(0, y1, s), mix(y1, y2, s), s)};
+    return partOf({0, 0}, {mix(0, x1, s), mix(0, y1, s)}, second, end, *this);
 }
 
 std::span<const EasingEntry> easings() { return kEasings; }

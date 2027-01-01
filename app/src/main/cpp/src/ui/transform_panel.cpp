@@ -28,7 +28,7 @@ constexpr PadWay kDepth{PadWay::Kind::Slide, "Depth", "", {"z", ""}, 3};
 // finger does there is chosen above it, how it does it on the left, and the exact values stand between them.
 class TransformPanel final : public PadPanel {
 public:
-    explicit TransformPanel(Desk& desk) : PadPanel(desk), drag_(desk.session()), lane_(desk.session()) {}
+    explicit TransformPanel(Desk& desk) : PadPanel(desk), drag_(desk.session()), lane_(desk) {}
 
     std::string_view title() const override { return "Transform"; }
     float height() const override { return 384; }

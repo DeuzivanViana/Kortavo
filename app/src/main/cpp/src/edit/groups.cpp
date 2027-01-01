@@ -69,8 +69,15 @@ void changeBoth(Animated& x, Animated& y, Change change) {
     for (const Animated* from : {&fromX, &fromY}) {
         for (const timeline::Keyframe& key : from->keys()) {
             const auto [toX, toY] = change(fromX.at(key.at), fromY.at(key.at));
-            x.addKey({key.at, toX, key.easing});
-            y.addKey({key.at, toY, key.easing});
+            x.addKey({key.at, toX, key.easing, key.bend});
+            y.addKey({key.at, toY, key.easing, key.bend});
+            if (key.bend.turn != timeline::Bend::Turn::Free) continue;
+            // The ends of the handles go where everything goes.
+            const timeline::Bend alongX = fromX.bendAt(key.at), alongY = fromY.bendAt(key.at);
+            const auto [inX, inY] = change(fromX.at(key.at) + alongX.in, fromY.at(key.at) + alongY.in);
+            const auto [outX, outY] = change(fromX.at(key.at) + alongX.out, fromY.at(key.at) + alongY.out);
+            x.setBend(key.at, {key.bend.turn, inX - toX, outX - toX});
+            y.setBend(key.at, {key.bend.turn, inY - toY, outY - toY});
         }
     }
 }
@@ -80,7 +87,11 @@ void changeOne(Animated& value, Change change) {
         value = change(value.base());
         return;
     }
-    for (const timeline::Keyframe& key : std::vector<timeline::Keyframe>(value.keys())) value.addKey({key.at, change(key.value), key.easing});
+    for (const timeline::Keyframe& key : std::vector<timeline::Keyframe>(value.keys())) {
+        const float to = change(key.value);
+        value.addKey({key.at, to, key.easing, {}});
+        if (key.bend.turn == timeline::Bend::Turn::Free) value.setBend(key.at, {key.bend.turn, change(key.value + key.bend.in) - to, change(key.value + key.bend.out) - to});
+    }
 }
 
 // How the picture of a clip lies on the canvas, without its place and its scale: first stretched, then slanted, then turned.

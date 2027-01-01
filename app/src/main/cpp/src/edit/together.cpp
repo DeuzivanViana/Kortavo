@@ -2,39 +2,23 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace kortavo::edit {
 namespace {
 
 using timeline::Animated;
+using timeline::Bend;
 using timeline::Easing;
 using timeline::Keyframe;
 
 constexpr float kUnchanged = 0.00001f;
 
-float slope(const Keyframe& from, const Keyframe& to) { return (to.value - from.value) / static_cast<float>(toSeconds(to.at - from.at)); }
-
-// Of the curve in a keyframe, so that it never goes past a value between two others (Fritsch and Butland).
-float speedAt(const std::vector<Keyframe>& keys, size_t i) {
-    if (i == 0 || i + 1 == keys.size()) return 0;
-    const float before = slope(keys[i - 1], keys[i]), after = slope(keys[i], keys[i + 1]);
-    if (before * after <= 0) return 0;
-    const auto first = static_cast<float>(toSeconds(keys[i].at - keys[i - 1].at)), second = static_cast<float>(toSeconds(keys[i + 1].at - keys[i].at));
-    const float a = 2 * second + first, b = second + 2 * first;
-    return (a + b) / (a / before + b / after);
-}
-
-void flow(Animated& number) {
-    const std::vector<Keyframe> keys = number.keys();
-    for (size_t i = 0; i + 1 < keys.size(); i++) {
-        Easing easing{Easing::Kind::Curve, 1.0f / 3, 0, 2.0f / 3, 1};
-        // The handles of a cubic curve, as parts of the way from one value to the other.
-        if (const float whole = slope(keys[i], keys[i + 1]); whole != 0) {
-            easing.y1 = speedAt(keys, i) / whole / 3;
-            easing.y2 = 1 - speedAt(keys, i + 1) / whole / 3;
-        }
-        number.setEasing(keys[i].at, easing);
-    }
+// Gives a number keyframes at all those moments, which change nothing of a number that stood still.
+void joinIn(Animated& number, const std::vector<Micros>& times) {
+    if (number.isAnimated()) return;
+    const float still = number.base();
+    for (const Micros at : times) number.addKey({at, still, {}, {}});
 }
 
 }  // namespace
@@ -49,6 +33,12 @@ Numbers placeOf(timeline::Clip& clip) {
     if (auto* c = clip.as<timeline::CameraContent>()) return {&c->x, &c->y, &c->depth};
     timeline::Transform& t = clip.look.transform;
     return {&t.x, &t.y, &t.z};
+}
+
+Numbers bendingOf(timeline::Clip& clip) {
+    if (auto* c = clip.as<timeline::CameraContent>()) return {&c->x, &c->y, &c->depth, &c->z, &c->orbitX, &c->orbitY, &c->lookX, &c->lookY, &c->roll};
+    timeline::Transform& t = clip.look.transform;
+    return {&t.x, &t.y, &t.z, &t.rotation, &t.tiltX, &t.tiltY};
 }
 
 std::vector<Micros> keyTimes(std::span<Animated* const> numbers) {
@@ -68,23 +58,53 @@ void setTogether(std::span<Animated* const> all, std::span<Animated* const> numb
     for (size_t i = 0; i < numbers.size() && i < values.size(); i++) {
         Animated& number = *numbers[i];
         if (std::fabs(number.at(time) - values[i]) < kUnchanged) continue;
-        if (!number.isAnimated()) {
-            const float still = number.base();
-            for (const Micros at : times) number.addKey({at, still, {}});
-        }
+        joinIn(number, times);
         number.set(time, values[i]);
     }
 }
 
 void keyTogether(std::span<Animated* const> numbers, Micros time, bool on) {
     for (Animated* number : numbers) {
-        if (on) number->addKey({time, number->at(time), {}});
+        if (on) number->addKeyAt(time);
         else number->removeKey(time);
     }
 }
 
-void flow(std::span<Animated* const> numbers) {
-    for (Animated* number : numbers) flow(*number);
+void setEasing(std::span<Animated* const> numbers, std::optional<Micros> time, const Easing& easing) {
+    for (Animated* number : numbers) {
+        if (time) number->setEasing(*time, easing);
+        else number->setEasings(easing);
+    }
+}
+
+void setTurn(std::span<Animated* const> numbers, std::optional<Micros> time, Bend::Turn turn) {
+    for (Animated* number : numbers) {
+        const Keyframe* from = time ? number->segmentAt(*time) : nullptr;
+        if (time && from == nullptr) continue;
+        const Micros first = time ? from->at : 0;
+        const Keyframe* to = time ? number->after(first) : nullptr;
+        for (const Keyframe& key : std::vector<Keyframe>(number->keys())) {
+            if (!time || key.at == first || (to != nullptr && key.at == to->at)) number->setBend(key.at, {turn});
+        }
+    }
+}
+
+void bendThrough(std::span<Animated* const> all, std::span<Animated* const> numbers, Micros time, bool out, std::span<const float> handle) {
+    const std::vector<Micros> times = keyTimes(all);
+    const auto isHere = [time](Micros at) { return std::llabs(at - time) <= timeline::kKeyframeReach; };
+    const auto here = std::find_if(times.begin(), times.end(), isHere);
+    if (here == times.end()) return;
+    const bool isFirst = here == times.begin(), isLast = here + 1 == times.end();
+    // As long as its way takes, so that the speed is the same on both sides of the keyframe.
+    const double before = isFirst ? 0 : toSeconds(*here - *(here - 1)), after = isLast ? 0 : toSeconds(*(here + 1) - *here);
+    const auto other = isFirst || isLast ? 0.0f : static_cast<float>(out ? before / after : after / before);
+    for (size_t i = 0; i < numbers.size() && i < handle.size(); i++) {
+        Animated& number = *numbers[i];
+        joinIn(number, times);
+        if (number.keyAt(time) == nullptr) number.addKeyAt(time);
+        const float there = -handle[i] * other;
+        number.setBend(time, {Bend::Turn::Free, out ? there : handle[i], out ? handle[i] : there});
+    }
 }
 
 }  // namespace kortavo::edit

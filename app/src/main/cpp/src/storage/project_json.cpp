@@ -66,7 +66,7 @@ concept Is = std::is_same_v<std::remove_const_t<Fields>, T>;
 
 // ---------------------------------------------------------------- the fields
 
-template <typename V> void describe(V& v, Is<Keyframe> auto& k) { v("at", k.at); v("value", k.value); v("easing", k.easing); }
+template <typename V> void describe(V& v, Is<Keyframe> auto& k) { v("at", k.at); v("value", k.value); v("easing", k.easing); v("turn", k.bend.turn); v("in", k.bend.in); v("out", k.bend.out); }
 template <typename V> void describe(V& v, Is<Easing> auto& e) { v("kind", e.kind); v("x1", e.x1); v("y1", e.y1); v("x2", e.x2); v("y2", e.y2); }
 template <typename V> void describe(V& v, Is<Point> auto& p) { v("x", p.x); v("y", p.y); }
 template <typename V> void describe(V& v, Is<Crop> auto& c) { v("left", c.left); v("top", c.top); v("right", c.right); v("bottom", c.bottom); }
@@ -241,7 +241,8 @@ constexpr const char* kContentNames[] = {"media", "text", "shape", "backdrop", "
 static_assert(std::size(kContentNames) == std::variant_size_v<Content>);
 
 // The last value of each enum that a file may hold: anything over it is not one.
-constexpr int lastOf(Easing::Kind) { return static_cast<int>(Easing::Kind::Elastic); }
+constexpr int lastOf(Easing::Kind) { return static_cast<int>(Easing::Kind::Glide); }
+constexpr int lastOf(Bend::Turn) { return static_cast<int>(Bend::Turn::Free); }
 constexpr int lastOf(Fill) { return static_cast<int>(Fill::Radial); }
 constexpr int lastOf(MaskShape) { return static_cast<int>(MaskShape::Free); }
 constexpr int lastOf(KeyMethod) { return static_cast<int>(KeyMethod::Exact); }

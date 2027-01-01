@@ -32,7 +32,7 @@ constexpr std::array<PadWay, 5> kArmWays{{{PadWay::Kind::Tilt, "Orbit", "Drag to
 
 class CameraPanel final : public PadPanel {
 public:
-    explicit CameraPanel(Desk& desk) : PadPanel(desk), map_(desk.session()), lane_(desk.session()) {}
+    explicit CameraPanel(Desk& desk) : PadPanel(desk), map_(desk.session()), lane_(desk) {}
 
     std::string_view title() const override { return "Camera"; }
     float height() const override { return tab_ == Tab::Fly || tab_ == Tab::Map ? 384 : 306; }
