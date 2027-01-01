@@ -59,8 +59,9 @@ Micros Animated::moveKey(Micros from, Micros to) {
     const auto i = static_cast<size_t>(found - keys_.data());
     const Micros room = kKeyframeReach + 1;
     const Micros lowest = i == 0 ? 0 : keys_[i - 1].at + room;
-    if (i + 1 < keys_.size()) to = std::min(to, keys_[i + 1].at - room);
-    keys_[i].at = std::max(to, lowest);
+    const Micros highest = i + 1 < keys_.size() ? keys_[i + 1].at - room : std::max(to, lowest);
+    // In a clip that got faster they may be nearer to each other than a finger could put them.
+    if (lowest <= highest) keys_[i].at = std::clamp(to, lowest, highest);
     return keys_[i].at;
 }
 
