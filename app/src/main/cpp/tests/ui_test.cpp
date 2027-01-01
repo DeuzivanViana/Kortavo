@@ -1267,6 +1267,7 @@ TEST(a_font_is_imported_for_every_project) {
     user.device.phone.choice = {{files::read(KORTAVO_SOURCES "/../fonts/Lobster.ttf").value_or(""), "file.ttf"}};  // a copy brings the contents
     user.tap("Import");
     fakes::finish(user.app.worker());
+    user.look();  // the font may be seen while the work still covers the screen
     CHECK(user.waitsFor("Lobster"));
     const std::string id = user.device.fonts.all().front().id;
     user.app.onPause();
