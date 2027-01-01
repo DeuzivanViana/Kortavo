@@ -1,0 +1,60 @@
+# Runs the tests of every pull request and of main, on Linux. Those of the drawing too: Mesa needs no screen and no graphics card.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the libraries that Ubuntu has
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build nlohmann-json3-dev libfreetype-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri
+
+      # Ubuntu has no SDL3 yet, or an older one. Built without windows and sound, which no test needs.
+      - name: Build SDL3, SDL3_ttf and SDL3_image
+        working-directory: ${{ runner.temp }}
+        run: |
+          build() {
+            local name=$1 version=$2 sum=$3
+            shift 3
+            curl -fsSL --retry 3 -O "https://github.com/libsdl-org/${name/SDL3/SDL}/releases/download/release-$version/$name-$version.tar.gz"
+            echo "$sum  $name-$version.tar.gz" | sha256sum --check
+            tar -xzf "$name-$version.tar.gz"
+            cmake -G Ninja -S "$name-$version" -B "build-$name" -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_PREFIX_PATH="$PWD/sdl" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" "$@"
+            cmake --build "build-$name" --target install
+          }
+          build SDL3 3.2.24 81cc0fc17e5bf2c1754eeca9af9c47a76789ac5efdd165b3b91cbbe4b90bfb76 \
+            -DSDL_UNIX_CONSOLE_BUILD=ON
+          build SDL3_ttf 3.2.2 63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d \
+            -DSDLTTF_VENDORED=OFF -DSDLTTF_HARFBUZZ=OFF -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_SAMPLES=OFF
+          build SDL3_image 3.2.4 a725bd6d04261fdda0dd8d950659e1dc15a8065d025275ef460d32ae7dcfc182 \
+            -DSDLIMAGE_VENDORED=OFF -DSDLIMAGE_BACKEND_STB=ON -DSDLIMAGE_AVIF=OFF -DSDLIMAGE_JXL=OFF -DSDLIMAGE_TIF=OFF -DSDLIMAGE_WEBP=OFF
+
+      # Without whisper.cpp, which no test needs.
+      - name: Build the tests
+        run: |
+          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DKORTAVO_DOWNLOAD_WHISPER=OFF -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdl"
+          cmake --build build --target kortavo_tests kortavo_drawing_tests
+
+      - name: Run the tests
+        run: ctest --test-dir build --output-on-failure --timeout 600
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
