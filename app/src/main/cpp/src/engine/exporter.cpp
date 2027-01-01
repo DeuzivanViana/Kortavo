@@ -49,7 +49,8 @@ Status write(const timeline::Project& project, const media::MovieFormat& format,
         }
 
         // Sound keeps up with the pictures, so players find both close to each other in the file.
-        const int64_t upTo = std::min(samples, media::timeToSamples(time + kSecond / format.framesPerSecond) + static_cast<int64_t>(longest));
+        // The last one has all that is left: the movie may end a part of a picture later.
+        const int64_t upTo = i + 1 == count ? samples : std::min(samples, media::timeToSamples(time + kSecond / format.framesPerSecond) + static_cast<int64_t>(longest));
         while (mixed < upTo) {
             const auto block = static_cast<size_t>(std::min<int64_t>(static_cast<int64_t>(longest), samples - mixed));
             mixer.mix(project, media::samplesToTime(backwards ? samples - mixed - static_cast<int64_t>(block) : mixed), sound.data(), block);

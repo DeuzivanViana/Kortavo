@@ -234,6 +234,15 @@ TEST(sizes_of_an_export_are_even_and_keep_the_shape) {
     const media::MovieFormat format = engine::formatFor(project, {.shortSide = 1080});
     CHECK_EQ(1080, format.width);
     CHECK_EQ(1920, format.height);
+TEST(the_sound_of_an_export_lasts_until_its_end) {
+    fakes::Device device;
+    timeline::Project project;
+    edit::addMedia(project, edit::addAsset(project, samples::music(2 * kSecond + 99'000)), 0);  // nearly another picture of 0.1 s
+    Progress progress;
+    CHECK(exportTo(device, project, device.folder.path() + "/movie.mp4", progress).ok());
+    CHECK_EQ(static_cast<size_t>(media::timeToSamples(2 * kSecond + 99'000)), device.writers.written.soundFrames);
+}
+
     const media::MovieFormat small = engine::formatFor(project, {.shortSide = 480});
     CHECK(small.width % 2 == 0 && small.height % 2 == 0);
 }
