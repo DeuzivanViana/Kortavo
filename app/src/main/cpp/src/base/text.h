@@ -19,6 +19,8 @@ size_t nextCharacter(std::string_view text, size_t at);
 size_t characterCount(std::string_view text);
 // Whether `part` is somewhere in the text, large and small letters of English being the same.
 bool containsIgnoringCase(std::string_view text, std::string_view part);
+// With the capitals of the letters that have them: Latin, with all its marks, Greek, Cyrillic and Armenian.
+std::string capitals(std::string_view text);
 // The text without bytes that are not UTF-8: files of others may hold anything.
 std::string validUtf8(std::string_view text);
 

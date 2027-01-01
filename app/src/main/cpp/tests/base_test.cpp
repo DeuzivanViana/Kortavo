@@ -27,6 +27,19 @@ TEST(text_is_cut_at_characters) {
     CHECK_EQ(std::string("ok é"), validUtf8("ok\xff \xc3\xa9\xc3"));
 }
 
+TEST(letters_of_every_keyboard_become_capitals) {
+    CHECK_EQ(std::string("ABC ÇÃO 1½ ß"), capitals("abc ção 1½ ß"));
+    CHECK_EQ(std::string("ZAŻÓŁĆ GĘŚLĄ JAŹŃ"), capitals("zażółć gęślą jaźń"));  // Polish
+    CHECK_EQ(std::string("PŘÍLIŠ ŽLUŤOUČKÝ KŮŇ"), capitals("příliš žluťoučký kůň"));  // Czech
+    CHECK_EQ(std::string("ȘTIINȚĂ, ŐRÜLT ŰR"), capitals("știință, őrült űr"));  // Romanian, Hungarian
+    CHECK_EQ(std::string("IŞIK"), capitals("ışık"));  // Turkish
+    CHECK_EQ(std::string("TIẾNG VIỆT"), capitals("tiếng việt"));
+    CHECK_EQ(std::string("ΚΑΛΗΜΈΡΑ ΌΛΟΥΣ"), capitals("καλημέρα όλους"));
+    CHECK_EQ(std::string("ПРИВЕТ ЁЖ ҐАНОК ҚАЗАҚ"), capitals("привет ёж ґанок қазақ"));
+    CHECK_EQ(std::string("日本 😀 ÷"), capitals("日本 😀 ÷"));
+    CHECK_EQ(std::string("ÇÃO ŁŃ Ÿ"), capitals("ÇÃO ŁŃ ÿ"));
+}
+
 TEST(lines_end_in_three_ways) {
     CHECK_EQ(size_t{4}, linesOf("a\nb\r\nc\rd").size());
     CHECK_EQ(size_t{3}, linesOf("a\n\nb").size());

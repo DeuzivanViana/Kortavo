@@ -232,26 +232,6 @@ void shine(Pixels& picture, const Pixels& shapes, float reach, Color color) {
     for (size_t i = 0; i < cover.size(); i++) blend(picture.rgba.data() + i * 4, paint, std::min(255u, cover[i] * 2u) * color.a / 255);
 }
 
-// Latin, Greek and Cyrillic letters become capitals; that covers what has them on a keyboard.
-std::string capitals(std::string_view text) {
-    std::string result;
-    for (size_t at = 0; at < text.size();) {
-        const size_t next = nextCharacter(text, at);
-        std::string letter(text.substr(at, next - at));
-        if (letter.size() == 1 && letter[0] >= 'a' && letter[0] <= 'z') letter[0] = static_cast<char>(letter[0] - 32);
-        if (letter.size() == 2) {
-            unsigned code = (static_cast<unsigned char>(letter[0]) & 0x1Fu) << 6 | (static_cast<unsigned char>(letter[1]) & 0x3Fu);
-            if ((code >= 0xE0 && code <= 0xFE && code != 0xF7) || (code >= 0x3B1 && code <= 0x3C9 && code != 0x3C2) || (code >= 0x430 && code <= 0x44F)) code -= 32;
-            else if (code >= 0x450 && code <= 0x45F) code -= 80;
-            else if (code >= 0x100 && code <= 0x137) code &= ~1u;
-            letter = {static_cast<char>(0xC0 | code >> 6), static_cast<char>(0x80 | (code & 0x3F))};
-        }
-        result += letter;
-        at = next;
-    }
-    return result;
-}
-
 }  // namespace
 
 render::TextPicture TextArtist::paint(const render::TextSource& source, int canvasHeight) {

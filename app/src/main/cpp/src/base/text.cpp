@@ -1,6 +1,7 @@
 #include "base/text.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace kortavo {
 namespace {
@@ -15,6 +16,54 @@ size_t sequenceLength(unsigned char lead) {
     if (lead >= 0xE0 && lead < 0xF0) return 3;
     if (lead >= 0xF0 && lead < 0xF5) return 4;
     return 0;
+}
+
+// The number of a character of up to three bytes.
+unsigned codeOf(std::string_view character) {
+    const auto byte = [character](size_t i) { return static_cast<unsigned>(static_cast<unsigned char>(character[i])); };
+    if (character.size() == 2) return (byte(0) & 0x1F) << 6 | (byte(1) & 0x3F);
+    if (character.size() == 3) return (byte(0) & 0x0F) << 12 | (byte(1) & 0x3F) << 6 | (byte(2) & 0x3F);
+    return byte(0);
+}
+
+void write(unsigned code, std::string& text) {
+    const auto add = [&text](unsigned byte) { text += static_cast<char>(byte); };
+    if (code < 0x80) return add(code);
+    if (code < 0x800) {
+        add(0xC0 | code >> 6);
+    } else {
+        add(0xE0 | code >> 12);
+        add(0x80 | (code >> 6 & 0x3F));
+    }
+    add(0x80 | (code & 0x3F));
+}
+
+// The capital of a letter; itself when it has none of its own.
+unsigned capitalOf(unsigned code) {
+    enum class Way { Away, Even, Odd };  // it lies `by` before; or the capital is the even or the odd one of each pair
+    struct Range {
+        unsigned first, last;
+        Way way;
+        unsigned by = 0;
+    };
+    static constexpr Range kRanges[] = {
+        {'a', 'z', Way::Away, 32}, {0xE0, 0xF6, Way::Away, 32}, {0xF8, 0xFE, Way::Away, 32},
+        {0x131, 0x131, Way::Away, 0x131 - 'I'},  // without a dot
+        {0x100, 0x12F, Way::Even}, {0x132, 0x137, Way::Even}, {0x139, 0x148, Way::Odd}, {0x14A, 0x177, Way::Even}, {0x179, 0x17E, Way::Odd},
+        {0x1CD, 0x1DC, Way::Odd}, {0x1DE, 0x1EF, Way::Even}, {0x1F8, 0x21F, Way::Even}, {0x222, 0x233, Way::Even},
+        {0x3AC, 0x3AC, Way::Away, 38}, {0x3AD, 0x3AF, Way::Away, 37}, {0x3C2, 0x3C2, Way::Away, 31}, {0x3B1, 0x3CB, Way::Away, 32}, {0x3CC, 0x3CC, Way::Away, 64}, {0x3CD, 0x3CE, Way::Away, 63},
+        {0x430, 0x44F, Way::Away, 32}, {0x450, 0x45F, Way::Away, 80}, {0x460, 0x481, Way::Even}, {0x48A, 0x4BF, Way::Even}, {0x4C1, 0x4CE, Way::Odd}, {0x4D0, 0x52F, Way::Even},
+        {0x561, 0x586, Way::Away, 48}, {0x1E00, 0x1E95, Way::Even}, {0x1EA0, 0x1EFF, Way::Even},
+    };
+    if (code == 0xFF) return 0x178;
+    const auto range = std::find_if(std::begin(kRanges), std::end(kRanges), [code](const Range& r) { return code >= r.first && code <= r.last; });
+    if (range == std::end(kRanges)) return code;
+    switch (range->way) {
+        case Way::Away: return code - range->by;
+        case Way::Even: return code & ~1u;
+        case Way::Odd: return code % 2 == 0 ? code - 1 : code;
+    }
+    return code;
 }
 
 }  // namespace
@@ -72,6 +121,20 @@ size_t characterCount(std::string_view text) {
 bool containsIgnoringCase(std::string_view text, std::string_view part) {
     const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
     return std::search(text.begin(), text.end(), part.begin(), part.end(), [&](char a, char b) { return lower(a) == lower(b); }) != text.end();
+}
+
+std::string capitals(std::string_view text) {
+    std::string result;
+    result.reserve(text.size());
+    for (size_t at = 0; at < text.size();) {
+        const size_t next = nextCharacter(text, at);
+        const std::string_view letter = text.substr(at, next - at);
+        // None of the letters with capitals takes four bytes, but those of scripts nobody writes with any more.
+        if (letter.size() > 3) result += letter;
+        else write(capitalOf(codeOf(letter)), result);
+        at = next;
+    }
+    return result;
 }
 
 std::string validUtf8(std::string_view text) {
