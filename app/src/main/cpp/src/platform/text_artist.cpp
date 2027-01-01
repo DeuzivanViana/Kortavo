@@ -14,7 +14,8 @@ namespace {
 using timeline::Align;
 using timeline::Karaoke;
 
-constexpr size_t kMostRecent = 64;
+constexpr size_t kMostRecent = 64, kMostBytes = 64 << 20;  // of the pictures that are kept: large ones are fewer
+constexpr size_t kAlwaysKept = 8;                          // however large, or a moment that shows them all would draw them anew
 constexpr int kLargestSide = 4096;                 // of a picture
 constexpr int kSmallestSize = 6, kLargestSize = 600;  // of the letters, in pixels
 constexpr float kSmallestPart = 0.001f;               // of the canvas height, for letters
@@ -261,7 +262,12 @@ render::TextPicture TextArtist::paint(const render::TextSource& source, int canv
     }
     const Page page = pageOf(source, canvasHeight);
     recent_.push_front({source, canvasHeight, {std::make_shared<const Pixels>(draw(source, page)), page.density}});
-    if (recent_.size() > kMostRecent) recent_.pop_back();
+    size_t count = 0, bytes = 0;
+    const auto tooMuch = std::find_if(recent_.begin(), recent_.end(), [&](const Painted& p) {
+        bytes += p.picture.pixels->rgba.size();
+        return ++count > kMostRecent || (count > kAlwaysKept && bytes > kMostBytes);
+    });
+    recent_.erase(tooMuch, recent_.end());
     return recent_.front().picture;
 }
 

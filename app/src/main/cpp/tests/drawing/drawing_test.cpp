@@ -8,6 +8,7 @@
 #include "check.h"
 #include "edit/operations.h"
 #include "platform/egl_context.h"
+#include "platform/text_artist.h"
 #include "render/frame_plan.h"
 
 using namespace kortavo;
@@ -106,4 +107,29 @@ TEST(words_that_move_are_as_large_in_every_resolution) {
         timeline::forEachClip(project.tracks, [](timeline::Clip& clip) { clip.as<timeline::TextContent>()->karaoke = timeline::Karaoke::Jump; });
         looksAlikeInEveryResolution(studio, project, "moving, scale " + std::to_string(scale));
     }
+}
+
+TEST(pictures_of_texts_take_a_bounded_part_of_the_memory) {
+    TTF_Init();
+    {
+        const storage::UserFonts fonts("no fonts");
+        platform::TextArtist artist(fonts);
+        std::vector<std::weak_ptr<const Pixels>> made;
+        render::TextSource source;
+        source.style.size = 0.1f;
+        for (int i = 0; i < 40; i++) {
+            source.text = "Number " + std::to_string(i);
+            const render::TextPicture picture = artist.paint(source, 3840);
+            CHECK(artist.paint(source, 3840).pixels == picture.pixels);  // not drawn again while it is in use
+            made.push_back(picture.pixels);
+        }
+        size_t bytes = 0;
+        for (const auto& picture : made) {
+            if (const auto pixels = picture.lock()) bytes += pixels->rgba.size();
+        }
+        CHECK(!made[made.size() - 4].expired());  // those of one moment stay
+        CHECK(bytes <= size_t{64} << 20);
+        if (bytes > size_t{64} << 20) std::cout << "    " << (bytes >> 20) << " MB\n";
+    }
+    TTF_Quit();
 }
