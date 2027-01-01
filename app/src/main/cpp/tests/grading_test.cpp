@@ -93,7 +93,8 @@ TEST(what_is_no_cube_file_is_refused) {
     media::Lut lut;
     lut.size = 7;
     for (const std::string& text : {std::string(), std::string("hello"), std::string("0 0 0\n"), whole.substr(0, whole.size() - 8), whole + "1 1 1\n", whole + "1 x 1\n", std::string("LUT_3D_SIZE 1\n0 0 0\n"),
-                                    std::string("LUT_3D_SIZE 999999\n0 0 0\n"), std::string("LUT_3D_SIZE nan\n0 0 0\n"), cube("DOMAIN_MIN 1 1 1\n"), cube("LUT_1D_SIZE 2\n")}) {
+                                    std::string("LUT_3D_SIZE 999999\n0 0 0\n"), std::string("LUT_3D_SIZE nan\n0 0 0\n"), cube("DOMAIN_MIN 1 1 1\n"), cube("LUT_1D_SIZE 2\n"),
+                                    cube("LUT_3D_INPUT_RANGE nan 1\n"), cube("LUT_3D_INPUT_RANGE 0 inf\n")}) {
         CHECK(!media::readCube(text, lut).ok());
     }
     CHECK_EQ(7, lut.size);

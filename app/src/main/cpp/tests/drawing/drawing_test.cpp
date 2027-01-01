@@ -7,6 +7,7 @@
 
 #include "check.h"
 #include "edit/operations.h"
+#include "fakes.h"
 #include "platform/egl_context.h"
 #include "platform/text_artist.h"
 #include "render/frame_plan.h"
@@ -23,6 +24,23 @@ public:
     media::FramePtr frame(ClipId, timeline::AssetId, Micros) override { return nullptr; }
 };
 
+// Each picture is another gray.
+class TinyVideo final : public media::FrameProvider {
+public:
+    media::FramePtr frame(ClipId clip, timeline::AssetId asset, Micros time) override { return pair(clip, asset, time).before; }
+    media::FramePair pair(ClipId, timeline::AssetId, Micros) override { return {before_, after_}; }
+
+private:
+    static media::FramePtr gray(uint8_t light, Micros time) {
+        Pixels pixels = Pixels::blank(16, 8);
+        std::fill(pixels.rgba.begin(), pixels.rgba.end(), light);
+        auto frame = std::make_shared<media::PixelFrame>(std::move(pixels));
+        frame->time = time;
+        return frame;
+    }
+    media::FramePtr before_ = gray(200, 0), after_ = gray(220, kSecond);
+};
+
 class Studio {
 public:
     Studio() { TTF_Init(); }
@@ -33,11 +51,11 @@ public:
     Studio(const Studio&) = delete;
     Studio& operator=(const Studio&) = delete;
 
-    Pixels paint(const Project& project, int height, Micros time = kSecond) {
+    Pixels paint(const Project& project, int height, Micros time = kSecond, media::FrameProvider* files = nullptr) {
         if (!painter_) painter_ = graphics_.makeOffscreen();
         CHECK(painter_ != nullptr);
         if (!painter_) return {};
-        return painter_->paint(render::planFrame(project, time), files_, static_cast<int>(std::lround(static_cast<float>(height) * project.canvas.aspect())), height);
+        return painter_->paint(render::planFrame(project, time), files == nullptr ? files_ : *files, static_cast<int>(std::lround(static_cast<float>(height) * project.canvas.aspect())), height);
     }
 
 private:
@@ -132,4 +150,17 @@ TEST(pictures_of_texts_take_a_bounded_part_of_the_memory) {
         if (bytes > size_t{64} << 20) std::cout << "    " << (bytes >> 20) << " MB\n";
     }
     TTF_Quit();
+}
+
+TEST(pictures_in_between_are_made_of_tiny_videos_too) {
+    Studio studio;
+    Project project;
+    timeline::Asset tiny = samples::video();
+    tiny.width = 16;
+    tiny.height = 8;
+    const ClipId clip = edit::insertIntoMain(project, edit::addAsset(project, tiny), 0);
+    edit::setSpeed(project, clip, 0.25);
+    project.clip(clip)->as<timeline::MediaContent>()->smooth = true;
+    TinyVideo video;
+    CHECK(seenIn(studio.paint(project, 360, kSecond, &video)).height > 0.1f);
 }
