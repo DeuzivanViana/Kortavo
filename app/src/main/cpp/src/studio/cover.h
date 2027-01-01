@@ -9,6 +9,8 @@ namespace kortavo::studio {
 Status paintCover(Tools& tools, const timeline::Project& project, const std::string& path);
 // The same, made on the worker.
 void makeCover(Tools& tools, Worker& worker, const std::string& id, const timeline::Project& project);
+// Of a project that is not open. It is read on the worker too.
+void makeCover(Tools& tools, Worker& worker, const std::string& id);
 
 // The picture at `time` as large as an export, saved for the gallery. `done` gets where it is.
 void saveStill(Tools& tools, Worker& worker, const timeline::Project& project, Micros time, std::function<void(const Status&, const std::string& place)> done);

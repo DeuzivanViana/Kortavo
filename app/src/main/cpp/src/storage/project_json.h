@@ -9,6 +9,8 @@
 
 namespace kortavo::storage {
 
+constexpr int kProjectVersion = 2;
+
 // Projects as JSON. Files of older versions open: what is missing gets its default. Those of newer ones are refused, so that
 // nothing of them is lost. What makes no sense is refused or left out, since files can come from anywhere.
 std::string toJson(const timeline::Project& project);

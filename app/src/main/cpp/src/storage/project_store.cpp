@@ -6,6 +6,7 @@
 #include <set>
 
 #include "base/files.h"
+#include "storage/project_digest.h"
 #include "storage/project_json.h"
 
 namespace kortavo::storage {
@@ -13,7 +14,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr char kProjectFile[] = "project.json", kMedia[] = "media", kPreviews[] = "previews", kCover[] = "cover.png", kExports[] = "exports";
+constexpr char kProjectFile[] = "project.json", kMedia[] = "media", kPreviews[] = "previews", kCover[] = "cover.png", kExports[] = "exports", kDigest[] = "summary.json";
 
 std::time_t toTime(fs::file_time_type time) {
     // C++20's clock_cast is missing in the C++ library of Android.
@@ -93,13 +94,20 @@ std::vector<ProjectSummary> ProjectStore::list() const {
     std::vector<ProjectSummary> projects;
     std::error_code error;
     for (const std::string& path : files::entriesOf(root_)) {
-        const auto changed = fs::last_write_time(files::join(path, kProjectFile), error);
+        const std::string file = files::join(path, kProjectFile), digest = files::join(path, kDigest);
+        const auto changed = fs::last_write_time(file, error);
         if (error) continue;
         const std::string id = files::nameOf(path);
+        const std::string stamp = stampOf(file);
+        if (const std::optional<ProjectDigest> known = readDigest(digest, stamp)) {
+            projects.push_back({id, known->name, known->duration, toTime(changed), coverPath(id), ""});
+            continue;
+        }
         timeline::Project project;
         // One that cannot be opened is listed too: what is not seen cannot be deleted, nor opened after an update.
         const Status status = load(id, project);
-        if (!status.ok()) project.name = nameIn(files::read(files::join(path, kProjectFile)).value_or(""));
+        if (status.ok()) writeDigest(digest, stamp, {project.name, project.duration()});
+        else project.name = nameIn(files::read(file).value_or(""));
         if (project.name.empty() && !status.ok()) project.name = "Damaged project";
         projects.push_back({id, project.name, project.duration(), toTime(changed), coverPath(id), status.ok() ? "" : status.message()});
     }
@@ -136,7 +144,10 @@ Status ProjectStore::save(const std::string& id, const timeline::Project& projec
             if (cutout.path.starts_with(inside)) cutout.path.erase(0, inside.size());
         }
     }
-    return files::write(files::join(folder(id), kProjectFile), toJson(saved));
+    const std::string file = files::join(folder(id), kProjectFile);
+    if (Status status = files::write(file, toJson(saved)); !status.ok()) return status;
+    writeDigest(files::join(folder(id), kDigest), stampOf(file), {project.name, project.duration()});
+    return Status::success();
 }
 
 Status ProjectStore::remove(const std::string& id) const {

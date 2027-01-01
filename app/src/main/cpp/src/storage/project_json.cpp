@@ -16,7 +16,6 @@ namespace {
 using namespace timeline;
 using Json = nlohmann::json;
 
-constexpr int kVersion = 2;
 constexpr size_t kMostDrawn = 2000;
 constexpr float kMostMark = 3;  // times what a way to show the word being said has
 constexpr Micros kLongest = 24 * 3600 * kSecond;
@@ -646,7 +645,7 @@ void repair(Project& project) {
 std::string toJson(const Project& project) {
     Json json;
     Writer writer(json);
-    writer("version", kVersion);
+    writer("version", kProjectVersion);
     describe(writer, project);
     return json.dump(1, ' ', false, Json::error_handler_t::replace);
 }
@@ -655,7 +654,7 @@ Status fromJson(std::string_view text, Project& project) {
     const Json json = Json::parse(text, nullptr, false);
     if (!json.is_object() || !json.contains("tracks")) return Status::failure("This is not a project file, or it is damaged");
     // Read only as far as it is understood, the next save would lose the rest of it, and its files would be cleared away.
-    if (const auto version = json.find("version"); version != json.end() && version->is_number() && version->get<double>() > kVersion) {
+    if (const auto version = json.find("version"); version != json.end() && version->is_number() && version->get<double>() > kProjectVersion) {
         return Status::failure("This project was made with a newer Kortavo. Update the app to open it");
     }
     Project read;

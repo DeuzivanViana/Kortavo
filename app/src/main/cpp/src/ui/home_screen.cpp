@@ -47,8 +47,7 @@ void HomeScreen::makeMissingCovers() {
     size_t left = kCoversAtOnce;
     for (const storage::ProjectSummary& project : projects_) {
         if (project.duration == 0 || files::exists(project.cover)) continue;
-        timeline::Project whole;
-        if (host_.tools().store.load(project.id, whole).ok()) studio::makeCover(host_.tools(), host_.background(), project.id, whole);
+        studio::makeCover(host_.tools(), host_.background(), project.id);
         if (--left == 0) return;
     }
 }

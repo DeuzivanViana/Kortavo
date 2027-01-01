@@ -13,6 +13,7 @@
 #include "samples.h"
 #include "storage/preferences.h"
 #include "storage/project_copy.h"
+#include "storage/project_digest.h"
 #include "storage/project_json.h"
 #include "storage/project_package.h"
 #include "storage/project_store.h"
@@ -241,6 +242,52 @@ TEST(a_project_that_cannot_be_opened_is_in_the_list_with_the_reason) {
     }
     CHECK(store.remove(bad).ok());
     CHECK_EQ(size_t{2}, store.list().size());
+}
+
+TEST(the_list_reads_a_project_only_once_as_long_as_it_stays) {
+    TempFolder temp;
+    ProjectStore store((temp.path / "a").string());
+    timeline::Project trip;
+    trip.name = "Trip";
+    edit::insertIntoMain(trip, edit::addAsset(trip, samples::video()), 0);
+    std::string id;
+    CHECK(store.create(trip, id).ok());
+    const std::filesystem::path file = temp.path / "a" / id / "project.json";
+    // As long and as old as it was, but nothing anybody could read.
+    const auto hide = [&file] {
+        const auto changed = std::filesystem::last_write_time(file);
+        CHECK(files::write(file.string(), std::string(std::filesystem::file_size(file), 'x')).ok());
+        std::filesystem::last_write_time(file, changed);
+    };
+    hide();
+    CHECK_EQ(size_t{1}, store.list().size());
+    CHECK_EQ(std::string("Trip"), store.list().front().name);
+    CHECK_EQ(10 * kSecond, store.list().front().duration);
+
+    // One that came another way, as from an earlier version, is read and then known too.
+    trip.name = "Journey";
+    CHECK(files::write(file.string(), toJson(trip)).ok());
+    CHECK_EQ(std::string("Journey"), store.list().front().name);
+    hide();
+    CHECK_EQ(std::string("Journey"), store.list().front().name);
+
+    // And never believed about another one.
+    CHECK(files::write(file.string(), "{}").ok());
+    CHECK(!store.list().front().problem.empty());
+}
+
+TEST(what_was_read_while_a_project_was_written_is_not_believed) {
+    TempFolder temp;
+    std::filesystem::create_directories(temp.path);
+    const std::string file = (temp.path / "project.json").string(), digest = (temp.path / "summary.json").string();
+    CHECK(files::write(file, "before").ok());
+    const std::string stamp = stampOf(file);
+    writeDigest(digest, stamp, {"Before", kSecond});
+    CHECK(readDigest(digest, stampOf(file))->name == "Before");
+    CHECK(files::write(file, "after that").ok());
+    writeDigest(digest, stamp, {"Before", kSecond});  // whoever read the old one comes late
+    CHECK(!readDigest(digest, stampOf(file)));
+    CHECK(stampOf("nowhere").empty() && !readDigest(digest, ""));
 }
 
 TEST(preferences_stay_and_damaged_ones_do_not_matter) {
