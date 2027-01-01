@@ -13,6 +13,7 @@
 #include "studio/captioning.h"
 #include "studio/cover.h"
 #include "studio/importer.h"
+#include "studio/new_project.h"
 #include "media/model.h"
 #include "studio/outlining.h"
 #include "edit/operations.h"
@@ -204,6 +205,19 @@ TEST(a_file_with_the_name_of_one_that_is_gone_is_looked_at_anew) {
     CHECK_EQ(3 * kSecond, desk.project().main().clips.front().duration);
     CHECK_EQ(size_t{1}, desk.project().assets.size());
     CHECK(!desk.project().assets.front().hasAudio);
+}
+
+TEST(a_new_project_has_a_name_of_its_own) {
+    fakes::Device device;
+    studio::Tools tools = device.tools();
+    std::string first, second, third;
+    CHECK(studio::newProject(tools, {}, first).ok() && studio::newProject(tools, {}, second).ok());
+    CHECK(device.store.remove(first).ok());
+    CHECK(studio::newProject(tools, {}, third).ok());
+    timeline::Project a, b;
+    CHECK(device.store.load(second, a).ok() && device.store.load(third, b).ok());
+    CHECK_EQ(std::string("Project 2"), a.name);
+    CHECK_EQ(std::string("Project 3"), b.name);
 }
 
 TEST(a_slider_is_one_step_to_undo) {
