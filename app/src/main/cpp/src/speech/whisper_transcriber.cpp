@@ -14,6 +14,8 @@
 #include "base/text.h"
 #include "captions/languages.h"
 #include "captions/spoken_language.h"
+#include "captions/spoken_words.h"
+#include "speech/attention.h"
 
 namespace kortavo::speech {
 namespace {
@@ -37,6 +39,10 @@ struct Part {
 struct Run {
     Part part;
     Micros begins, length;
+    std::vector<captions::Cue>& cues;
+    bool spaces;                      // between the words of what is written
+    int phrases = 0;                  // that are in `cues` already, or hold no speech
+    Micros said = 0;                  // when the last of them had been said
     std::atomic<Micros> window{0};    // where the one it hears now begins
     std::atomic<Micros> furthest{0};  // when whisper tries a window again, the bar waits for it
 
@@ -70,27 +76,15 @@ bool isNoSpeech(std::string_view text) {
     return text.empty() || text.front() == '[' || text.front() == '(' || text.front() == '*' || text.starts_with("♪");
 }
 
-bool isWholeText(std::string_view text) { return validUtf8(text).size() == text.size(); }
-
-// Tokens are pieces of words, and can be pieces of letters. A space before a token begins a new word; in languages without
-// spaces every whole letter may.
-void addWords(whisper_context* whisper, int segment, bool spaces, std::vector<TimedWord>& words) {
+// Tokens are words, pieces of them and even pieces of letters. A model that cannot tell where it listened guesses their times.
+std::vector<captions::SpokenPiece> piecesOf(whisper_context* whisper, int segment) {
     const whisper_token firstSpecial = whisper_token_eot(whisper);
-    bool begins = true;
+    std::vector<captions::SpokenPiece> pieces;
     for (int i = 0; i < whisper_full_n_tokens(whisper, segment); i++) {
         const whisper_token_data token = whisper_full_get_token_data(whisper, segment, i);
-        if (token.id >= firstSpecial) continue;
-        const std::string_view text = whisper_full_get_token_text(whisper, segment, i);
-        if (text.empty()) continue;
-        begins |= spaces ? text.front() == ' ' : isWholeText(words.empty() ? "" : words.back().text);
-        const Micros start = token.t0 * kTick, end = std::max(token.t1 * kTick, start);
-        if (begins) words.push_back({std::string(trimmed(text)), start, end});
-        else {
-            words.back().text += text;
-            words.back().end = std::max(words.back().end, end);
-        }
-        begins = false;
+        if (token.id < firstSpecial) pieces.push_back({whisper_full_get_token_text(whisper, segment, i), (token.t_dtw >= 0 ? token.t_dtw : token.t1) * kTick});
     }
+    return pieces;
 }
 
 // How sure whisper is of a phrase: the mean of its words and their pieces.
@@ -106,17 +100,30 @@ float surenessOf(whisper_context* whisper, int segment) {
     return count == 0 ? 0 : sum / static_cast<float>(count);
 }
 
-void onNewSegments(whisper_context* whisper, whisper_state*, int fresh, void* of) {
-    Run& run = *static_cast<Run*>(of);
-    const bool spaces = captions::writesSpaces(whisper_lang_str(whisper_full_lang_id(whisper)));
-    const int count = whisper_full_n_segments(whisper);
-    for (int i = count - fresh; i < count; i++) {
-        const std::string text = validUtf8(trimmed(whisper_full_get_segment_text(whisper, i)));
-        run.hasHeard(whisper_full_get_segment_t1(whisper, i) * kTick);
+captions::Cue cueOf(std::vector<TimedWord> words) {
+    captions::Cue cue{words.front().start, words.back().end, {}, {}};
+    for (TimedWord& word : words) {
+        cue.text += (cue.text.empty() ? "" : " ") + word.text;
+        cue.words.push_back({std::move(word.text), word.start - cue.start, word.end - cue.start});
+    }
+    return cue;
+}
+
+// Takes the phrases that are new since the last time. Whisper calls back for those of its first window alone when it listens
+// for the words, so this looks for them before every window and at the end.
+void takePhrases(whisper_context* whisper, Run& run) {
+    for (const int count = whisper_full_n_segments(whisper); run.phrases < count; run.phrases++) {
+        run.hasHeard(whisper_full_get_segment_t1(whisper, run.phrases) * kTick);
+        std::vector<captions::SpokenPiece> pieces = piecesOf(whisper, run.phrases);
+        for (captions::SpokenPiece& piece : pieces) piece.until = std::min(piece.until, run.length);
+        const Micros from = run.said;
+        if (!pieces.empty()) run.said = std::max(run.said, pieces.back().until);
+        const std::string text = validUtf8(trimmed(whisper_full_get_segment_text(whisper, run.phrases)));
         if (isNoSpeech(text)) continue;
-        std::vector<TimedWord> words;
-        addWords(whisper, i, spaces, words);
-        run.part.watch.hasPhrase({run.begins + whisper_full_get_segment_t0(whisper, i) * kTick, text}, static_cast<int>(words.size()), surenessOf(whisper, i));
+        std::vector<TimedWord> words = captions::spokenWords(pieces, from, run.spaces);
+        if (words.empty()) continue;
+        run.part.watch.hasPhrase({run.begins + words.front().start, text}, static_cast<int>(words.size()), surenessOf(whisper, run.phrases));
+        run.cues.push_back(cueOf(std::move(words)));
     }
 }
 
@@ -134,20 +141,9 @@ void onToken(whisper_context* whisper, whisper_state*, const whisper_token_data*
     if (at > 0) run.hasHeard(run.window + at);
 }
 
-// Times are a guess of the model: they shall at least not go backwards.
-void straighten(std::vector<TimedWord>& words) {
-    Micros last = 0;
-    for (TimedWord& word : words) {
-        word.text = validUtf8(word.text);
-        word.start = std::max(word.start, last);
-        word.end = std::max(word.end, word.start);
-        last = word.end;
-    }
-    std::erase_if(words, [](const TimedWord& word) { return word.text.empty(); });
-}
-
 Status run(whisper_context* whisper, const captions::Speech& speech, const std::string& language, bool toEnglish, const Part& part, Transcript& transcript, Micros begins = 0) {
-    Run now{part, begins, speech.duration()};
+    transcript.language = toEnglish ? "en" : language;
+    Run now{part, begins, speech.duration(), transcript.cues, captions::writesSpaces(transcript.language)};
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.n_threads = threads();
     params.language = language.c_str();
@@ -161,12 +157,14 @@ Status run(whisper_context* whisper, const captions::Speech& speech, const std::
         run.window = run.length * percent / 100;
         run.hasHeard(run.window);
     };
-    params.encoder_begin_callback = [](whisper_context*, whisper_state*, void* of) {
-        static_cast<Run*>(of)->part.watch.enter(captions::TranscriptionWatch::Stage::Encoding);
+    params.encoder_begin_callback = [](whisper_context* whisper, whisper_state*, void* of) {
+        Run& run = *static_cast<Run*>(of);
+        takePhrases(whisper, run);
+        run.part.watch.enter(captions::TranscriptionWatch::Stage::Encoding);
         return true;
     };
     params.logits_filter_callback = onToken;
-    params.new_segment_callback = onNewSegments;
+    params.new_segment_callback = [](whisper_context* whisper, whisper_state*, int, void* of) { takePhrases(whisper, *static_cast<Run*>(of)); };
     params.abort_callback = [](void* of) { return static_cast<Run*>(of)->part.progress.cancelled(); };
     params.progress_callback_user_data = params.encoder_begin_callback_user_data = params.logits_filter_callback_user_data = params.new_segment_callback_user_data =
         params.abort_callback_user_data = &now;
@@ -175,20 +173,7 @@ Status run(whisper_context* whisper, const captions::Speech& speech, const std::
     if (part.progress.cancelled()) return Status::cancelled();
     if (result != 0) return Status::failure("The speech could not be recognized");
 
-    transcript.language = toEnglish ? "en" : whisper_lang_str(whisper_full_lang_id(whisper));
-    for (int i = 0; i < whisper_full_n_segments(whisper); i++) {
-        if (isNoSpeech(whisper_full_get_segment_text(whisper, i))) continue;
-        std::vector<TimedWord> words;
-        addWords(whisper, i, captions::writesSpaces(transcript.language), words);
-        straighten(words);
-        if (words.empty()) continue;
-        captions::Cue cue{words.front().start, words.back().end, {}, {}};
-        for (TimedWord& word : words) {
-            cue.text += (cue.text.empty() ? "" : " ") + word.text;
-            cue.words.push_back({std::move(word.text), word.start - cue.start, word.end - cue.start});
-        }
-        transcript.cues.push_back(std::move(cue));
-    }
+    takePhrases(whisper, now);
     return Status::success();
 }
 
@@ -285,9 +270,7 @@ Status runPassages(whisper_context* whisper, const captions::Speech& speech, con
 Status WhisperTranscriber::transcribe(const captions::Speech& speech, const captions::Request& request, Progress& progress, captions::TranscriptionWatch& watch, std::vector<Transcript>& found) {
     whisper_log_set([](ggml_log_level, const char*, void*) {}, nullptr);
     const std::string file = model_();
-    whisper_context_params params = whisper_context_default_params();
-    params.use_gpu = false;
-    const Whisper whisper(whisper_init_from_file_with_params(file.c_str(), params), whisper_free);
+    const Whisper whisper(whisper_init_from_file_with_params(file.c_str(), attentive(file)), whisper_free);
     if (!whisper) return Status::failure("The speech model cannot be read. Choose another in the panel of the captions");
     if (progress.cancelled()) return Status::cancelled();
 

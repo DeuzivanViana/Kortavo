@@ -6,6 +6,7 @@
 #include "captions/languages.h"
 #include "captions/speech_finder.h"
 #include "captions/spoken_language.h"
+#include "captions/spoken_words.h"
 #include "captions/subtitle_file.h"
 #include "captions/translation.h"
 #include "check.h"
@@ -251,4 +252,42 @@ TEST(the_language_is_asked_where_most_is_said) {
     CHECK(candidatesOf("fr") == std::vector<std::string>{"fr"} && candidatesOf("auto").empty());
     CHECK_EQ(std::string("en"), likeliest({{{"pt", 0.6f}, {"en", 0.4f}}, {{"pt", 0.1f}, {"en", 0.9f}}}));
     CHECK_EQ(std::string(), likeliest({}));
+}
+
+TEST(words_begin_where_what_was_said_before_ends) {
+    const std::vector<timeline::TimedWord> words = spokenWords({{" Hello", fromSeconds(1.4)}, {" every", fromSeconds(1.7)}, {"body", 2 * kSecond}}, kSecond, true);
+    CHECK((words == std::vector<timeline::TimedWord>{{"Hello", kSecond, fromSeconds(1.4)}, {"everybody", fromSeconds(1.4), 2 * kSecond}}));
+}
+
+TEST(a_phrase_after_a_long_silence_does_not_begin_in_it) {
+    // One phrase at the end of half a minute, as it came from a movie: nobody said anything for 24 seconds.
+    const std::vector<timeline::TimedWord> words =
+        spokenWords({{" All", fromSeconds(25.4)}, {" hail", fromSeconds(26.1)}, {" Mega", fromSeconds(27.3)}, {"tron", 28 * kSecond}, {"!", 28 * kSecond}}, 0, true);
+    CHECK_EQ(size_t{3}, words.size());
+    CHECK_EQ(fromSeconds(24.7), words[0].start);
+    CHECK_EQ(fromSeconds(26.1), words[1].end);
+    CHECK_EQ(std::string("Megatron!"), words[2].text);
+    CHECK_EQ(28 * kSecond, words[2].end);
+    for (const timeline::TimedWord& word : words) CHECK(word.end - word.start < 2 * kSecond);
+}
+
+TEST(a_pause_belongs_to_the_comma_and_not_to_the_word) {
+    const std::vector<timeline::TimedWord> words = spokenWords({{" Well", fromSeconds(0.5)}, {",", fromSeconds(1.5)}, {" yes", fromSeconds(1.8)}}, 0, true);
+    CHECK((words == std::vector<timeline::TimedWord>{{"Well,", 0, fromSeconds(0.5)}, {"yes", fromSeconds(1.5), fromSeconds(1.8)}}));
+}
+
+TEST(letters_without_spaces_are_words_once_they_are_whole) {
+    // The second letter comes in two pieces.
+    const std::vector<timeline::TimedWord> words = spokenWords({{"\u4F60", 100'000}, {"\xE5", 200'000}, {"\xA5\xBD", 300'000}}, 0, false);
+    CHECK((words == std::vector<timeline::TimedWord>{{"\u4F60", 0, 100'000}, {"\u597D", 100'000, 300'000}}));
+}
+
+TEST(words_never_go_back_in_time) {
+    const std::vector<timeline::TimedWord> words = spokenWords({{" one", fromSeconds(2.2)}, {" ", fromSeconds(2.2)}, {" two", fromSeconds(1.9)}, {" three", fromSeconds(2.6)}}, 2 * kSecond, true);
+    CHECK_EQ(size_t{3}, words.size());
+    Micros last = 2 * kSecond;
+    for (const timeline::TimedWord& word : words) {
+        CHECK(word.start >= last && word.end >= word.start);
+        last = word.end;
+    }
 }

@@ -23,6 +23,11 @@ NativeForge. It runs on the processor of the phone, without a network.
   two, which is surer than among a hundred. `captions/spoken_language.h` picks the four parts where most is said, and Whisper tells how
   likely each language is there. When the parts disagree, the speakers change: then every half minute is asked, cut in a pause, and
   written in its own language. "Any language" and a fixed one can be chosen too.
+* **When a word is said** is read from where in the sound Whisper listened while it wrote the word (its alignment heads, and "DTW" in
+  whisper.cpp). `speech/attention.cpp` says which heads those are in each model. The times Whisper writes itself are a guess: a phrase that
+  comes at the end of half a minute of music is said to begin with the music, and its words were spread over all of it. Listening gives
+  the end of each word. `captions::spokenWords` lets it begin where the one before ends, but no longer before its end than its letters take,
+  so that the first word after a silence does not begin in it. It costs time: at the size of *Small*, encoding takes about 40 % longer.
 * **Words** are put together from Whisper's tokens, each with its time, so that they light up when they are said. Languages without
   spaces are cut by letters instead: `captions::limitsFor`.
 * **How many words** are seen at once is a choice: `Request::wordsAtOnce`, three at first. `captions::layOut` leaves no word alone
