@@ -26,6 +26,14 @@ constexpr float kBodySize = 0.3f;   // of a model at scale 1: about half the wid
 constexpr float kMostCloseness = 4;  // up to which pictures are drawn finer when the camera comes near
 constexpr Micros kSwellTime = kSecond / 10, kArrival = kSecond / 4, kSlideTime = kSecond * 16 / 100;
 
+// One function for each kind of a variant.
+template <typename... Functions>
+struct Overloaded : Functions... {
+    using Functions::operator()...;
+};
+template <typename... Functions>
+Overloaded(Functions...) -> Overloaded<Functions...>;  // the compiler of the NDK wants to be told
+
 float part(Micros time, Micros of) { return of <= 0 ? 1.0f : static_cast<float>(std::clamp(toSeconds(time) / toSeconds(of), 0.0, 1.0)); }
 
 // How far away a clip is while it comes or goes, 0 in between. Both have room, even in a clip shorter than the two.
@@ -312,46 +320,57 @@ Layer layerOf(const Project& project, const std::vector<Track>& tracks, const Cl
     layer.seconds = static_cast<float>(toSeconds(inside));
 
     const float canvas = project.canvas.aspect();
-    if (const auto* media = clip.as<timeline::MediaContent>()) {
-        const Asset* asset = project.asset(media->asset);
-        const Micros last = asset == nullptr || asset->kind == AssetKind::Image ? 0 : std::max<Micros>(asset->duration - kLastFrame, 0);
-        const bool isSlow = media->smooth && !media->frozen && asset != nullptr && asset->kind == AssetKind::Video && timeline::speedAt(*media, local) < 1;
-        layer.source = MediaSource{media->asset, std::clamp<Micros>(timeline::sourceTimeAt(*media, local), 0, last), isSlow};
-        const float seenWidth = 1 - look.crop.left - look.crop.right, seenHeight = 1 - look.crop.top - look.crop.bottom;
-        const float width = asset == nullptr ? 1.0f : static_cast<float>(std::max(asset->width, 1)) * seenWidth;
-        const float height = asset == nullptr ? 1.0f : static_cast<float>(std::max(asset->height, 1)) * seenHeight;
-        fitInside(layer, width / height, canvas);
-        if (asset != nullptr && asset->motion && media->steady > 0) {
-            layer.aspect = static_cast<float>(std::max(asset->width, 1)) / static_cast<float>(std::max(asset->height, 1));
-            layer.hold = steadyAt(*asset->motion, std::get<MediaSource>(layer.source).time, media->steady, layer.aspect);
-        }
-        if (isMain && project.canvas.fill) {
-            const float larger = std::max(canvas / layer.width, 1 / layer.height);
-            layer.width *= larger;
-            layer.height *= larger;
-        }
-        layer.matte = matteOf(asset, std::get<MediaSource>(layer.source).time, at(look.cutOut, inside));
-        if (isMain && !look.chroma.on && !layer.matte) layer.backdrop = project.canvas.blur;  // its blur would bring the wall back
-    } else if (const auto* text = clip.as<timeline::TextContent>()) {
-        layer.source = textOf(*text, clip, inside, pose, scale * layer.stretched(), canvas * kTextRoom);
-    } else if (const auto* shape = clip.as<timeline::ShapeContent>()) {
-        layer.source = shapeAt(*shape, inside);
-        layer.width = std::get<ShapeSource>(layer.source).allWidth;
-        layer.height = std::get<ShapeSource>(layer.source).allHeight;
-    } else if (const auto* backdrop = clip.as<timeline::BackdropContent>()) {
-        layer.source = patternAt(*backdrop, inside);
-        layer.height = 1;
-        layer.width = canvas;
-    } else if (const auto* model = clip.as<timeline::ModelContent>()) {
-        layer.source = modelOf(project, *model, inside);
-        layer.width = std::get<ModelSource>(layer.source).size[0];
-        layer.height = std::get<ModelSource>(layer.source).size[1];
-    } else if (const auto* group = clip.as<timeline::GroupContent>()) {
-        const Micros last = std::max<Micros>(timeline::durationOf(group->tracks) - 1, 0);
-        layer.source = GroupSource{std::make_shared<const FramePlan>(planTracks(project, group->tracks, std::clamp<Micros>(group->start + local, 0, last), origin + clip.start - group->start))};
-        layer.height = 1;
-        layer.width = canvas;
-    }
+    // Without a word for each kind of clip this does not compile, so a new one cannot be forgotten.
+    std::visit(Overloaded{
+        [&](const timeline::MediaContent& media) {
+            const Asset* asset = project.asset(media.asset);
+            const Micros last = asset == nullptr || asset->kind == AssetKind::Image ? 0 : std::max<Micros>(asset->duration - kLastFrame, 0);
+            const bool isSlow = media.smooth && !media.frozen && asset != nullptr && asset->kind == AssetKind::Video && timeline::speedAt(media, local) < 1;
+            const Micros time = std::clamp<Micros>(timeline::sourceTimeAt(media, local), 0, last);
+            layer.source = MediaSource{media.asset, time, isSlow};
+            const float seenWidth = 1 - look.crop.left - look.crop.right, seenHeight = 1 - look.crop.top - look.crop.bottom;
+            const float width = asset == nullptr ? 1.0f : static_cast<float>(std::max(asset->width, 1)) * seenWidth;
+            const float height = asset == nullptr ? 1.0f : static_cast<float>(std::max(asset->height, 1)) * seenHeight;
+            fitInside(layer, width / height, canvas);
+            if (asset != nullptr && asset->motion && media.steady > 0) {
+                layer.aspect = static_cast<float>(std::max(asset->width, 1)) / static_cast<float>(std::max(asset->height, 1));
+                layer.hold = steadyAt(*asset->motion, time, media.steady, layer.aspect);
+            }
+            if (isMain && project.canvas.fill) {
+                const float larger = std::max(canvas / layer.width, 1 / layer.height);
+                layer.width *= larger;
+                layer.height *= larger;
+            }
+            layer.matte = matteOf(asset, time, at(look.cutOut, inside));
+            if (isMain && !look.chroma.on && !layer.matte) layer.backdrop = project.canvas.blur;  // its blur would bring the wall back
+        },
+        [&](const timeline::TextContent& text) { layer.source = textOf(text, clip, inside, pose, scale * layer.stretched(), canvas * kTextRoom); },
+        [&](const timeline::ShapeContent& content) {
+            ShapeSource shape = shapeAt(content, inside);
+            layer.width = shape.allWidth;
+            layer.height = shape.allHeight;
+            layer.source = std::move(shape);
+        },
+        [&](const timeline::BackdropContent& backdrop) {
+            layer.source = patternAt(backdrop, inside);
+            layer.height = 1;
+            layer.width = canvas;
+        },
+        [&](const timeline::ModelContent& content) {
+            const ModelSource model = modelOf(project, content, inside);
+            layer.width = model.size[0];
+            layer.height = model.size[1];
+            layer.source = model;
+        },
+        [&](const timeline::GroupContent& group) {
+            const Micros last = std::max<Micros>(timeline::durationOf(group.tracks) - 1, 0);
+            layer.source = GroupSource{std::make_shared<const FramePlan>(planTracks(project, group.tracks, std::clamp<Micros>(group.start + local, 0, last), origin + clip.start - group.start))};
+            layer.height = 1;
+            layer.width = canvas;
+        },
+        [](const timeline::EffectContent&) {},  // these two are no layers
+        [](const timeline::CameraContent&) {},
+    }, clip.content);
     return layer;
 }
 
