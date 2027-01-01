@@ -50,9 +50,15 @@ struct Piece {
     bool isPicture, isPhoto;
 };
 
-double slowestOf(const MediaContent& media) {
+// The part of its curve that the clip plays. A cut leaves the points of what it took away.
+timeline::SpeedCurve playedCurve(const Clip& clip, const MediaContent& media) {
+    return timeline::between(media.curve, media.sourceStart, timeline::sourceTimeAt(media, clip.duration));
+}
+
+double slowestOf(const Clip& clip, const MediaContent& media) {
     if (media.curve.empty()) return media.speed;
-    return std::min_element(media.curve.begin(), media.curve.end(), [](const auto& a, const auto& b) { return a.speed < b.speed; })->speed;
+    const timeline::SpeedCurve played = playedCurve(clip, media);
+    return std::min_element(played.begin(), played.end(), [](const auto& a, const auto& b) { return a.speed < b.speed; })->speed;
 }
 
 std::string secondsText(Micros time) {
@@ -118,19 +124,22 @@ Status fillPlace(Project& project, const Place& place, timeline::AssetId with) {
     bool isTooSlow = false;
     changeClips(project, place.clips, [&](const Clip& clip) {
         const auto* media = clip.as<MediaContent>();
-        isTooSlow |= media != nullptr && !media->frozen && slower < 1 && slowestOf(*media) * slower < timeline::kSlowest;
+        isTooSlow |= media != nullptr && !media->frozen && slower < 1 && slowestOf(clip, *media) * slower < timeline::kSlowest;
     });
     if (isTooSlow) return Status::failure("This video is too short: " + secondsText(place.length()) + " are needed");
 
     const auto fill = [&](Clip& clip) {
         auto* media = clip.as<MediaContent>();
         if (media == nullptr) return;
+        // Slowed down, the points beyond what is played could get slower than any may be.
+        if (slower < 1 && !media->curve.empty()) media->curve = playedCurve(clip, *media);
         media->asset = with;
         const auto placed = [&](Micros at) { return static_cast<Micros>(static_cast<double>(at - place.from) * slower); };
         // A photo keeps the numbers, for a video that may follow it.
         media->sourceStart = std::max<Micros>(placed(media->sourceStart), 0);
         media->speed *= slower;
         for (timeline::SpeedPoint& point : media->curve) point = {placed(point.at), point.speed * slower};
+        media->curve = timeline::withRoom(std::move(media->curve));
         media->steady = 0;
         clip.sound.beats.clear();
     };

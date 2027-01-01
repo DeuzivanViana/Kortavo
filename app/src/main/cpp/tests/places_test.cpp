@@ -3,6 +3,7 @@
 #include "edit/operations.h"
 #include "edit/places.h"
 #include "samples.h"
+#include "storage/project_json.h"
 
 using namespace kortavo;
 using timeline::AssetId;
@@ -103,6 +104,57 @@ TEST(a_place_keeps_the_way_its_speed_changes) {
     const auto& slow = mediaOf(project, clip);
     CHECK(std::abs(timeline::speedAt(slow, middle) - fast / 2) < 0.01);
     CHECK(timeline::sourceTimeAt(slow, before.duration) <= 7'500'000 + kSecond / 100);
+}
+
+TEST(a_part_that_was_cut_away_does_not_make_a_video_too_short) {
+    timeline::Project project;
+    const ClipId a = edit::insertIntoMain(project, edit::addAsset(project, samples::video("one.mp4")), 0);
+    edit::setSpeedCurve(project, a, {{0, 0.1}, {kSecond, 0.1}, {2 * kSecond, 1}, {10 * kSecond, 1}});
+    const timeline::Clip& whole = *project.clip(a);
+    // Where the file is at 5 s, long after the slow part.
+    const auto cut = whole.start + static_cast<Micros>(timeline::timeBetween(mediaOf(project, a).curve, 0, 5e6));
+    ClipId right = ClipId::None;
+    CHECK(edit::split(project, a, cut, &right).ok());
+    edit::remove(project, a);
+    const Micros duration = project.clip(right)->duration;
+    const AssetId brief = edit::addAsset(project, samples::video("short.mp4", 4'900'000));
+    CHECK(edit::fillPlace(project, edit::placesOf(project).front(), brief).ok());
+    const MediaContent& filled = mediaOf(project, right);
+    CHECK_EQ(duration, project.clip(right)->duration);
+    for (const Micros at : {Micros{0}, duration / 2, duration}) CHECK(std::abs(timeline::speedAt(filled, at) - 0.98) < 0.001);
+    CHECK(std::abs(timeline::sourceTimeAt(filled, duration) - 4'900'000) < kSecond / 100);
+    CHECK(timeline::repaired(filled.curve) == filled.curve);
+
+    // What is seen still must not get too slow.
+    CHECK(!edit::fillPlace(project, edit::placesOf(project).front(), edit::addAsset(project, samples::video("blink.mp4", kSecond / 5))).ok());
+}
+
+TEST(a_cut_within_a_change_of_speed_keeps_it_when_the_place_is_filled) {
+    timeline::Project project;
+    const ClipId a = edit::insertIntoMain(project, edit::addAsset(project, samples::video("one.mp4")), 0);
+    edit::setSpeedCurve(project, a, {{0, 0.2}, {10 * kSecond, 2}});
+    ClipId right = ClipId::None;
+    CHECK(edit::split(project, a, project.clip(a)->duration / 2, &right).ok());
+    edit::remove(project, a);
+    const MediaContent before = mediaOf(project, right);
+    const Micros duration = project.clip(right)->duration, length = edit::placesOf(project).front().length();
+    CHECK(edit::fillPlace(project, edit::placesOf(project).front(), edit::addAsset(project, samples::video("short.mp4", length / 2))).ok());
+    for (const Micros at : {Micros{0}, duration / 3, duration}) {
+        CHECK(std::abs(timeline::speedAt(mediaOf(project, right), at) - timeline::speedAt(before, at) / 2) < 0.001);
+    }
+}
+
+TEST(a_sudden_change_of_speed_in_a_filled_place_is_there_after_saving) {
+    timeline::Project project;
+    const ClipId a = edit::insertIntoMain(project, edit::addAsset(project, samples::video("one.mp4")), 0);
+    edit::setSpeedCurve(project, a, {{0, 1}, {5 * kSecond, 1}, {5 * kSecond + timeline::kSpeedPointRoom, 4}, {10 * kSecond, 4}});
+    CHECK(edit::fillPlace(project, edit::placesOf(project).front(), edit::addAsset(project, samples::video("short.mp4", 9 * kSecond))).ok());
+    const MediaContent& filled = mediaOf(project, a);
+    CHECK_EQ(size_t{4}, filled.curve.size());
+    CHECK(std::abs(timeline::sourceTimeAt(filled, project.clip(a)->duration) - 9 * kSecond) < kSecond / 100);
+    timeline::Project read;
+    CHECK(storage::fromJson(storage::toJson(project), read).ok());
+    CHECK(mediaOf(read, a).curve == filled.curve);
 }
 
 TEST(sound_taken_out_of_a_video_goes_with_it) {
