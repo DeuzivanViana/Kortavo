@@ -19,6 +19,13 @@ NativeForge. It runs on the processor of the phone, without a network.
 * **The model** is a file that is downloaded once. `captions/speech_model.cpp` lists the ones offered, with the SHA-256 each must have:
   larger ones understand more and take longer. `studio::downloadModel` brings one through `Phone::download` (`nf_download` of the
   android-bridge) and keeps it next to the preferences, and `studio::importModel` does so with a file the user has.
+* **Long silences are left out** of what Whisper hears (`captions::VoicedSound`). It takes for granted that the first phrase of each 30
+  seconds begins within their first second, and shares the time up to its end among the words: after 20 seconds without a voice, the
+  words of the first phrase would begin 19 seconds too early. So `speech/voice_finder.cpp` first looks for voices, and only they are
+  written, with a little air around each. Silences of up to a second stay. Then every word gets its time in the whole sound back. The
+  voices are found by Silero VAD, a small network that whisper.cpp runs and that knows a voice from music and noise. It is a part of the
+  program, `models/voice.bin`: `models/for-tests-silero-v6.2.0-ggml.bin` of whisper.cpp 1.9.6. Where it finds no voice at all, Whisper hears
+  everything.
 * **The language** is found out by listening. On a phone in Portuguese or English the choice begins as "pt+en": only between those
   two, which is surer than among a hundred. `captions/spoken_language.h` picks the four parts where most is said, and Whisper tells how
   likely each language is there. When the parts disagree, the speakers change: then every half minute is asked, cut in a pause, and
