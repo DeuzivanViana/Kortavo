@@ -1,6 +1,10 @@
 #include <cmath>
 #include <set>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 #include "check.h"
 #include "edit/camera_moves.h"
 #include "edit/together.h"
@@ -292,6 +296,78 @@ TEST(a_slider_is_one_step_until_it_is_released) {
     editor.undo();
     CHECK_EQ(1.0f, editor.project().clip(s.a)->sound.volume.at(0));
 }
+
+TEST(every_step_comes_back_exactly_as_it_was) {
+    samples::ThreeClips s;
+    Editor editor(s.project);
+    std::vector<Project> all{editor.project()};
+    const auto keep = [&](const Status& status) {
+        CHECK(status.ok());
+        all.push_back(editor.project());
+    };
+    keep(editor.change([&](Project& p) { return split(p, s.a, 4 * kSecond); }));
+    keep(editor.change([&](Project& p) {
+        addClip(p, timeline::TextContent{.text = "hello"}, kSecond, kSecond);
+        return Status::success();
+    }));
+    keep(editor.change([&](Project& p) {
+        trimEnd(p, s.a, 2 * kSecond);  // all others move
+        return Status::success();
+    }));
+    keep(editor.change([&](Project& p) {
+        reorder(p, s.c, 0);
+        p.markers = {kSecond};
+        p.name = "Other";
+        return Status::success();
+    }));
+    keep(editor.change([&](Project& p) {
+        remove(p, s.b);
+        return Status::success();
+    }));
+    const auto isLike = [&](size_t step) {
+        Project was = all[step];
+        was.nextId = editor.project().nextId;  // ids never come back
+        return editor.project() == was;
+    };
+    for (int round = 0; round < 2; round++) {
+        for (size_t i = all.size() - 1; i-- > 0;) {
+            editor.undo();
+            CHECK(isLike(i));
+        }
+        CHECK(!editor.canUndo());
+        for (size_t i = 1; i < all.size(); i++) {
+            editor.redo();
+            CHECK(isLike(i));
+        }
+        CHECK(!editor.canRedo());
+    }
+}
+
+#ifdef __GLIBC__
+TEST(many_steps_in_a_long_project_take_little_memory) {
+    // An hour of talk, cut and with captions.
+    Project project;
+    const auto file = addAsset(project, samples::video("talk.mp4", 3600 * kSecond));
+    insertIntoMain(project, file, 0);
+    for (int i = 1; i < 300; i++) CHECK(split(project, project.main().clips.back().id, i * 12 * kSecond).ok());
+    for (int i = 0; i < 1500; i++) addClip(project, timeline::TextContent{.text = "Seven words are in every caption here"}, i * 2 * kSecond, 2 * kSecond);
+    const ClipId clip = project.main().clips[150].id, first = project.main().clips.front().id;
+    Editor editor(project);
+    const size_t before = mallinfo2().uordblks;
+    for (int i = 0; i < 100; i++) {
+        CHECK(editor.change([&](Project& p) {
+            p.clip(clip)->sound.volume = static_cast<float>(i) / 100;
+            trimEnd(p, first, (11 * 1000 - i) * 1000);  // everything after it moves
+            return Status::success();
+        }).ok());
+    }
+    const size_t taken = mallinfo2().uordblks - before;
+    CHECK(taken < size_t{40} << 20);
+    if (taken >= size_t{40} << 20) std::cout << "    " << (taken >> 20) << " MB\n";
+    for (int i = 0; i < 100; i++) editor.undo();
+    CHECK(!editor.canUndo());
+}
+#endif
 
 TEST(edges_stick_to_other_clips_and_beats) {
     samples::ThreeClips s;

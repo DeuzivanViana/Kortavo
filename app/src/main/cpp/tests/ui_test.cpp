@@ -2009,7 +2009,10 @@ TEST(no_number_in_a_project_breaks_the_program) {
     unsigned first = 1, count = 12, steps = 25;
     const char* const wanted = std::getenv("KORTAVO_STRANGE");  // "first seed,how many,steps"
     if (wanted != nullptr) (void)std::sscanf(wanted, "%u,%u,%u", &first, &count, &steps);
-    const std::string file = storage::toJson(fullProject());
+    std::string file = storage::toJson(fullProject());
+    const std::string version = ",\n \"version\": 2";  // another would be refused
+    CHECK(file.find(version) != std::string::npos);
+    file.erase(file.find(version), version.size());
     for (unsigned seed = first; seed < first + count; seed++) {
         if (wanted != nullptr) std::fprintf(stderr, "seed %u\n", seed);
         std::mt19937 random(seed);

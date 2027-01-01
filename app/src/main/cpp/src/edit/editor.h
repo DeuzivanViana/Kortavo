@@ -1,10 +1,12 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "base/status.h"
+#include "edit/snapshot.h"
 #include "timeline/project.h"
 
 namespace kortavo::edit {
@@ -37,10 +39,12 @@ public:
 
 private:
     Status apply(const timeline::Project& base, const Change& change, bool sameStep);
-    void step(std::vector<timeline::Project>& from, std::vector<timeline::Project>& to);
+    void remember(timeline::Project project);  // as the last step to undo
+    void step(std::vector<Snapshot>& from, std::vector<Snapshot>& to);
 
     timeline::Project project_;
-    std::vector<timeline::Project> undo_, redo_;
+    std::vector<Snapshot> undo_, redo_;
+    std::optional<timeline::Project> base_;  // while a finger drags: the project as it was at its first call
     std::string open_;  // the step that still takes changes; empty: none
     uint64_t revision_ = 1;
 };
