@@ -83,9 +83,6 @@ kortavo_layer(ui kortavo_studio)
 # NativeForge gives the file of a library, not its name.
 if(TARGET whisper OR NATIVEFORGE_LIBRARIES MATCHES "whisper")
     kortavo_layer(speech kortavo_captions ${WHISPER})
-    # The model that finds voices is put into the program too, by src/speech/voice_finder.cpp.
-    set(voice_model "${CMAKE_CURRENT_SOURCE_DIR}/models/voice.bin")
-    set_source_files_properties(src/speech/voice_finder.cpp PROPERTIES COMPILE_DEFINITIONS "KORTAVO_VOICE_MODEL=\"${voice_model}\"" OBJECT_DEPENDS "${voice_model}")
 endif()
 if(NATIVEFORGE OR ANDROID)
     kortavo_layer(gl kortavo_render GLESv3)
